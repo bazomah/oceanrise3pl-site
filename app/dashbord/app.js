@@ -79,11 +79,11 @@ const seedPerms = () => ({
   hr_manager: { overview: 'view', people: 'full', fleet: 'none', ops: 'none', licenses: 'view', approvals: 'approve', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
   hr_officer: { overview: 'none', people: 'edit', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
   gov_relations: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  ops_manager: { overview: 'view', people: 'none', fleet: 'view', ops: 'full', licenses: 'none', approvals: 'approve', finance: 'view', reports: 'full', alerts: 'edit', portal: 'edit', users: 'none', settings: 'none' },
-  ops_supervisor: { overview: 'none', people: 'none', fleet: 'none', ops: 'edit', licenses: 'none', approvals: 'none', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  fleet_manager: { overview: 'none', people: 'none', fleet: 'full', ops: 'view', licenses: 'none', approvals: 'approve', finance: 'view', reports: 'full', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  ops_manager: { overview: 'view', people: 'none', fleet: 'view', ops: 'full', licenses: 'none', approvals: 'approve', finance: 'none', reports: 'full', alerts: 'edit', portal: 'edit', users: 'none', settings: 'none' },
+  ops_supervisor: { overview: 'none', people: 'none', fleet: 'none', ops: 'view', licenses: 'none', approvals: 'none', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  fleet_manager: { overview: 'none', people: 'none', fleet: 'full', ops: 'none', licenses: 'none', approvals: 'approve', finance: 'none', reports: 'full', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
   fleet_supervisor: { overview: 'none', people: 'none', fleet: 'edit', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  finance_manager: { overview: 'none', people: 'none', fleet: 'none', ops: 'view', licenses: 'none', approvals: 'approve', finance: 'full', reports: 'full', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  finance_manager: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'approve', finance: 'full', reports: 'full', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
   accountant: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'edit', reports: 'edit', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
   cashier: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'edit', reports: 'view', alerts: 'none', portal: 'edit', users: 'none', settings: 'none' },
   employee: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'edit', finance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
@@ -139,7 +139,7 @@ const leaveBalance = e => Math.max(0, Number(e.annual ?? 21) - leaveUsed(e));
 function collectAlerts() {
   const out = [];
   const push = (page, who, docKey, date, ref) => { const d = daysUntil(date); if (d !== null && d <= 60) out.push({ page, who, doc: docKey, date, days: d, ref }); };
-  DB.employees.forEach(e => {
+  (couriersOnly() ? courierEmps() : DB.employees).forEach(e => {
     push('people', e.name, 'doc.iqama', e.iqamaExpiry, e.id);
     if (e.ajeerExpiry) push('people', e.name, 'doc.ajeer', e.ajeerExpiry, e.id);
     if (e.driverExpiry) push('people', e.name, 'doc.driver', e.driverExpiry, e.id);
@@ -683,6 +683,9 @@ function renewModal({ title, desc, current, onDone, kindOpts }) {
 }
 
 /* ================= OVERVIEW ================= */
+/* operations manager: the command centre counts couriers only and shows no money figures */
+const couriersOnly = () => user()?.role === 'ops_manager';
+const noMoneyKpis = () => user()?.role === 'ops_manager';
 function pgOverview() {
   const s = stats(), u = user();
   const h = new Date().getHours();
@@ -710,7 +713,7 @@ function pgOverview() {
     <div class="gauges">${ring(s.readyPct, t('g.fleet'), '#2ee6d6')}${ring(s.compPct, t('g.compliance'), '#6aa8ff')}${ring(s.ach === null ? null : Math.min(1, s.ach), t('g.target'), '#c4adff')}</div>
   </section>
   <div class="grid g4 stag">
-    ${[['t-cy', 'users', 'kpi.emps', s.emps, t('kpi.couriers', { n: s.couriers })], ['t-bl', 'truck', 'kpi.fleet', s.ready, t('kpi.ofVeh', { n: s.vehs })], ['t-sa', 'circle-check', 'kpi.pending', s.pending, t('kpi.tasks', { n: s.openTasks })], ['t-vi', 'activity', 'kpi.orders', s.totalOrders, OPS() ? t('kpi.fromFile', { f: OPS().file }) : t('kpi.noReport')]]
+    ${[(couriersOnly() ? ['t-cy', 'users', 'ops.couriers', s.couriers, t('kpi.couriersOnly')] : ['t-cy', 'users', 'kpi.emps', s.emps, t('kpi.couriers', { n: s.couriers })]), ['t-bl', 'truck', 'kpi.fleet', s.ready, t('kpi.ofVeh', { n: s.vehs })], ['t-sa', 'circle-check', 'kpi.pending', s.pending, t('kpi.tasks', { n: s.openTasks })], ['t-vi', 'activity', 'kpi.orders', s.totalOrders, OPS() ? t('kpi.fromFile', { f: OPS().file }) : t('kpi.noReport')]]
       .map(([tone, i, k, n, foot]) => `<div class="card glass spot kpi ${tone}"><div class="top"><span>${esc(t(k))}</span><span class="orb">${ic(i)}</span></div><div class="num" data-count="${n}">${nf(n)}</div><div class="foot">${esc(foot)}</div></div>`).join('')}
   </div>
   ${(() => {
@@ -719,7 +722,7 @@ function pgOverview() {
     const sum = a => a.reduce((x, r) => x + Number(r.amount || 0), 0);
     const custOut = sum(DB.requests.filter(r => ['custody', 'custody_maint'].includes(r.type) && r.status === 'approved'));
     const mineN = DB.requests.filter(canAct).length;
-    const k2 = [['t-co', 'wrench', 'kpi.maintOpen', act, t('kpi.maintFoot', { n: s.maintReq })], ['t-sa', 'package', 'kpi.parts', partsP.length, t('kpi.partsFoot', { n: SAR(sum(partsP)) })], ['t-vi', 'wallet', 'kpi.custody', custP.length, t('kpi.custFoot', { n: SAR(custOut) }) + (heldTotal() ? ' · ' + t('kpi.custLeft', { n: SAR(heldTotal()) }) : '')], ['t-cy', 'user-check', 'kpi.mine', mineN, t('kpi.mineFoot')]];
+    const k2 = [['t-co', 'wrench', 'kpi.maintOpen', act, t('kpi.maintFoot', { n: s.maintReq })], ...(noMoneyKpis() ? [] : [['t-sa', 'package', 'kpi.parts', partsP.length, t('kpi.partsFoot', { n: SAR(sum(partsP)) })], ['t-vi', 'wallet', 'kpi.custody', custP.length, t('kpi.custFoot', { n: SAR(custOut) }) + (heldTotal() ? ' · ' + t('kpi.custLeft', { n: SAR(heldTotal()) }) : '')]]), ['t-cy', 'user-check', 'kpi.mine', mineN, t('kpi.mineFoot')]];
     return `<div class="grid g4 stag">${k2.map(([tone, i, k, n, foot]) => `<div class="card glass spot kpi ${tone}"><div class="top"><span>${esc(t(k))}</span><span class="orb">${ic(i)}</span></div><div class="num" data-count="${n}">${nf(n)}</div><div class="foot">${esc(foot)}</div></div>`).join('')}</div>`;
   })()}
   <div class="grid split mt stag">
@@ -1114,7 +1117,8 @@ A_.editTarget = () => openModal({ title: t('ops.target'), desc: t('ops.targetDes
 function pgOps() {
   const ed = canEdit('ops'); const o = DB.ops; const tg = DB.target;
   const hidden = `<input type="file" id="opsfile" hidden accept=".csv,.txt,.xlsx,.xls">`;
-  const act = (ed ? btn('pickOps', o ? t('ops.replace') : t('ops.upload'), { cls: 'pri', icon: 'upload' }) : '') + btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) + hidden;
+  const act = (ed ? btn('pickOps', o ? t('ops.replace') : t('ops.upload'), { cls: 'pri', icon: 'upload' }) : '') + (ed ? btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) : `<span class="chip info nodot">${ic('target')} ${esc(t('ops.target'))}: ${nf(tg)}</span>`) + hidden;
+  if (!o && !ed) return `<div class="pg">${phead(t('page.ops'), t('ops.descView'), act)}${card(emptyState(t('ops.noneYetT'), t('ops.noneYetD')))}</div>`;
   if (!o) return `<div class="pg">${phead(t('page.ops'), t('ops.desc'), act)}<div class="drop" id="dropzone"><span class="orb t-gr">${ic('upload')}</span><h3>${esc(t('ops.dropT'))}</h3><p>${esc(t('ops.dropD'))}</p><div class="acts" style="justify-content:center">${ed ? btn('pickOps', t('ops.choose'), { cls: 'pri', icon: 'upload' }) : ''}${btn('opsTemplate', t('ops.template'), { icon: 'download' })}</div></div></div>`;
   const rows = o.rows; const total = rows.reduce((s, r) => s + r.orders, 0); const avg = total / (tg * rows.length);
   const top3 = rows.slice(0, 3);
@@ -1164,23 +1168,36 @@ function downloadCSV(name, rows) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 600);
 }
+/* report cards per management role (from the management permissions sheet); roles not listed keep the general rules */
+const REPORTS_BY_ROLE = {
+  ops_manager: ['couriers', 'requests', 'ops', 'maintenance', 'vehicles'],
+  finance_manager: ['requests', 'maintenance', 'custody', 'payments', 'vouchers', 'entitlement'],
+  hr_manager: ['employees', 'couriers', 'licenses', 'vehicles'],
+  ops_supervisor: ['ops', 'requests'],
+  fleet_manager: ['vehicles', 'maintenance', 'custody'],
+  fleet_supervisor: ['maintenance', 'vehicles', 'custody']
+};
+const repList = () => REPORTS_BY_ROLE[user()?.role] || null;
+const repAllowed = k => { const l = repList(); return k === 'summary' ? !l : (!l || l.includes(k)); };
+const courierEmps = () => DB.employees.filter(e => e.dept === 'operations');
 const EXPORTS = {
+  couriers: () => [[t('emp.id'), t('emp.name'), t('emp.job'), t('emp.phone'), t('emp.rider'), t('emp.vehicle'), t('emp.driverNo'), t('emp.driverExp'), t('emp.iqamaExp'), t('emp.ajeerExp')], ...courierEmps().map(e => { const v = veh(e.vehicleId); return [e.id, e.name, e.job, e.phone, e.rider, v ? `${v.type || ''} ${v.plate || ''}`.trim() : '', e.driverNo, e.driverExpiry, e.iqamaExpiry, e.ajeerExpiry]; })],
   employees: () => [[t('emp.id'), t('emp.name'), t('emp.job'), t('emp.dept'), t('emp.phone'), t('emp.email'), t('emp.iqamaNo'), t('emp.iqamaExp'), t('emp.ajeerNo'), t('emp.ajeerExp'), t('emp.driverNo'), t('emp.driverExp'), t('leave.balance')], ...DB.employees.map(e => [e.id, e.name, e.job, t('dept.' + e.dept), e.phone, e.email, e.iqamaNo, e.iqamaExpiry, e.ajeerNo, e.ajeerExpiry, e.driverNo, e.driverExpiry, leaveBalance(e)])],
   vehicles: () => [[t('emp.id'), t('veh.type'), t('veh.plate'), t('docs.status'), t('veh.regNo'), t('veh.regExp'), t('veh.inspExp'), t('veh.opNo'), t('veh.opExp'), t('veh.lastMaint')], ...DB.vehicles.map(v => [v.id, v.type, v.plate, t('vst.' + v.status), v.registrationNo, v.registrationExpiry, v.inspectionExpiry, v.opCardNo, v.opCardExpiry, v.lastMaintenance])],
   licenses: () => [[t('lic.name'), t('lic.authority'), t('lic.ref'), t('docs.expiry')], ...DB.licenses.map(l => [l.name, l.authority, l.ref, l.expiry])],
   requests: () => [[t('req.id'), t('req.type'), t('req.from'), t('req.date'), t('req.status'), t('req.details')], ...DB.requests.map(r => [r.id, t('rtype.' + r.type), r.from, r.date, t('st.' + r.status), r.type === 'task' ? r.title : r.details])],
   ops: () => [[t('ops.courier'), t('ops.orders'), t('ops.achieve')], ...(DB.ops?.rows || []).map(r => [r.name, r.orders, Math.round(r.orders / DB.target * 100) + '%'])]
 };
-A_.exportCSV = d => { const rows = EXPORTS[d.k](); if (rows.length < 2) { toast(t('rep.nodata'), 'warn'); return; } downloadCSV(`oceanrise-${d.k}-${today()}.csv`, rows); };
+A_.exportCSV = d => { if (!repAllowed(d.k)) { toast(t('sync.denied'), 'bad'); return; } const rows = EXPORTS[d.k](); if (rows.length < 2) { toast(t('rep.nodata'), 'warn'); return; } downloadCSV(`oceanrise-${d.k}-${today()}.csv`, rows); };
 function pgReports() {
   const s = stats();
-  const tiles = [['employees', 'users', 't-cy', DB.employees.length], ['vehicles', 'truck', 't-bl', DB.vehicles.length], ['licenses', 'shield', 't-vi', DB.licenses.length], ['requests', 'circle-check', 't-sa', DB.requests.length], ['ops', 'activity', 't-gr', OPS()?.rows.length || 0], ['maintenance', 'wrench', 't-co', DB.maint.length], ['custody', 'wallet', 't-sa', DB.requests.filter(r => ['custody', 'custody_maint', 'parts', 'advance'].includes(r.type)).length], ...(canView('finance') ? [['payments', 'wallet', 't-co', finReqs().length], ['vouchers', 'receipt', 't-vi', allVouchers().length]] : []), ...(seesEntitlement() ? [['entitlement', 'target', 't-sa', DB.ops?.rows.length || 0]] : [])];
+  const tiles = [['employees', 'users', 't-cy', DB.employees.length], ['couriers', 'users', 't-gr', courierEmps().length], ['vehicles', 'truck', 't-bl', DB.vehicles.length], ['licenses', 'shield', 't-vi', DB.licenses.length], ['requests', 'circle-check', 't-sa', DB.requests.length], ['ops', 'activity', 't-gr', OPS()?.rows.length || 0], ['maintenance', 'wrench', 't-co', DB.maint.length], ['custody', 'wallet', 't-sa', DB.requests.filter(r => ['custody', 'custody_maint', 'parts', 'advance'].includes(r.type)).length], ...(canView('finance') ? [['payments', 'wallet', 't-co', finReqs().length], ['vouchers', 'receipt', 't-vi', allVouchers().length]] : []), ...(seesEntitlement() ? [['entitlement', 'target', 't-sa', OPS()?.rows.length || DB.ops?.rows.length || 0]] : [])].filter(([k]) => repList() ? repList().includes(k) : k !== 'couriers');
   const tot = s.tracked || 1;
   const rq = k => DB.requests.filter(r => r.status === k).length;
   const rt = DB.requests.length || 1;
   return `<div class="pg">${phead(t('page.reports'), t('rep.desc'))}
     <div class="grid g3 stag">${tiles.map(([k, i, tone, n]) => `<div class="card glass spot kpi rtile ${tone}"><div class="top"><span>${esc(t('rep.' + k))}</span><span class="orb">${ic(i)}</span></div><div class="num" data-count="${n}">${nf(n)}</div><div class="rbtns">${btn('exportCSV', t('rep.export'), { cls: 'sm', icon: 'download', data: { k } })}${btn('pdfReport', t('rep.pdf'), { cls: 'sm pri', icon: 'file-pdf', data: { k } })}</div></div>`).join('')}</div>
-    ${card(chead(t('print.summary'), t('print.summarySub'), btn('pdfReport', t('rep.pdf'), { cls: 'pri', icon: 'file-pdf', data: { k: 'summary' } })))}
+    ${repAllowed('summary') ? card(chead(t('print.summary'), t('print.summarySub'), btn('pdfReport', t('rep.pdf'), { cls: 'pri', icon: 'file-pdf', data: { k: 'summary' } }))) : ''}
     <div class="grid g2 mt stag">${card(chead(t('rep.health'), t('rep.healthSub')) + (s.tracked ? `<div class="stack"><i style="--w:${s.healthy / tot * 100};--c:var(--ok)"></i><i style="--w:${s.soon / tot * 100};--c:var(--warn)"></i><i style="--w:${s.expired / tot * 100};--c:var(--bad)"></i></div><div class="legend"><span><i style="--c:var(--ok)"></i>${esc(t('rep.valid'))} · ${s.healthy}</span><span><i style="--c:var(--warn)"></i>${esc(t('rep.soon'))} · ${s.soon}</span><span><i style="--c:var(--bad)"></i>${esc(t('rep.expired'))} · ${s.expired}</span></div>` : `<div class="mut">${esc(t('rep.nodata'))}</div>`))}
     ${card(chead(t('rep.flow'), t('rep.flowSub')) + (DB.requests.length ? `<div class="stack"><i style="--w:${rq('approved') / rt * 100};--c:var(--ok)"></i><i style="--w:${rq('pending') / rt * 100};--c:var(--warn)"></i><i style="--w:${rq('rejected') / rt * 100};--c:var(--bad)"></i><i style="--w:${(rq('in_progress') + rq('done')) / rt * 100};--c:var(--info)"></i></div><div class="legend"><span><i style="--c:var(--ok)"></i>${esc(t('st.approved'))} · ${rq('approved')}</span><span><i style="--c:var(--warn)"></i>${esc(t('st.pending'))} · ${rq('pending')}</span><span><i style="--c:var(--bad)"></i>${esc(t('st.rejected'))} · ${rq('rejected')}</span><span><i style="--c:var(--info)"></i>${esc(t('rep.tasks'))} · ${rq('in_progress') + rq('done')}</span></div>` : `<div class="mut">${esc(t('rep.nodata'))}</div>`))}</div></div>`;
 }
@@ -1566,7 +1583,8 @@ function pgOps() {
   const ed = canEdit('ops'); const o = OPS(); const tg = DB.target;
   if ((o && o.hs) || hsHas() || (SRV.on && HS.busy && !HS.data)) return pgOpsHS();
   const hidden = `<input type="file" id="opsfile" hidden multiple accept=".csv,.txt,.xlsx,.xls">`;
-  const act = (ed ? btn('pickOps', o ? t('ops.replace') : t('ops.upload'), { cls: 'pri', icon: 'upload' }) : '') + btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) + (seesEntitlement() ? btn('editRates', t('fin.rates'), { icon: 'receipt' }) : '') + hidden;
+  const act = (ed ? btn('pickOps', o ? t('ops.replace') : t('ops.upload'), { cls: 'pri', icon: 'upload' }) : '') + (ed ? btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) : `<span class="chip info nodot">${ic('target')} ${esc(t('ops.target'))}: ${nf(tg)}</span>`) + (seesEntitlement() ? btn('editRates', t('fin.rates'), { icon: 'receipt' }) : '') + hidden;
+  if (!o && !ed) return `<div class="pg">${phead(t('page.ops'), t('ops.descView'), act)}${card(emptyState(t('ops.noneYetT'), t('ops.noneYetD')))}</div>`;
   if (!o) return `<div class="pg">${phead(t('page.ops'), t('ops.desc'), act)}<div class="drop" id="dropzone"><span class="orb t-gr">${ic('upload')}</span><h3>${esc(t('ops.dropT'))}</h3><p>${esc(t('ops.dropD'))}</p><div class="acts" style="justify-content:center">${ed ? btn('pickOps', t('ops.choose'), { cls: 'pri', icon: 'upload' }) : ''}${btn('opsTemplate', t('ops.template'), { icon: 'download' })}</div></div></div>`;
   const rows = o.rows; const top3 = rows.slice(0, 3);
   const order = [top3[1], top3[0], top3[2]].filter(Boolean);
@@ -1667,6 +1685,7 @@ function hsNameDate(name) {
 }
 const HS_ORDER = ['perf', 'quality', 'wallet', 'distance', 'actions'];
 async function handleOpsFiles(picked) {
+  if (!canEdit('ops')) { toast(t('sync.denied'), 'bad'); return; }
   const files = [...(picked || [])]; if (!files.length) return;
   const got = [], other = [], refused = [];
   for (const f of files) {
@@ -1793,7 +1812,7 @@ function pgOpsHS() {
   const ed = canEdit('ops'), tg = DB.target, o = OPS(), h = HS.data || { riders: [], days: [], last: {} }, r = hsRange(), ent = seesEntitlement();
   const rows = o && o.hs ? o.rows : [];
   const hidden = `<input type="file" id="opsfile" hidden multiple accept=".csv,.txt,.xlsx,.xls">`;
-  const act = (ed ? btn('pickOps', t('hsr.upload'), { cls: 'pri', icon: 'upload' }) : '') + btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' })
+  const act = (ed ? btn('pickOps', t('hsr.upload'), { cls: 'pri', icon: 'upload' }) : '') + (ed ? btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) : `<span class="chip info nodot">${ic('target')} ${esc(t('ops.target'))}: ${nf(tg)}</span>`)
     + (user().role === 'ceo' ? btn('editRates', t('fin.rates'), { icon: 'receipt' }) : '') + btn('hsClearDay', t('hsr.clearDay'), { icon: 'trash' }) + hidden;
   const fresh = iso(new Date(Date.now() - 2 * 864e5));
   const last = ['perf', 'distance', 'quality', 'wallet', 'actions'].filter(k => h.last && h.last[k]).map(k => chip(`${t('hsr.k.' + k)}: ${fmtDate(h.last[k])}`, h.last[k] >= fresh ? 'ok' : 'warn')).join(' ');
@@ -2265,7 +2284,7 @@ const PDF_EXTRA = {
   custody: () => [[t('req.id'), t('req.type'), t('req.from'), t('req.holder'), t('req.maint'), t('req.amount'), t('req.date'), t('req.status')], ...DB.requests.filter(r => ['custody', 'custody_maint', 'parts', 'advance'].includes(r.type)).map(r => [r.id, t('rtype.' + r.type), r.from, r.holderName, r.maintId, r.amount, r.date, t('st.' + r.status)])]
 };
 Object.assign(EXPORTS, PDF_EXTRA);
-const REPORT_TITLE = { employees: 'rep.employees', vehicles: 'rep.vehicles', licenses: 'rep.licenses', requests: 'rep.requests', ops: 'rep.ops', maintenance: 'rep.maintenance', custody: 'rep.custody', payments: 'rep.payments', vouchers: 'rep.vouchers', entitlement: 'rep.entitlement' };
+const REPORT_TITLE = { couriers: 'rep.couriers', employees: 'rep.employees', vehicles: 'rep.vehicles', licenses: 'rep.licenses', requests: 'rep.requests', ops: 'rep.ops', maintenance: 'rep.maintenance', custody: 'rep.custody', payments: 'rep.payments', vouchers: 'rep.vouchers', entitlement: 'rep.entitlement' };
 function tableReportHTML(k) {
   const rows = EXPORTS[k](), head = rows[0], data = rows.slice(1);
   const wide = head.length > 6;
@@ -2292,6 +2311,7 @@ function summaryHTML() {
   return docHTML({ title: t('print.summary'), ref: `RPT-SUMMARY-${today()}`, sub: t('print.summarySub'), body });
 }
 A_.pdfReport = d => {
+  if (!repAllowed(d.k)) { toast(t('sync.denied'), 'bad'); return; }
   if (d.k === 'summary') { printHTML(summaryHTML()); return; }
   if (!EXPORTS[d.k] || EXPORTS[d.k]().length < 2) { toast(t('rep.nodata'), 'warn'); return; }
   printHTML(tableReportHTML(d.k));
@@ -2896,6 +2916,11 @@ rep.vehicles|Vehicles|المركبات
 rep.licenses|Licenses|التراخيص
 rep.requests|Requests|الطلبات
 rep.ops|Courier performance|أداء المناديب
+rep.couriers|Couriers|المناديب
+kpi.couriersOnly|Operations couriers|مناديب قسم العمليات
+ops.descView|HungerStation results for each courier against the monthly target (view only).|نتائج هنقرستيشن لكل مندوب مقابل المستهدف الشهري (اطلاع فقط).
+ops.noneYetT|No report uploaded yet|لم يُرفع تقرير بعد
+ops.noneYetD|The results will show here once the operations manager uploads the HungerStation report.|بتظهر النتائج هنا أول ما يرفع مدير العمليات تقرير هنقرستيشن.
 rep.export|Excel (CSV)|إكسل (CSV)
 rep.nodata|No data to show yet|لا توجد بيانات للعرض بعد
 rep.health|Document health|صحة الوثائق
@@ -3555,7 +3580,7 @@ function movePill() {
   const p = b.parentElement.querySelector('.pill'); p.style.height = b.offsetHeight + 'px'; p.style.transform = `translateY(${b.offsetTop}px)`; p.style.opacity = 1;
 }
 /* actions that need more than edit access (permissions document) */
-const GATE = { editRates: () => user().role === 'ceo', hsClearDay: () => canFull('ops'), hsLink: () => canEdit('people'), resetEmpPw: () => canFull('people'), addEmp: () => canFull('people'), delEmp: () => canFull('people'), adjBalance: () => canFull('people'), delVeh: () => canFull('fleet'), delLic: () => canFull('licenses'), maintAccept: () => canApprove('fleet'), maintDecline: () => canApprove('fleet') };
+const GATE = { editRates: () => user().role === 'ceo', pickOps: () => canEdit('ops'), editTarget: () => canEdit('ops'), hsClearDay: () => canFull('ops'), hsLink: () => canEdit('people'), resetEmpPw: () => canFull('people'), addEmp: () => canFull('people'), delEmp: () => canFull('people'), adjBalance: () => canFull('people'), delVeh: () => canFull('fleet'), delLic: () => canFull('licenses'), maintAccept: () => canApprove('fleet'), maintDecline: () => canApprove('fleet') };
 function gateActs(root) { for (const a in GATE) if (!GATE[a]()) $$(`[data-act="${a}"]`, root).forEach(b => b.remove()); }
 for (const a in GATE) { const f = A_[a]; if (f) A_[a] = d => (GATE[a]() ? f(d) : toast(t('err.noaccess'), 'warn')); }
 function render(animate) {
