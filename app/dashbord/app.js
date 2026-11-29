@@ -35,7 +35,9 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 /* ---------- prefs ---------- */
 function pref(k, d) { try { return localStorage.getItem('or5_' + k) || d; } catch (e) { return d; } }
 function setPref(k, v) { try { localStorage.setItem('or5_' + k, v); } catch (e) {} }
-let LANG = pref('lang', 'en') === 'ar' ? 'ar' : 'en';
+/* built as the standalone courier app (/app/courier/) when OR_APP is 'courier' */
+const COURIER = typeof OR_APP !== 'undefined' && OR_APP === 'courier';
+let LANG = pref('lang', COURIER ? 'ar' : 'en') === 'ar' ? 'ar' : 'en';
 let THEME = pref('theme', 'dark') === 'light' ? 'light' : 'dark';
 const locale = () => (LANG === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : 'en-GB');
 const fmtDate = s => (s ? new Intl.DateTimeFormat(locale(), { day: '2-digit', month: 'short', year: 'numeric' }).format(pdate(s)) : '—');
@@ -116,11 +118,14 @@ const user = () => DB.users.find(u => u.id === CUR && u.status === 'active') || 
 const userName = u => u.name || t('role.' + u.role);
 /* the role's level, raised by any active temporary permission */
 const lvl = p => { const td = today(); return (DB.grants || []).filter(g => g.user_id === user().id && g.page === p && g.starts <= td && td <= g.ends).reduce((m, g) => (RANK[g.level] > RANK[m] ? g.level : m), (DB.perms[user().role] || {})[p] || 'none'); };
-const canView = p => lvl(p) !== 'none';
+const COURIER_PAGES = ['portal', 'inbox', 'alerts'];
+/* a courier is an account whose role is "courier"; office staff with the "employee" role are not couriers */
+const isCourier = u => (u || {}).role === 'courier';
+const canView = p => (COURIER ? COURIER_PAGES.includes(p) && (p === 'inbox' ? isCourier(user()) : lvl(p) !== 'none') : lvl(p) !== 'none');
 const canEdit = p => RANK[lvl(p)] >= 2;
 const canApprove = p => RANK[lvl(p)] >= 3;
 const canFull = p => lvl(p) === 'full';
-const firstPage = () => PAGES.find(canView) || 'portal';
+const firstPage = () => (COURIER ? 'portal' : PAGES.find(canView) || 'portal');
 const myEmp = () => { const u = user(); return DB.employees.find(e => e.id === u.empId) || null; };
 
 /* ---------- domain helpers ---------- */
@@ -1238,6 +1243,7 @@ function pgPortal() {
   const myM = DB.maint.filter(m => m.byUser === u.id).slice().reverse();
   const svc = [['calendar', 't-cy', 'svc.leave', 'newReq', 'leave'], ...(canFull('people') ? [['calendar-plus', 't-cy', 'svc.balance', 'newReq', 'balance']] : []), ['receipt', 't-sa', 'svc.advance', 'newReq', 'advance'], ['briefcase', 't-vi', 'svc.custody', 'newReq', 'custody'], ['file', 't-bl', 'svc.general', 'newReq', 'general'], ['wrench', 't-co', 'svc.maint', 'portalMaint', '']];
   return `<div class="pg">${phead(t('page.portal'), t('portal.desc'))}
+    ${COURIER ? pushCard(false) : ''}
     ${card(chead(t('svc.title'), t('svc.sub')) + `<div class="qa">${svc.map(([i, tone, k, a, ty]) => `<button class="${tone}" data-act="${a}" data-type="${ty}"><span class="orb">${ic(i)}</span>${esc(t(k))}</button>`).join('')}</div>`)}
     <div class="grid split stag">
       ${card(`<div class="pc-top">${avatar(name)}<div><b style="font-size:20px">${esc(name)}</b><small>${esc(e ? (e.job || '') + ' · ' + e.id : t('role.' + u.role))}</small></div></div>${e ? Object.entries(DOC_KINDS).filter(([k, f]) => e[f]).map(([k, f]) => `<div class="kv"><span>${esc(t('doc.' + k))}${e[DOC_NO[k]] ? ` · ${esc(e[DOC_NO[k]])}` : ''}</span><b>${expChip(e[f])}</b></div>`).join('') + `<div class="kv"><span>${esc(t('emp.dept'))}</span><b>${esc(t('dept.' + e.dept))}</b></div>` : `<div class="note info" style="margin:6px 0 0">${ic('info')}<div>${esc(t('portal.noProfile'))}</div></div>`}`)}
@@ -1583,7 +1589,7 @@ function pgOps() {
   const ed = canEdit('ops'); const o = OPS(); const tg = DB.target;
   if ((o && o.hs) || hsHas() || (SRV.on && HS.busy && !HS.data)) return pgOpsHS();
   const hidden = `<input type="file" id="opsfile" hidden multiple accept=".csv,.txt,.xlsx,.xls">`;
-  const act = (ed ? btn('pickOps', o ? t('ops.replace') : t('ops.upload'), { cls: 'pri', icon: 'upload' }) : '') + (ed ? btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) : `<span class="chip info nodot">${ic('target')} ${esc(t('ops.target'))}: ${nf(tg)}</span>`) + (seesEntitlement() ? btn('editRates', t('fin.rates'), { icon: 'receipt' }) : '') + hidden;
+  const act = (ed ? btn('pickOps', o ? t('ops.replace') : t('ops.upload'), { cls: 'pri', icon: 'upload' }) : '') + (ed ? btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) : `<span class="chip info nodot">${ic('target')} ${esc(t('ops.target'))}: ${nf(tg)}</span>`) + (seesEntitlement() ? btn('editRates', t('fin.rates'), { icon: 'receipt' }) : '') + pushBtns() + hidden;
   if (!o && !ed) return `<div class="pg">${phead(t('page.ops'), t('ops.descView'), act)}${card(emptyState(t('ops.noneYetT'), t('ops.noneYetD')))}</div>`;
   if (!o) return `<div class="pg">${phead(t('page.ops'), t('ops.desc'), act)}<div class="drop" id="dropzone"><span class="orb t-gr">${ic('upload')}</span><h3>${esc(t('ops.dropT'))}</h3><p>${esc(t('ops.dropD'))}</p><div class="acts" style="justify-content:center">${ed ? btn('pickOps', t('ops.choose'), { cls: 'pri', icon: 'upload' }) : ''}${btn('opsTemplate', t('ops.template'), { icon: 'download' })}</div></div></div>`;
   const rows = o.rows; const top3 = rows.slice(0, 3);
@@ -1812,7 +1818,7 @@ function pgOpsHS() {
   const ed = canEdit('ops'), tg = DB.target, o = OPS(), h = HS.data || { riders: [], days: [], last: {} }, r = hsRange(), ent = seesEntitlement();
   const rows = o && o.hs ? o.rows : [];
   const hidden = `<input type="file" id="opsfile" hidden multiple accept=".csv,.txt,.xlsx,.xls">`;
-  const act = (ed ? btn('pickOps', t('hsr.upload'), { cls: 'pri', icon: 'upload' }) : '') + (ed ? btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) : `<span class="chip info nodot">${ic('target')} ${esc(t('ops.target'))}: ${nf(tg)}</span>`)
+  const act = (ed ? btn('pickOps', t('hsr.upload'), { cls: 'pri', icon: 'upload' }) : '') + (ed ? btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) : `<span class="chip info nodot">${ic('target')} ${esc(t('ops.target'))}: ${nf(tg)}</span>`) + pushBtns()
     + (user().role === 'ceo' ? btn('editRates', t('fin.rates'), { icon: 'receipt' }) : '') + btn('hsClearDay', t('hsr.clearDay'), { icon: 'trash' }) + hidden;
   const fresh = iso(new Date(Date.now() - 2 * 864e5));
   const last = ['perf', 'distance', 'quality', 'wallet', 'actions'].filter(k => h.last && h.last[k]).map(k => chip(`${t('hsr.k.' + k)}: ${fmtDate(h.last[k])}`, h.last[k] >= fresh ? 'ok' : 'warn')).join(' ');
@@ -2451,11 +2457,13 @@ async function enter() {
   const { data } = await sb.auth.getSession(); const uid = data.session.user.id;
   const pr = await sb.from('profiles').select('*').eq('id', uid).single();
   if (pr.error || pr.data.status !== 'active') { await sb.auth.signOut(); throw new Error('profile'); }
+  if (!COURIER && pr.data.role === 'courier') { SRV.leaving = true; try { await sb.auth.signOut(); } catch (e) {} location.replace(COURIER_BASE); return; }
+  if (COURIER && pr.data.role !== 'courier') { SRV.me = null; staffInCourier(pr.data.name || t('role.' + pr.data.role)); return; }
   const me = userObj(pr.data); SRV.me = { userId: uid, must: me.mustChange }; SRV.stamp = null; CUR = uid;
   let db; if (me.mustChange) { db = defaults(); db.users = [me]; } else db = await fetchAll();
   adopt(db); $('#loginRoot').innerHTML = ''; document.body.classList.add('authed');
   UI.page = firstPage(); render(true);
-  if (me.mustChange) pwModal(true);
+  if (me.mustChange) pwModal(true); else courierEntered();
 }
 async function bootServer() {
   if (!sbConfig()) return false;
@@ -2463,7 +2471,7 @@ async function bootServer() {
   try { await loadScript(SB_CDN, SB_SRI); } catch (e) { showLogin(t('auth.offline')); return true; }
   /* each tab keeps its own session, so it also keeps its own lock: a frozen background tab can no longer block sign-in in the others */
   const tabLock = (() => { let q = Promise.resolve(); return (name, timeout, run) => { const r = q.then(() => run()); q = r.catch(() => {}); return r; }; })();
-  sb = window.supabase.createClient(OR_CONFIG.url, OR_CONFIG.anonKey, { auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock: tabLock } });
+  sb = window.supabase.createClient(OR_CONFIG.url, OR_CONFIG.anonKey, { auth: { storage: COURIER ? window.localStorage : window.sessionStorage, ...(COURIER ? { storageKey: 'or-courier-auth' } : {}), persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock: tabLock } });
   sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && document.body.classList.contains('authed')) { DB = defaults(); showLogin(SRV.leaving ? '' : t('auth.expired')); } SRV.leaving = false; });
   const { data } = await sb.auth.getSession();
   if (data.session) { try { await enter(); return true; } catch (e) {} }
@@ -2472,6 +2480,7 @@ async function bootServer() {
 /* opened inside a preview pane (for example a chat app) instead of a real browser tab: it cannot reach the server */
 const inPreview = () => { try { if (window.self !== window.top) return true; } catch (e) { return true; } return !/^(file|https?):$/.test(location.protocol); };
 function showLogin(msg, keepUser) {
+  if (COURIER) inboxReset();
   if (!msg && inPreview()) msg = t('auth.preview');
   SRV.me = null; document.body.classList.remove('authed'); closeModal();
   document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
@@ -2504,7 +2513,7 @@ function showLogin(msg, keepUser) {
 }
 A_.loginLang = d => { const u = $('#lu')?.value; LANG = d.v; setPref('lang', LANG); applyShell(); showLogin('', u); };
 A_.eye = () => { const i = $('#lp'); i.type = i.type === 'password' ? 'text' : 'password'; $('.pw-eye').innerHTML = ic(i.type === 'password' ? 'eye' : 'eye-off'); i.focus(); };
-A_.logout = async () => { try { await flush(); } catch (e) {} DB = defaults(); UI.page = 'overview'; showLogin(); SRV.leaving = true; try { await sb.auth.signOut(); } catch (e) {} SRV.leaving = false; };
+A_.logout = async () => { try { await flush(); } catch (e) {} if (COURIER) await pushDetach(); DB = defaults(); UI.page = 'overview'; showLogin(); SRV.leaving = true; try { await sb.auth.signOut(); } catch (e) {} SRV.leaving = false; };
 
 /* ---------- change password ---------- */
 function pwModal(locked) {
@@ -2519,7 +2528,7 @@ function pwModal(locked) {
         const r = await fn('change-password', { oldPassword: v.old, newPassword: v.nw });
         if (!r.ok) { toast(r.status === 429 ? t('auth.locked', { s: 15 }) : t(r.data.error === 'wrongOld' ? 'auth.wrongOld' : r.data.error === 'same' ? 'auth.same' : r.data.error === 'leaked' ? 'auth.leaked' : 'auth.weak'), 'warn'); return; }
         closeModal(); toast(t('auth.pwDone'));
-        if (SRV.me && SRV.me.must) { SRV.me.must = false; try { adopt(await fetchAll()); UI.page = firstPage(); render(true); } catch (e) { toast(t('sync.fail'), 'bad'); } }
+        if (SRV.me && SRV.me.must) { SRV.me.must = false; try { adopt(await fetchAll()); UI.page = firstPage(); render(true); courierEntered(); } catch (e) { toast(t('sync.fail'), 'bad'); } }
       })();
       return false;
     }
@@ -2606,6 +2615,102 @@ page.approvals|Approvals|الموافقات
 page.reports|Reports|التقارير
 page.alerts|Alerts|التنبيهات
 page.portal|My Portal|بوابتي
+page.inbox|Notifications|الإشعارات
+nt.desc|Messages from management. Tap a notification to read it.|رسائل الإدارة لك. اضغط على الإشعار لقراءته.
+nt.list|Your notifications|إشعاراتك
+nt.unreadN|{n} unread|{n} غير مقروء
+nt.allRead|All read|كلها مقروءة
+nt.readAll|Mark all as read|تحديد الكل كمقروء
+nt.markRead|Mark as read|تحديد كمقروء
+nt.new|New|جديد
+nt.loading|Loading notifications…|جاري تحميل الإشعارات…
+nt.loadFail|Notifications could not be loaded|تعذّر تحميل الإشعارات
+nt.emptyT|No notifications yet|لا توجد إشعارات بعد
+nt.emptyD|Messages from management will appear here.|ستظهر هنا رسائل الإدارة.
+nt.from|From|من
+nt.linked|Linked to|مرتبط بـ
+nt.openReq|Open the request|فتح الطلب
+nt.refHidden|This notification refers to a request you cannot view.|هذا الإشعار مرتبط بطلب لا تملك صلاحية عرضه.
+nt.now|Just now|الآن
+nt.min|{n} min ago|قبل {n} د
+nt.hour|{n} h ago|قبل {n} س
+nt.day|{n} d ago|قبل {n} يوم
+nk.circular|Circular|تعميم إداري
+nk.admin|From management|إشعار من الإدارة
+nk.general|General notice|إشعار عام للمناديب
+nk.task_new|New task|مهمة جديدة
+nk.task_update|Task update|تحديث مهمة
+nk.schedule|Schedule change|تغيير موعد
+push.askT|Turn on notifications.|فعّل الإشعارات.
+push.askD|Get management messages on your phone even when the app is closed.|توصلك رسائل الإدارة على جوالك حتى والتطبيق مقفل.
+push.enable|Turn on|تفعيل
+push.later|Later|لاحقاً
+push.enableT|Turn on device notifications|تفعيل إشعارات الجهاز
+push.why|When this is on, management messages reach your phone straight away:|لما تفعّلها، توصلك رسائل الإدارة على جوالك مباشرة:
+push.why1|New tasks and task updates|المهام الجديدة وتحديثاتها
+push.why2|Schedule changes and circulars|تغيير المواعيد والتعاميم
+push.why3|Even while the app is closed|حتى والتطبيق مقفل
+push.done|Notifications are on for this device|تم تفعيل الإشعارات على هذا الجهاز
+push.fail|Notifications could not be turned on on this device|تعذّر تفعيل الإشعارات على هذا الجهاز
+push.saveFail|This device could not be registered, try again|تعذّر تسجيل الجهاز، حاول مرة ثانية
+push.onT|Notifications are on.|الإشعارات مفعّلة.
+push.onD|This device receives management messages.|هذا الجهاز يستقبل رسائل الإدارة.
+push.off|Turn off|إيقاف
+push.offD|This device will stop receiving notifications. You can still read them here.|هذا الجهاز بيوقف استقبال الإشعارات، وتقدر تقرأها هنا.
+push.offDone|Notifications are off for this device|تم إيقاف الإشعارات على هذا الجهاز
+push.deniedT|Notifications are blocked.|الإشعارات موقوفة.
+push.deniedD|They are blocked in the phone settings for this app.|موقوفة من إعدادات الجوال لهذا التطبيق.
+push.how|How to turn on|طريقة التفعيل
+push.howT|Turn notifications back on|إعادة تفعيل الإشعارات
+push.howApp|If the app is installed on the home screen:|إذا كان التطبيق مثبّت على الشاشة الرئيسية:
+push.h1|Press and hold the Ocean Rise icon, then tap App info.|اضغط مطوّلاً على أيقونة Ocean Rise، ثم اختر معلومات التطبيق.
+push.h2|Open Notifications.|افتح الإشعارات.
+push.h3|Turn notifications on, then come back to the app.|فعّل الإشعارات، ثم ارجع للتطبيق.
+push.howChrome|If you use it in Chrome:|إذا تستخدمه من Chrome:
+push.c1|Tap ⋮ at the top of Chrome, then Settings.|اضغط ⋮ أعلى Chrome، ثم الإعدادات.
+push.c2|Open Site settings, then Notifications.|افتح إعدادات المواقع، ثم الإشعارات.
+push.c3|Find oceanrise3pl.com and choose Allow.|ابحث عن oceanrise3pl.com واختر سماح.
+push.c4|Reload the page.|حدّث الصفحة.
+push.unsupported|This browser does not support device notifications. Use Chrome on Android.|هذا المتصفح لا يدعم إشعارات الجهاز. استخدم Chrome على أندرويد.
+push.noKey|Device notifications are not set up yet.|إشعارات الجهاز لم تُجهّز بعد.
+net.off|No internet connection. What you see may not be up to date, and nothing will be saved until you are back online.|لا يوجد اتصال بالإنترنت. البيانات المعروضة قد لا تكون محدّثة، ولن يُحفظ شيء حتى يرجع الاتصال.
+net.back|Back online|رجع الاتصال
+net.noSave|No internet connection, nothing was saved|لا يوجد اتصال بالإنترنت، لم يُحفظ شيء
+upd.ready|A new version of the app is ready.|يتوفر إصدار جديد من التطبيق.
+upd.now|Update|تحديث
+cour.staffT|This app is for couriers|هذا التطبيق مخصص للمناديب
+cour.staffD|{n}, this account is not a courier account. Use the dashboard.|{n}، هذا الحساب ليس حساب مندوب. استخدم لوحة التحكم.
+cour.toDash|Open the dashboard|فتح لوحة التحكم
+ps.btn|Notify couriers|إرسال إشعار للمناديب
+ps.title|Send a notification to couriers|إرسال إشعار للمناديب
+ps.desc|Sent only to accounts with the Courier role. It appears in the courier app and on their phones (for devices with notifications on).|يُرسل فقط للحسابات بدور «مندوب»، ويظهر في تطبيق المندوب وعلى جواله (للأجهزة المفعّل فيها الإشعارات).
+ps.kind|Type|نوع الإشعار
+ps.to|Recipients|المستلمون
+ps.toAll|All couriers ({n})|جميع المناديب ({n})
+ps.toPick|Choose couriers|اختيار مناديب
+ps.search|Search by name or number|ابحث بالاسم أو الرقم
+ps.selected|{n} selected|تم اختيار {n}
+ps.pickOne|Choose at least one courier|اختر مندوب واحد على الأقل
+ps.tTitle|Title|العنوان
+ps.tBody|Message|نص الإشعار
+ps.ref|Linked request (optional)|طلب مرتبط (اختياري)
+ps.private|The text shows on the phone's lock screen: do not write amounts, ID numbers or other private details.|النص يظهر على شاشة الجوال: لا تكتب مبالغ أو أرقام هويات أو بيانات خاصة.
+ps.send|Send|إرسال
+ps.sending|Sending…|جاري الإرسال…
+ps.fail|The notification was not sent|لم يُرسل الإشعار
+ps.noCouriers|No active account has the Courier role yet. Set the role for courier accounts on the Users page.|لا يوجد حساب نشط بدور «مندوب». حدّد دور المناديب من صفحة المستخدمين.
+ps.doneT|Notification sent|تم إرسال الإشعار
+ps.rTargets|Recipients|المستهدفون
+ps.rDevices|Registered devices|الأجهزة المسجّلة
+ps.rOk|Delivered to devices|أُرسل للأجهزة بنجاح
+ps.rFail|Failed|فشل
+ps.rExpired|Expired devices removed|أجهزة منتهية أُزيلت
+ps.rNoDevice|Recipients without a device|مستلمون بلا جهاز مسجّل
+ps.inboxNote|Every recipient also finds it in the app's notifications list.|كل المستلمين يلقونه أيضاً في قائمة الإشعارات داخل التطبيق.
+ps.log|Sent notifications|سجل الإشعارات
+ps.read|Read|قُرئ
+ps.logEmptyT|Nothing sent yet|لم يُرسل شيء بعد
+ps.logEmptyD|Notifications you send will be listed here.|ستظهر هنا الإشعارات المرسلة.
 page.users|Users & Access|المستخدمون والصلاحيات
 page.settings|Settings|الإعدادات
 act.close|Close|إغلاق
@@ -3592,6 +3697,7 @@ function render(animate) {
   gateActs(v);
   if (animate) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); clearTimeout(render.t); render.t = setTimeout(() => v.classList.remove('enter'), 1500); }
   countUp();
+  if (COURIER) courierNav();
   if (keep) { const el = $('#' + keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch (e) {} } }
 }
 function go(p) {
@@ -3689,8 +3795,293 @@ document.addEventListener('pointermove', e => {
 window.addEventListener('resize', () => requestAnimationFrame(movePill));
 setInterval(() => { const c = $('#clock'); if (c) c.textContent = clockText(); }, 30000);
 
+
+/* ================= courier app (built into /app/courier/ with OR_APP = 'courier') ================= */
+/* The courier app is the same code as the dashboard's "My portal", opened on its own:
+   no admin menu, only the portal, alerts and the notifications inbox. The server (RLS) still decides what each account may read or change. */
+const COURIER_BASE = '/app/courier/';
+const KIND_LIST = ['circular', 'admin', 'general', 'task_new', 'task_update', 'schedule'];
+const INBOX = { items: [], loaded: false, busy: false, t: 0 };
+const PUSHST = { supported: false, perm: 'default', sub: null, reg: null };
+const online = () => navigator.onLine !== false;
+const inboxUnread = () => INBOX.items.filter(i => !i.read_at).length;
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const vapidKey = () => (typeof OR_CONFIG !== 'undefined' && OR_CONFIG && OR_CONFIG.vapidPublicKey) || '';
+const ago = iso => {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return t('nt.now');
+  if (s < 3600) return t('nt.min', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('nt.hour', { n: Math.floor(s / 3600) });
+  if (s < 86400 * 7) return t('nt.day', { n: Math.floor(s / 86400) });
+  return fmtDate(String(iso).slice(0, 10));
+};
+const KIND_TONE = { circular: 'info', admin: 'warn', general: 'info', task_new: 'ok', task_update: 'ok', schedule: 'warn' };
+
+/* ---------- inbox data (own rows only: RLS) ---------- */
+async function inboxLoad(quiet) {
+  if (!COURIER || !SRV.on || !sb || !SRV.me || SRV.me.must || INBOX.busy) return;
+  INBOX.busy = true;
+  try {
+    const r = await sb.from('notification_recipients')
+      .select('notification_id,read_at,created_at,notifications(id,title,body,kind,created_at,sender_name,ref_type,ref_id)')
+      .eq('user_id', SRV.me.userId).order('created_at', { ascending: false }).limit(200);
+    if (!r.error) {
+      const before = inboxUnread();
+      INBOX.items = (r.data || []).filter(x => x.notifications).map(x => ({ ...x.notifications, read_at: x.read_at }));
+      INBOX.loaded = true;
+      try { if (navigator.setAppBadge) { const n = inboxUnread(); n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (e) {}
+      if (UI.page === 'inbox' || inboxUnread() !== before) render();
+      else courierNav();
+    } else if (!quiet) toast(t('nt.loadFail'), 'bad');
+  } catch (e) { if (!quiet) toast(t('nt.loadFail'), 'bad'); }
+  INBOX.busy = false;
+}
+async function inboxMark(ids) {
+  ids = ids.filter(id => INBOX.items.some(i => i.id === id && !i.read_at)); if (!ids.length) return;
+  if (!online()) return;
+  const r = await sb.rpc('notif_mark_read', { p_ids: ids });
+  if (!r.error) { const at = new Date().toISOString(); INBOX.items.forEach(i => { if (ids.includes(i.id)) i.read_at = at; }); render(); try { if (navigator.setAppBadge) { const n = inboxUnread(); n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (e) {} }
+}
+function pgInbox() {
+  const items = INBOX.items, unread = inboxUnread();
+  const head = phead(t('page.inbox'), t('nt.desc'), unread ? btn('inboxReadAll', t('nt.readAll'), { icon: 'check' }) : '');
+  const list = !INBOX.loaded ? `<div class="mut" style="padding:18px">${esc(t('nt.loading'))}</div>`
+    : items.length ? `<div class="list">${items.map(n => `<div class="kv ntrow ${n.read_at ? '' : 'unread'}" data-act="inboxOpen" data-id="${esc(n.id)}" style="cursor:pointer;display:block">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+          <div style="min-width:0"><b style="display:block">${n.read_at ? '' : '<i class="ntdot"></i>'}${esc(n.title)}</b><span class="sm mut ntbody">${esc(n.body)}</span></div>
+          <div style="display:grid;justify-items:end;gap:6px;flex-shrink:0">${n.read_at ? '' : chip(t('nt.new'), 'ok nodot')}<span class="sm mut" dir="auto">${esc(ago(n.created_at))}</span></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${chip(t('nk.' + n.kind), (KIND_TONE[n.kind] || 'info') + ' nodot')}${n.ref_id ? chip(`${t('nt.linked')}: ${n.ref_id}`, 'info nodot') : ''}${n.read_at ? '' : btn('inboxRead', t('nt.markRead'), { cls: 'sm ghost', icon: 'check', data: { id: n.id } })}</div>
+      </div>`).join('')}</div>`
+    : emptyState(t('nt.emptyT'), t('nt.emptyD'));
+  return `<div class="pg">${head}${pushCard(true)}<div class="mt">${card(chead(t('nt.list'), unread ? t('nt.unreadN', { n: unread }) : t('nt.allRead')) + list)}</div></div>`;
+}
+A_.inboxOpen = (d, e) => {
+  if (e && e.target.closest('[data-act="inboxRead"]')) return;
+  const n = INBOX.items.find(x => x.id === d.id); if (!n) return;
+  const req = n.ref_type === 'request' && n.ref_id ? DB.requests.find(r => r.id === n.ref_id) : null;
+  const mnt = n.ref_type === 'maint' && n.ref_id ? maintOf(n.ref_id) : null;
+  openModal({ title: n.title, size: 'sm', noSubmit: true, cancel: t('act.close'),
+    body: `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${chip(t('nk.' + n.kind), (KIND_TONE[n.kind] || 'info') + ' nodot')}<span class="sm mut">${esc(fmtDate(String(n.created_at).slice(0, 10)))} · ${esc(new Date(n.created_at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))}</span></div>
+      <p style="white-space:pre-line;margin:0 0 12px;line-height:1.9">${esc(n.body)}</p>
+      ${n.sender_name ? `<div class="sm mut">${esc(t('nt.from'))}: ${esc(n.sender_name)}</div>` : ''}
+      ${n.ref_id && !req && !mnt ? `<div class="note info" style="margin-top:12px">${ic('info')}<div>${esc(t('nt.refHidden'))}</div></div>` : ''}`,
+    extraFoot: req ? btn('inboxRef', t('nt.openReq'), { cls: 'pri', icon: 'file', data: { k: 'request', id: req.id } }) : mnt ? btn('inboxRef', t('nt.openReq'), { cls: 'pri', icon: 'wrench', data: { k: 'maint', id: mnt.id } }) : '' });
+  inboxMark([n.id]);
+};
+A_.inboxRef = d => { closeModal(); d.k === 'maint' ? A_.maintDetail({ id: d.id }) : A_.reqDetail({ id: d.id }); };
+A_.inboxRead = d => inboxMark([d.id]);
+A_.inboxReadAll = () => inboxMark(INBOX.items.filter(i => !i.read_at).map(i => i.id));
+
+/* ---------- device notifications (Web Push) ---------- */
+async function pushRefresh() {
+  PUSHST.supported = pushSupported() && !!vapidKey();
+  if (!PUSHST.supported) return;
+  PUSHST.perm = Notification.permission;
+  try { PUSHST.reg = await navigator.serviceWorker.ready; PUSHST.sub = await PUSHST.reg.pushManager.getSubscription(); } catch (e) { PUSHST.sub = null; }
+}
+/* keep this device registered for the signed-in courier (also moves a shared device to the new account) */
+async function pushSync() {
+  await pushRefresh();
+  if (!PUSHST.supported || PUSHST.perm !== 'granted' || !SRV.on || !SRV.me || SRV.me.must) return;
+  try {
+    if (!PUSHST.sub) PUSHST.sub = await PUSHST.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(vapidKey()) });
+    const j = PUSHST.sub.toJSON();
+    await sb.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent.slice(0, 300) });
+  } catch (e) {}
+}
+function pushCard(inInbox) {
+  if (!COURIER || !SRV.on) return '';
+  if (!PUSHST.supported) return inInbox ? `<div class="note info">${ic('info')}<div>${esc(t(pushSupported() ? 'push.noKey' : 'push.unsupported'))}</div></div>` : '';
+  if (PUSHST.perm === 'granted' && PUSHST.sub) return inInbox ? `<div class="note" style="align-items:center">${ic('circle-check')}<div style="flex:1"><b>${esc(t('push.onT'))}</b> ${esc(t('push.onD'))}</div>${btn('pushOff', t('push.off'), { cls: 'sm ghost' })}</div>` : '';
+  if (PUSHST.perm === 'denied') return `<div class="note warn" style="align-items:center">${ic('bell')}<div style="flex:1"><b>${esc(t('push.deniedT'))}</b> ${esc(t('push.deniedD'))}</div>${btn('pushHelp', t('push.how'), { cls: 'sm' })}</div>`;
+  if (!inInbox) { const last = Number(pref('pushAsk', '0')); if (Date.now() - last < 7 * 864e5) return ''; }
+  return `<div class="note info" style="align-items:center">${ic('bell')}<div style="flex:1"><b>${esc(t('push.askT'))}</b> ${esc(t('push.askD'))}</div>${btn('pushEnable', t('push.enable'), { cls: 'sm pri', icon: 'bell' })}${inInbox ? '' : btn('pushLater', t('push.later'), { cls: 'sm ghost' })}</div>`;
+}
+A_.pushLater = () => { setPref('pushAsk', String(Date.now())); render(); };
+A_.pushEnable = () => openModal({ title: t('push.enableT'), size: 'sm', submit: t('push.enable'),
+  body: `<p style="margin:0 0 10px;line-height:1.9">${esc(t('push.why'))}</p><ul style="margin:0;padding-inline-start:20px;line-height:2">${['push.why1', 'push.why2', 'push.why3'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ul>`,
+  onSubmit: () => {
+    (async () => {
+      try {
+        const p = await Notification.requestPermission();
+        PUSHST.perm = p;
+        if (p !== 'granted') { closeModal(); render(); if (p === 'denied') A_.pushHelp(); return; }
+        await pushRefresh();
+        if (!PUSHST.sub) PUSHST.sub = await PUSHST.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(vapidKey()) });
+        const j = PUSHST.sub.toJSON();
+        const r = await sb.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent.slice(0, 300) });
+        closeModal();
+        if (r.error) { toast(t('push.saveFail'), 'bad'); return; }
+        toast(t('push.done')); render();
+      } catch (e) { closeModal(); toast(t('push.fail'), 'bad'); }
+    })();
+    return false;
+  } });
+A_.pushOff = () => confirmBox({ title: t('push.off'), text: t('push.offD'), ok: t('push.off'), danger: false, onOk: async () => {
+  try { await pushRefresh(); if (PUSHST.sub) { const ep = PUSHST.sub.endpoint; await sb.rpc('push_unsubscribe', { p_endpoint: ep }); await PUSHST.sub.unsubscribe(); PUSHST.sub = null; } toast(t('push.offDone'), 'warn'); } catch (e) { toast(t('push.fail'), 'bad'); }
+  render();
+} });
+A_.pushHelp = () => openModal({ title: t('push.howT'), size: 'sm', noSubmit: true, cancel: t('act.close'),
+  body: `<p style="margin:0 0 8px"><b>${esc(t('push.howApp'))}</b></p><ol style="margin:0 0 14px;padding-inline-start:20px;line-height:2">${['push.h1', 'push.h2', 'push.h3'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ol>
+    <p style="margin:0 0 8px"><b>${esc(t('push.howChrome'))}</b></p><ol style="margin:0;padding-inline-start:20px;line-height:2">${['push.c1', 'push.c2', 'push.c3', 'push.c4'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ol>` });
+
+/* ---------- shell: bottom tabs, connection bar, update bar ---------- */
+function courierNav() {
+  if (!COURIER) return;
+  let bar = $('#cnav');
+  if (!document.body.classList.contains('authed') || !isCourier(user())) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('nav'); bar.id = 'cnav'; bar.className = 'cnav glass'; document.body.appendChild(bar); }
+  const s = stats(), n = { portal: 0, inbox: inboxUnread(), alerts: s.alerts + s.notices };
+  const ico = { portal: 'user-circle', inbox: 'inbox', alerts: 'bell' };
+  bar.innerHTML = ['portal', 'inbox', 'alerts'].filter(canView).map(p => `<button class="${UI.page === p ? 'on' : ''}" data-act="go" data-p="${p}">${ic(ico[p])}<span>${esc(t('page.' + p))}</span>${n[p] ? `<em>${n[p] > 9 ? '9+' : n[p]}</em>` : ''}</button>`).join('');
+}
+function netBar() {
+  let b = $('#netbar');
+  if (online()) { if (b && b.dataset.s === 'off') { b.dataset.s = 'on'; b.className = 'netbar on'; b.textContent = t('net.back'); setTimeout(() => { const x = $('#netbar'); if (x && x.dataset.s === 'on') x.remove(); }, 2500); } return; }
+  if (!b) { b = document.createElement('div'); b.id = 'netbar'; document.body.appendChild(b); }
+  b.dataset.s = 'off'; b.className = 'netbar off'; b.textContent = t('net.off');
+}
+/* offline: anything that would save is refused instead of looking successful */
+const SAFE_OFFLINE = ['go', 'bell', 'theme', 'setLang', 'lang', 'tab', 'closeModal', 'closeRail', 'eye', 'loginLang', 'reqDetail', 'maintDetail', 'goNotice', 'hsRider', 'printReq', 'printMaint', 'newReq', 'portalMaint', 'copyText', 'inboxOpen', 'inboxRef', 'pushHelp', 'pushLater', 'appUpdate', 'cGoDash', 'logout'];
+function offlineGuards() {
+  document.addEventListener('click', e => {
+    if (online()) return;
+    const el = e.target.closest('[data-act]'); if (!el || SAFE_OFFLINE.includes(el.dataset.act)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); toast(t('net.noSave'), 'bad');
+  }, true);
+  document.addEventListener('submit', e => {
+    if (online() || !e.target.closest('#modalRoot')) return;
+    e.preventDefault(); e.stopImmediatePropagation(); toast(t('net.noSave'), 'bad');
+  }, true);
+  window.addEventListener('offline', netBar);
+  window.addEventListener('online', () => { netBar(); if (SRV.on && SRV.me) { pull(true); inboxLoad(true); } });
+  netBar();
+}
+async function swInit() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.register(COURIER_BASE + 'sw.js', { scope: COURIER_BASE });
+    const offer = w => { if (!w || !navigator.serviceWorker.controller) return; SW_WAITING = w; updBar(); };
+    if (reg.waiting) offer(reg.waiting);
+    reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); }); });
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading || !SW_WAITING) return; reloading = true; location.reload(); });
+    navigator.serviceWorker.addEventListener('message', ev => {
+      const m = ev.data || {};
+      if (m.type === 'push') inboxLoad(true);
+      if (m.type === 'open' && m.nid) openFromPush(m.nid);
+      if (m.type === 'resubscribe') pushSync();
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { reg.update().catch(() => {}); inboxLoad(true); } });
+  } catch (e) {}
+}
+let SW_WAITING = null;
+function updBar() {
+  if (!SW_WAITING || $('#updbar')) return;
+  const b = document.createElement('div'); b.id = 'updbar'; b.className = 'updbar glass';
+  b.innerHTML = `<span>${esc(t('upd.ready'))}</span>${btn('appUpdate', t('upd.now'), { cls: 'sm pri', icon: 'refresh' })}`;
+  document.body.appendChild(b);
+}
+A_.appUpdate = () => { if (!SW_WAITING) { location.reload(); return; } SW_WAITING.postMessage({ type: 'SKIP_WAITING' }); };
+/* a notification tapped while the app is closed opens /app/courier/?n=<id> */
+let PENDING_NID = (() => { try { const v = new URLSearchParams(location.search).get('n'); return v && /^[0-9a-f-]{36}$/i.test(v) ? v : null; } catch (e) { return null; } })();
+async function openFromPush(nid) {
+  if (!SRV.me || SRV.me.must) { PENDING_NID = nid; return; }
+  if (UI.page !== 'inbox') go('inbox');
+  await inboxLoad(true);
+  if (INBOX.items.some(i => i.id === nid)) A_.inboxOpen({ id: nid });
+}
+/* signed in with a staff account inside the courier app */
+function staffInCourier(name) {
+  document.body.classList.remove('authed');
+  $('#loginRoot').innerHTML = `<div class="login"><div class="lcard glass"><div class="lbrand"><span class="logo"><img alt="oceanrise" src="${LOGO_SRC}"></span><div class="wordmark"><b>ocean<em>rise</em></b><small>3PL LOGISTICS</small></div></div>
+    <h1>${esc(t('cour.staffT'))}</h1><p>${esc(t('cour.staffD', { n: name }))}</p>
+    <div style="display:grid;gap:10px;margin-top:14px">${btn('cGoDash', t('cour.toDash'), { cls: 'pri', icon: 'layout' })}${btn('logout', t('auth.logout'), { icon: 'logout' })}</div></div></div>`;
+}
+A_.cGoDash = async () => { SRV.leaving = true; try { await sb.auth.signOut(); } catch (e) {} location.href = '/app/dashbord/'; };
+function courierBoot() {
+  if (!COURIER) return;
+  document.documentElement.classList.add('courier');
+  VIEWS.inbox = pgInbox;
+  offlineGuards();
+  swInit();
+  setInterval(() => { if (SRV.on && SRV.me && !SRV.me.must && !document.hidden && online()) inboxLoad(true); }, 60000);
+}
+/* after sign-in inside the courier app */
+async function courierEntered() {
+  if (!COURIER) return;
+  await pushSync(); render();
+  await inboxLoad(true);
+  if (PENDING_NID) { const n = PENDING_NID; PENDING_NID = null; try { history.replaceState(null, '', COURIER_BASE); } catch (e) {} openFromPush(n); }
+}
+
+/* ================= dashboard: send notifications to couriers ================= */
+/* who may send: the existing Operations permission at "edit" or above (checked again on the server) */
+const canSendPush = () => SRV.on && canEdit('ops');
+const pushPool = () => DB.users.filter(u => u.status === 'active' && isCourier(u));
+A_.pushCompose = () => {
+  const pool = pushPool();
+  if (!pool.length) { toast(t('ps.noCouriers'), 'warn'); return; }
+  const reqs = DB.requests.filter(r => !['rejected'].includes(r.status)).slice(-60).reverse();
+  openModal({ title: t('ps.title'), desc: t('ps.desc'), size: 'lg', submit: t('ps.send'),
+    fields: [
+      { id: 'kind', label: t('ps.kind'), type: 'select', opts: KIND_LIST.map(k => [k, t('nk.' + k)]) },
+      { id: 'aud', label: t('ps.to'), type: 'select', opts: [['all', t('ps.toAll', { n: pool.length })], ['pick', t('ps.toPick')]] },
+      { id: 'title', label: t('ps.tTitle'), req: true, wide: true, max: 120 },
+      { id: 'body', label: t('ps.tBody'), type: 'textarea', req: true, wide: true, max: 1000 },
+      { id: 'ref', label: t('ps.ref'), type: 'select', wide: true, opts: [['', t('opt.none')], ...reqs.map(r => [r.id, `${r.id} · ${reqTitle(r)}`])] }
+    ],
+    body: `<div id="psPick" hidden style="margin-top:4px"><input class="in" id="psSearch" data-psfilter="1" placeholder="${esc(t('ps.search'))}" style="margin-bottom:8px"><div class="pslist">${pool.map(u => `<label class="pschk"><input type="checkbox" value="${esc(u.id)}" data-pspick="1"><span>${esc(userName(u))}</span><small class="mut">${esc(u.username || '')}${u.empId ? ' · ' + esc(u.empId) : ''}</small></label>`).join('')}</div><div class="sm mut" id="psCount" style="margin-top:6px"></div></div>
+      <div class="note warn" style="margin-top:12px">${ic('alert')}<div>${esc(t('ps.private'))}</div></div>`,
+    onSubmit: v => {
+      const ids = v.aud === 'pick' ? $$('#modalRoot [data-pspick]:checked').map(x => x.value) : [];
+      if (v.aud === 'pick' && !ids.length) return t('ps.pickOne');
+      const payload = { audience: v.aud === 'all' ? 'all' : ids.length === 1 ? 'one' : 'group', user_ids: ids, title: v.title.trim(), body: v.body.trim(), kind: v.kind, ref_type: v.ref ? 'request' : null, ref_id: v.ref || null };
+      const b = $('#modalRoot button[type="submit"]'); if (b) { b.disabled = true; b.textContent = t('ps.sending'); }
+      (async () => {
+        const r = await fn('push-send', payload);
+        if (!r.ok) { if (b) { b.disabled = false; b.textContent = t('ps.send'); } toast(r.status === 403 ? t('err.noaccess') : t('ps.fail'), 'bad'); return; }
+        closeModal(); pushResult(r.data);
+      })();
+      return false;
+    } });
+  const sel = $('#modalRoot [name="aud"], #modalRoot #f-aud');
+  const upd = () => { const pick = ($('#f-aud') || {}).value === 'pick'; $('#psPick').hidden = !pick; const n = $$('#modalRoot [data-pspick]:checked').length; $('#psCount').textContent = t('ps.selected', { n }); };
+  if (sel) sel.addEventListener('change', upd);
+  $('#modalRoot').addEventListener('change', e => { if (e.target.matches('[data-pspick]')) upd(); });
+  $('#modalRoot').addEventListener('input', e => { if (e.target.matches('[data-psfilter]')) { const q = e.target.value.trim().toLowerCase(); $$('#modalRoot .pschk').forEach(l => { l.hidden = q && !l.textContent.toLowerCase().includes(q); }); } });
+  upd();
+};
+function pushResult(d) {
+  const rows = [[t('ps.rTargets'), d.targets], [t('ps.rDevices'), d.devices], [t('ps.rOk'), d.sent], [t('ps.rFail'), d.failed], [t('ps.rExpired'), d.expired], [t('ps.rNoDevice'), d.noDevice]];
+  openModal({ title: t('ps.doneT'), size: 'sm', noSubmit: true, cancel: t('act.close'),
+    body: `<div class="list">${rows.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><b>${nf(v || 0)}</b></div>`).join('')}</div><div class="note info" style="margin-top:12px">${ic('info')}<div>${esc(t('ps.inboxNote'))}</div></div>` });
+}
+A_.pushLog = async () => {
+  const r = await sb.from('notifications').select('id,title,kind,audience,created_at,sender_name,target_count,device_count,sent_ok,sent_fail,expired_count,notification_recipients(read_at)').order('created_at', { ascending: false }).limit(50);
+  if (r.error) { toast(t('sync.denied'), 'bad'); return; }
+  const rows = r.data || [];
+  openModal({ title: t('ps.log'), size: 'lg', noSubmit: true, cancel: t('act.close'),
+    body: rows.length ? `<div class="tw"><table><thead><tr>${[t('ps.tTitle'), t('ps.kind'), t('ps.to'), t('ps.rOk'), t('ps.rFail'), t('ps.read'), t('nt.from'), t('req.date')].map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(x => { const rc = x.notification_recipients || [], rd = rc.filter(y => y.read_at).length; return `<tr><td><b>${esc(x.title)}</b></td><td>${esc(t('nk.' + x.kind))}</td><td>${nf(x.target_count)}</td><td>${nf(x.sent_ok)}</td><td>${nf(x.sent_fail + x.expired_count)}</td><td>${nf(rd)} / ${nf(rc.length)}</td><td>${esc(x.sender_name || '')}</td><td dir="ltr" style="white-space:nowrap">${esc(String(x.created_at).slice(0, 16).replace('T', ' '))}</td></tr>`; }).join('')}</tbody></table></div>` : emptyState(t('ps.logEmptyT'), t('ps.logEmptyD')) });
+};
+const pushBtns = () => (canSendPush() ? btn('pushCompose', t('ps.btn'), { icon: 'send' }) + btn('pushLog', t('ps.log'), { icon: 'clipboard' }) : '');
+async function pushDetach() {
+  /* 1) remove the device row from this account on the server (best effort: may fail offline)
+     2) destroy the browser subscription itself, so even a row left behind offline can no longer deliver (the push service answers 410 and the row is marked expired)
+     3) close notifications already shown and forget the inbox kept in memory */
+  try { await pushRefresh(); } catch (e) {}
+  const sub = PUSHST.sub;
+  if (sub) { try { if (sb) await sb.rpc('push_unsubscribe', { p_endpoint: sub.endpoint }); } catch (e) {} try { await sub.unsubscribe(); } catch (e) {} PUSHST.sub = null; }
+  try { const reg = PUSHST.reg || (await navigator.serviceWorker.getRegistration(COURIER_BASE)); if (reg) (await reg.getNotifications()).forEach(n => n.close()); } catch (e) {}
+  inboxReset();
+}
+function inboxReset() { INBOX.items = []; INBOX.loaded = false; try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {} }
+
 /* ---------- boot ---------- */
 (async function boot() {
+  courierBoot();
   if (pref('mini', '0') === '1') $('#rail').classList.add('mini');
   document.body.classList.add('ready');
   if (await bootServer()) return;
