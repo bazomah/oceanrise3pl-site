@@ -4027,8 +4027,8 @@ A_.pushCompose = () => {
   const reqs = DB.requests.filter(r => !['rejected'].includes(r.status)).slice(-60).reverse();
   openModal({ title: t('ps.title'), desc: t('ps.desc'), size: 'lg', submit: t('ps.send'),
     fields: [
-      { id: 'kind', label: t('ps.kind'), type: 'select', opts: KIND_LIST.map(k => [k, t('nk.' + k)]) },
-      { id: 'aud', label: t('ps.to'), type: 'select', opts: [['all', t('ps.toAll', { n: pool.length })], ['pick', t('ps.toPick')]] },
+      { id: 'kind', label: t('ps.kind'), type: 'select', wide: true, opts: KIND_LIST.map(k => [k, t('nk.' + k)]) },
+      { id: 'aud', label: t('ps.to'), type: 'select', wide: true, opts: [['all', t('ps.toAll', { n: pool.length })], ['pick', t('ps.toPick')]] },
       { id: 'title', label: t('ps.tTitle'), req: true, wide: true, max: 120 },
       { id: 'body', label: t('ps.tBody'), type: 'textarea', req: true, wide: true, max: 1000 },
       { id: 'ref', label: t('ps.ref'), type: 'select', wide: true, opts: [['', t('opt.none')], ...reqs.map(r => [r.id, `${r.id} · ${reqTitle(r)}`])] }
@@ -4048,8 +4048,10 @@ A_.pushCompose = () => {
       return false;
     } });
   const sel = $('#modalRoot [name="aud"], #modalRoot #f-aud');
+  /* the courier list sits directly under the "recipients" field, so choosing "pick couriers" shows it right there */
+  const box = $('#psPick'), fld = sel && sel.closest('.fld'); if (box && fld) fld.appendChild(box);
   const upd = () => { const pick = ($('#f-aud') || {}).value === 'pick'; $('#psPick').hidden = !pick; const n = $$('#modalRoot [data-pspick]:checked').length; $('#psCount').textContent = t('ps.selected', { n }); };
-  if (sel) sel.addEventListener('change', upd);
+  if (sel) sel.addEventListener('change', () => { upd(); if (sel.value === 'pick') { try { $('#psPick').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} } });
   $('#modalRoot').addEventListener('change', e => { if (e.target.matches('[data-pspick]')) upd(); });
   $('#modalRoot').addEventListener('input', e => { if (e.target.matches('[data-psfilter]')) { const q = e.target.value.trim().toLowerCase(); $$('#modalRoot .pschk').forEach(l => { l.hidden = q && !l.textContent.toLowerCase().includes(q); }); } });
   upd();
