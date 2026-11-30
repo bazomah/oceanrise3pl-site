@@ -1,11 +1,11 @@
 /* Ocean Rise courier app · service worker (scope /app/courier/)
    Caches only the app's own static files (and the pinned public libraries/fonts).
    Never caches Supabase traffic: sessions, records and files always come from the network. */
-const VERSION = '52444ca84e';
+const VERSION = 'c9d44b94e2';
 const SHELL = 'or-courier-shell-' + VERSION;
 const STATIC = 'or-courier-static-v1';
 const BASE = '/app/courier/';
-const SHELL_FILES = ["/app/courier/", "/app/courier/boot.js?v=b6d2921593", "/app/courier/app.js?v=60091896e0", "/app/courier/manifest.webmanifest", "/app/courier/icons/apple-touch-icon.png", "/app/courier/icons/badge-96.png", "/app/courier/icons/favicon-32.png", "/app/courier/icons/icon-192.png", "/app/courier/icons/icon-512.png", "/app/courier/icons/maskable-192.png", "/app/courier/icons/maskable-512.png"];
+const SHELL_FILES = ["/app/courier/", "/app/courier/boot.js?v=b6d2921593", "/app/courier/app.js?v=8b9b425874", "/app/courier/manifest.webmanifest", "/app/courier/icons/apple-touch-icon.png", "/app/courier/icons/badge-96.png", "/app/courier/icons/favicon-32.png", "/app/courier/icons/icon-192.png", "/app/courier/icons/icon-512.png", "/app/courier/icons/maskable-192.png", "/app/courier/icons/maskable-512.png"];
 const STATIC_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'cdn.sheetjs.com'];
 const NO_CACHE_HOST = /(^|\.)supabase\.(co|in)$/;
 
@@ -71,7 +71,7 @@ self.addEventListener('push', e => {
   e.waitUntil((async () => {
     await self.registration.showNotification(String(d.title || 'Ocean Rise').slice(0, 120), {
       body: String(d.body || '').slice(0, 300),
-      icon: BASE + 'icons/icon-192.png',
+      icon: BASE + 'icons/maskable-192.png',
       badge: BASE + 'icons/badge-96.png',
       tag: nid || undefined,
       lang: 'ar', dir: 'rtl',
