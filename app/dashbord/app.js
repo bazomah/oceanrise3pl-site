@@ -3648,6 +3648,11 @@ auth.preview|This is a preview and cannot connect. Download oceanrise.html and o
 ICONS.globe = '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>';
 const MAIN_NAV = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'alerts', 'portal'];
 const SYS_NAV = ['users', 'settings'];
+/* live tracking board (separate page in this folder, same sign-in): ops or fleet viewers only; the database checks again */
+ICONS.radar = '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>';
+const canTrack = () => !COURIER && SRV.on && (canView('ops') || canView('fleet'));
+const trackBtn = () => { const l = LANG === 'ar' ? 'التتبع المباشر' : 'Live tracking'; return `<button data-act="openTracking" title="${esc(l)}">${ic('radar')}<span class="lbl">${esc(l)}</span></button>`; };
+A_.openTracking = () => { if (canTrack()) location.href = '/app/dashbord/tracking/'; };
 
 function applyShell() {
   const root = document.documentElement;
@@ -3668,7 +3673,7 @@ function applyShell() {
     const n = p === 'approvals' ? s.pending : p === 'alerts' ? s.alerts + s.notices : p === 'fleet' && canEdit('fleet') ? s.maintReq : p === 'finance' ? finBadge() : 0;
     return `<button class="${UI.page === p ? 'on' : ''}" data-act="go" data-p="${p}" title="${esc(t('page.' + p))}">${ic(PAGE_ICON[p])}<span class="lbl">${esc(t('page.' + p))}</span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
   }).join('');
-  const nav = $('#nav'); $$('button', nav).forEach(b => b.remove()); nav.insertAdjacentHTML('beforeend', mkNav(MAIN_NAV));
+  const nav = $('#nav'); $$('button', nav).forEach(b => b.remove()); nav.insertAdjacentHTML('beforeend', mkNav(MAIN_NAV) + (canTrack() ? trackBtn() : ''));
   const sys = $('#sysNav'); $$('button', sys).forEach(b => b.remove()); sys.insertAdjacentHTML('beforeend', mkNav(SYS_NAV));
   $('#sysWrap').hidden = !SYS_NAV.some(canView);
   const bell = $('#bell .dot'), bn = s.alerts + s.notices; if (bn) { bell.hidden = false; bell.textContent = bn > 9 ? '9+' : bn; }
