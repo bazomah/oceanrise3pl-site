@@ -1,0 +1,21 @@
+{
+  "id": "/app/courier-v2/",
+  "name": "Ocean Rise Logistics (v2)",
+  "short_name": "Ocean Rise",
+  "description": "تطبيق مناديب Ocean Rise Logistics",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/app/courier-v2/?source=pwa",
+  "scope": "/app/courier-v2/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#FFFFFF",
+  "background_color": "#FFFFFF",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/app/courier-v2/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app/courier-v2/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app/courier-v2/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/app/courier-v2/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

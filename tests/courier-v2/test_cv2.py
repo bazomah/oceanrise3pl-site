@@ -1,0 +1,231 @@
+"""End-to-end checks for app/courier-v2 against a mocked Supabase (no real data is touched)."""
+import json, sys, threading, http.server, functools, time, os
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+PORT = 8099
+BASE = f'http://localhost:{PORT}/app/courier-v2/'
+MOCK = open(os.path.join(os.path.dirname(__file__), 'mock-supabase.js')).read()
+results = []
+
+def serve():
+    class Q(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+    h = functools.partial(Q, directory=ROOT)
+    http.server.ThreadingHTTPServer.allow_reuse_address = True
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), h)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+def check(name, cond, extra=''):
+    results.append((name, bool(cond), extra))
+    print(('PASS ' if cond else 'FAIL ') + name + (f'  [{extra}]' if extra and not cond else ''))
+
+def new_page(browser, cfg, geo=True, deny_geo=False):
+    perms = ['geolocation', 'camera'] if geo else ['camera']
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='ar-SA', permissions=perms,
+                              geolocation={'latitude': 24.7136, 'longitude': 46.6753, 'accuracy': 20}, service_workers='block')
+    page = ctx.new_page()
+    errors = []
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
+    page.add_init_script('window.__MOCK = ' + json.dumps(cfg) + ';')
+    if deny_geo:
+        page.add_init_script("""navigator.geolocation.getCurrentPosition = (s, e) => setTimeout(() => e({ code: 1 }), 50);
+          navigator.geolocation.watchPosition = (s, e) => { setTimeout(() => e({ code: 1 }), 50); return 1; };""")
+    if cfg.get('denyLater'):
+        page.add_init_script("""const _w = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+          navigator.geolocation.watchPosition = (s, e, o) => { setTimeout(() => e({ code: 1 }), 400); return 7; };""")
+    page.add_init_script(MOCK)
+    page.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    page.route('https://fonts.gstatic.com/**', lambda r: r.abort())
+    def login(route):
+        body = json.loads(route.request.post_data or '{}')
+        if body.get('password') == 'right-pass':
+            route.fulfill(status=200, content_type='application/json', body=json.dumps({'access_token': 'a', 'refresh_token': 'r'}))
+        else:
+            route.fulfill(status=401, content_type='application/json', body='{"error":"bad"}')
+    page.route('https://cvldaddhjgaaqkacdfpe.supabase.co/functions/v1/login', login)
+    return ctx, page, errors
+
+def wait_js(page, expr, timeout=8000):
+    end = time.time() + timeout / 1000
+    while time.time() < end:
+        if page.evaluate(expr): return True
+        page.wait_for_timeout(100)
+    raise TimeoutError(expr)
+
+def calls(page, kind=None, name=None):
+    c = page.evaluate('window.__calls')
+    return [x for x in c if (kind is None or x['kind'] == kind) and (name is None or x.get('name') == name or x.get('table') == name)]
+
+def real_errors(errs):
+    return [e for e in errs if 'fonts.g' not in e and 'ERR_FAILED' not in e and 'net::' not in e and '401 (Unauthorized)' not in e]  # 401 = the deliberate wrong-password test
+
+srv = serve()
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.environ.get('CHROME') or None, args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
+
+    # 1) sign-in page, wrong then right password
+    ctx, page, errs = new_page(b, {})
+    page.goto(BASE); page.wait_for_selector('#lform')
+    check('login page renders in Arabic RTL', page.evaluate('document.documentElement.dir') == 'rtl' and 'تسجيل الدخول' in page.inner_text('#lform'))
+    page.fill('#lu', 'TEST-01'); page.fill('#lp', 'wrong'); page.click('#lform button[type=submit]')
+    wait_js(page, "document.querySelector('#lerr').textContent.length > 0")
+    check('wrong password shows an error', 'غير صحيحة' in page.inner_text('#lerr'))
+    page.click('[data-act="eye"]')
+    check('eye button shows the password', page.get_attribute('#lp', 'type') == 'text')
+    page.fill('#lp', 'right-pass'); page.click('#lform button[type=submit]')
+    page.wait_for_selector('#tabs a', timeout=8000)
+    page.wait_for_timeout(600)
+    home = page.inner_text('#view')
+    check('home shows the courier name', 'مندوب تجريبي' in home)
+    check('home shows shift card (not started)', 'الشفت غير مبدوء' in home and 'بدء الشفت' in home)
+    check('location is a status line, not a switch', 'تبدأ تلقائيًا مع بداية الشفت' in home and page.locator('#view input[type=checkbox]').count() == 0 and page.locator('[role=switch]').count() == 0)
+    check('top 3 waits for the backend (soon text)', 'يتفعّل الترتيب' in home)
+    check('services grid has 5 services', page.locator('.svc').count() == 5)
+    check('leave balance = 21 - 3 approved annual days', '18' in page.inner_text('.grid2 .card:nth-child(2)'))
+    check('performance card shows completed orders', '412' in home and '97.21%' in home)
+    tabs = page.inner_text('#tabs')
+    check('4 bottom tabs', page.locator('#tabs a').count() == 4 and 'الطلبات' in tabs)
+    check('inbox badge shows 1 unread', page.inner_text('#tabs a[href="#/inbox"] em') == '1')
+    check('no data from other tables (settings/profiles list/perm_grants) is requested',
+          not [c for c in calls(page, 'from') if c['table'] in ('settings', 'perm_grants', 'licenses')])
+
+    # 2) requests page + detail + confirm receipt
+    page.click('#tabs a[href="#/requests"]'); page.wait_for_selector('.item')
+    check('requests list shows both requests', page.locator('.list .item').count() == 2)
+    page.click('[data-id="REQ-0002"]'); page.wait_for_selector('#sheet')
+    check('advance detail offers "confirm receipt"', 'تأكيد الاستلام' in page.inner_text('#sheet'))
+    page.click('#sheet [data-act="ackPay"]'); page.wait_for_timeout(400)
+    up = [c for c in calls(page, 'from', 'requests') if c['op'] == 'update']
+    check('confirm receipt updates the request (pay done + voucher issued)', up and up[-1]['row']['data']['pay']['status'] == 'done' and up[-1]['row']['data']['pay']['voucher']['status'] == 'issued')
+
+    # 3) new leave request (with a number clash first)
+    page.click('#tabs a[href="#/home"]'); page.wait_for_selector('.svc')
+    page.click('.svc[data-type="leave"]'); page.wait_for_selector('#nr-from')
+    page.fill('#nr-from', '2026-12-10'); page.fill('#nr-to', '2026-12-12')
+    page.wait_for_timeout(100)
+    check('leave form shows 3 days and remaining balance', '3 يوم' in page.inner_text('#nr-days'))
+    page.fill('#nr-to', '2027-01-30'); page.click('.sheet-foot .btn'); page.wait_for_timeout(200)
+    check('leave longer than the balance is refused', 'رصيدك' in page.inner_text('#nr-err'))
+    page.fill('#nr-to', '2026-12-12'); page.click('.sheet-foot .btn')
+    page.wait_for_selector('#sheet', state='detached', timeout=5000)
+    ins = [c for c in calls(page, 'from', 'requests') if c['op'] == 'insert']
+    row = ins[-1]['row'] if ins else {}
+    check('leave request inserted with the dashboard data shape',
+          row.get('emp_id') == 'TEST-01' and row['data']['type'] == 'leave' and row['data']['status'] == 'pending' and row['data']['days'] == 3 and row['data']['leaveKind'] == 'annual' and row['id'].startswith('REQ-'),
+          json.dumps(row, ensure_ascii=False)[:300])
+    check('lands on requests page with the new request on top', page.url.endswith('#/requests') and page.locator('.list .item').first.get_attribute('data-id') == row.get('id'))
+    errs1 = real_errors(errs)
+    check('no console errors (session 1)', not errs1, ' | '.join(errs1[:3]))
+    ctx.close()
+
+    # 4) number clash: first insert collides, second succeeds with another number
+    ctx, page, errs = new_page(b, {'signedIn': True, 'firstInsertConflict': True})
+    page.goto(BASE + '#/home'); page.wait_for_selector('.svc')
+    page.click('.svc[data-type="general"]'); page.wait_for_selector('#nr-details')
+    page.fill('#nr-details', 'طلب تجريبي'); page.click('.sheet-foot .btn')
+    page.wait_for_selector('#sheet', state='detached', timeout=5000)
+    ins = [c for c in calls(page, 'from', 'requests') if c['op'] == 'insert']
+    check('request number clash retried with a new number', len(ins) == 2 and ins[0]['row']['id'] != ins[1]['row']['id'], str([i['row']['id'] for i in ins]))
+
+    # 5) inbox + alerts
+    page.click('#tabs a[href="#/inbox"]'); page.wait_for_selector('.item.nt')
+    check('inbox lists 2 notifications, 1 unread', page.locator('.item.nt').count() == 2 and page.locator('.item.nt.unread').count() == 1)
+    page.click('.item.nt.unread'); page.wait_for_selector('#sheet'); page.wait_for_timeout(300)
+    check('opening marks it read on the server', any(c['name'] == 'notif_mark_read' for c in calls(page, 'rpc')))
+    page.keyboard.press('Escape'); page.wait_for_timeout(200)
+    check('unread badge cleared', page.locator('#tabs a[href="#/inbox"] em').count() == 0)
+    page.click('#tabs a[href="#/alerts"]'); page.wait_for_selector('.stat')
+    al = page.inner_text('#view')
+    check('alerts show expired licence and iqama/inspection soon', 'رخصة القيادة' in al and 'الإقامة' in al and 'الفحص الدوري' in al)
+    check('alerts show money waiting for confirmation', 'تأكيد الاستلام' in al)
+    errs1 = real_errors(errs)
+    check('no console errors (session 2)', not errs1, ' | '.join(errs1[:3]))
+    ctx.close()
+
+    # 6) shift with backend NOT ready: camera works, nothing uploaded
+    ctx, page, errs = new_page(b, {'signedIn': True})
+    page.goto(BASE + '#/home'); page.wait_for_selector('.card.shift')
+    page.click('.card.shift a.btn'); page.wait_for_selector('#sf-video', timeout=8000)
+    wait_js(page, "document.querySelector('#sf-video').videoWidth > 0")
+    check('shift page opens the live camera with a frame', page.locator('.frame').count() == 1 and page.locator('input[type=file]').count() == 0)
+    check('bottom tabs hidden during the shift flow', not page.is_visible('#tabs'))
+    for i in range(4):
+        page.click('[data-act="sfSnap"]'); page.wait_for_timeout(250)
+    page.wait_for_selector('.review')
+    check('4 photos then a review of 4', page.locator('.shot img').count() == 4)
+    page.click('#sf-confirm'); page.wait_for_timeout(600)
+    check('backend not ready: clear message, no upload', 'تفعيل الشفتات' in (page.inner_text('#toast') if page.locator('#toast').count() else '') and not calls(page, 'upload'))
+    errs1 = real_errors(errs)
+    check('no console errors (session 3)', not errs1, ' | '.join(errs1[:3]))
+    ctx.close()
+
+    # 7) shift with backend ready: uploads, starts, location follows the shift, then ends
+    ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True})
+    page.goto(BASE + '#/home'); page.wait_for_selector('.card.shift')
+    page.wait_for_timeout(500)
+    check('top 3 shows names only (no numbers)', 'فهد' in page.inner_text('.podium') and not any(ch.isdigit() for ch in page.inner_text('.podium')))
+    page.click('.card.shift a.btn'); page.wait_for_selector('#sf-video')
+    wait_js(page, "document.querySelector('#sf-video').videoWidth > 0")
+    for i in range(4):
+        page.click('[data-act="sfSnap"]'); page.wait_for_timeout(250)
+    page.click('#sf-confirm'); page.wait_for_url('**#/home', timeout=8000); page.wait_for_timeout(800)
+    ups = calls(page, 'upload')
+    check('4 photos uploaded to the private shift bucket under the courier folder', len(ups) == 4 and all(u['bucket'] == 'shift-photos' and u['path'].startswith('TEST-01/') and u['type'] == 'image/jpeg' for u in ups), str(ups[:1]))
+    st = calls(page, 'rpc', 'courier_shift_start')
+    check('shift start sent 4 sides + location', st and len(st[-1]['args']['p_photos']) == 4 and st[-1]['args']['p_lat'] is not None)
+    home = page.inner_text('#view')
+    check('home shows shift running and location ON (no switch)', 'الشفت شغّال' in home and 'مشاركة الموقع مفعّلة' in home)
+    check('location ping sent during the shift', bool(calls(page, 'rpc', 'courier_location_ping')))
+    page.click('.card.shift a.btn'); page.wait_for_selector('#sf-video')
+    wait_js(page, "document.querySelector('#sf-video').videoWidth > 0")
+    for i in range(4):
+        page.click('[data-act="sfSnap"]'); page.wait_for_timeout(250)
+    page.click('#sf-confirm'); page.wait_for_url('**#/home', timeout=8000); page.wait_for_timeout(600)
+    check('shift end sent and home back to "not started"', calls(page, 'rpc', 'courier_shift_end') and 'الشفت غير مبدوء' in page.inner_text('#view'))
+    errs1 = real_errors(errs)
+    check('no console errors (session 4)', not errs1, ' | '.join(errs1[:3]))
+    ctx.close()
+
+    # 8) location blocked: shift cannot start
+    ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True}, deny_geo=True)
+    page.goto(BASE + '#/shift?m=start'); page.wait_for_selector('[data-act="sfRetryLoc"]', timeout=8000)
+    check('location off blocks the shift start with instructions', 'فعّل الموقع عشان تبدأ الشفت' in page.inner_text('#view') and page.locator('#sf-video').count() == 0)
+    ctx.close()
+
+    # 9) location switched off in the middle of a shift: card turns red and the server is told
+    ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'denyLater': True})
+    page.goto(BASE + '#/home'); page.wait_for_selector('.card.shift')
+    page.evaluate("window.__calls.length = 0")
+    page.click('.card.shift a.btn'); page.wait_for_selector('#sf-video')
+    wait_js(page, "document.querySelector('#sf-video').videoWidth > 0")
+    for i in range(4):
+        page.click('[data-act="sfSnap"]'); page.wait_for_timeout(250)
+    page.click('#sf-confirm'); page.wait_for_url('**#/home', timeout=8000); page.wait_for_timeout(1200)
+    stt = calls(page, 'rpc', 'courier_location_state')
+    check('mid-shift location off: red card + server told "denied"', 'الموقع مقفل من جوالك' in page.inner_text('#view') and any(c['args']['p_state'] == 'denied' for c in stt))
+    ctx.close()
+
+    # 10) staff account and first-login password
+    ctx, page, errs = new_page(b, {'signedIn': True, 'profile': {'id': 'u-9', 'name': 'مدير', 'role': 'ops_manager', 'status': 'active', 'emp_id': '', 'must_change': False}})
+    page.goto(BASE); page.wait_for_selector('[data-act="toDash"]')
+    check('staff account is sent to the dashboard', 'لوحة الإدارة' in page.inner_text('#app'))
+    ctx.close()
+    ctx, page, errs = new_page(b, {'signedIn': True, 'profile': {'id': 'u-1', 'name': 'م', 'role': 'courier', 'status': 'active', 'emp_id': 'TEST-01', 'must_change': True}})
+    page.goto(BASE); page.wait_for_selector('#pwform')
+    check('first login asks for a new password', page.locator('#pw-new').count() == 1)
+    ctx.close()
+
+    # 11) English switch
+    ctx, page, errs = new_page(b, {'signedIn': True})
+    page.goto(BASE + '#/home'); page.wait_for_selector('.avatar')
+    page.click('.avatar'); page.click('[data-act="switchLang"]'); page.wait_for_timeout(300)
+    check('switching to English flips direction and text', page.evaluate('document.documentElement.dir') == 'ltr' and 'Start shift' in page.inner_text('#view'))
+    ctx.close()
+    b.close()
+srv.shutdown()
+passed = sum(1 for r in results if r[1])
+print(f'\n{passed}/{len(results)} checks passed')
+sys.exit(0 if passed == len(results) else 1)

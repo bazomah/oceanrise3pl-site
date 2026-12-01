@@ -1,0 +1,99 @@
+/* Ocean Rise courier app (v2) · service worker (scope /app/courier-v2/)
+   App files: network first (a new release shows up at once), cached copy only when offline.
+   Supabase (sessions, records, files) is never cached. */
+const VERSION = 'v2-1';
+const SHELL = 'or-cv2-shell-' + VERSION;
+const STATIC = 'or-cv2-static-v1';
+const BASE = '/app/courier-v2/';
+const SHELL_FILES = [
+  BASE, BASE + 'manifest.webmanifest',
+  BASE + 'css/base.css?v=1', BASE + 'css/components.css?v=1', BASE + 'css/pages.css?v=1',
+  BASE + 'js/app.js?v=1', BASE + 'js/config.js',
+  BASE + 'js/core/api.js', BASE + 'js/core/i18n.js', BASE + 'js/core/location.js', BASE + 'js/core/push.js', BASE + 'js/core/store.js', BASE + 'js/core/ui.js', BASE + 'js/core/util.js',
+  BASE + 'js/pages/alerts.js', BASE + 'js/pages/home.js', BASE + 'js/pages/inbox.js', BASE + 'js/pages/login.js', BASE + 'js/pages/requests.js', BASE + 'js/pages/shift.js', BASE + 'js/pages/top3.js',
+  BASE + 'icons/icon-192.png', BASE + 'icons/maskable-192.png', BASE + 'icons/badge-96.png', BASE + 'icons/favicon-32.png', BASE + 'icons/apple-touch-icon.png'
+];
+const STATIC_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'];
+const NO_CACHE_HOST = /(^|\.)supabase\.(co|in)$/;
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES.map(u => new Request(u, { cache: 'reload' })))).catch(() => {}));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith('or-cv2-shell-') && k !== SHELL).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
+
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (NO_CACHE_HOST.test(url.hostname)) return;
+  if (url.origin === location.origin) {
+    if (!url.pathname.startsWith(BASE)) return;          /* other apps on the site are not this worker's business */
+    e.respondWith(networkFirst(req, req.mode === 'navigate'));
+    return;
+  }
+  if (STATIC_HOSTS.includes(url.hostname)) e.respondWith(staleWhileRevalidate(req));
+});
+async function networkFirst(req, isPage) {
+  const c = await caches.open(SHELL);
+  try {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 5000);
+    const res = await fetch(req, { signal: ctl.signal }); clearTimeout(tm);
+    if (res.ok && res.type === 'basic') c.put(isPage ? BASE : req, res.clone());
+    return res;
+  } catch (err) {
+    const hit = await c.match(isPage ? BASE : req);
+    if (hit) return hit;
+    if (isPage) return new Response('<h1 dir="rtl" style="font-family:sans-serif;text-align:center;margin-top:30vh">لا يوجد اتصال بالإنترنت</h1>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    throw err;
+  }
+}
+async function staleWhileRevalidate(req) {
+  const c = await caches.open(STATIC);
+  const hit = await c.match(req);
+  const net = fetch(req).then(res => { if (res.ok && (res.type === 'cors' || res.type === 'basic')) c.put(req, res.clone()); return res; }).catch(() => hit);
+  return hit || net;
+}
+
+/* ---------- Web Push (same payload as the current app) ---------- */
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Ocean Rise', body: e.data ? e.data.text() : '' }; }
+  const nid = typeof d.nid === 'string' && /^[0-9a-f-]{36}$/i.test(d.nid) ? d.nid : '';
+  const url = BASE + (nid ? '?n=' + nid : '');
+  e.waitUntil((async () => {
+    await self.registration.showNotification(String(d.title || 'Ocean Rise').slice(0, 120), {
+      body: String(d.body || '').slice(0, 300), icon: BASE + 'icons/maskable-192.png', badge: BASE + 'icons/badge-96.png',
+      tag: nid || undefined, lang: 'ar', dir: 'rtl', data: { url, nid }, vibrate: [80, 40, 80]
+    });
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    list.forEach(c => c.postMessage({ type: 'push', nid }));
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const d = e.notification.data || {};
+  const url = typeof d.url === 'string' && d.url.startsWith(BASE) ? d.url : BASE;
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = list.find(c => new URL(c.url).pathname.startsWith(BASE));
+    if (open) { await open.focus(); if (d.nid) open.postMessage({ type: 'open', nid: d.nid }); return; }
+    await self.clients.openWindow(url);
+  })());
+});
+self.addEventListener('pushsubscriptionchange', e => {
+  e.waitUntil((async () => {
+    try {
+      const key = e.oldSubscription && e.oldSubscription.options && e.oldSubscription.options.applicationServerKey;
+      if (key) await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    } catch (err) {}
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    list.forEach(c => c.postMessage({ type: 'resubscribe' }));
+  })());
+});

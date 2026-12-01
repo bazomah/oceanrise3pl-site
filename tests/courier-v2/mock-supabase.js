@@ -1,0 +1,83 @@
+/* test-only stand-in for supabase-js: records every call in window.__calls */
+(() => {
+  const cfg = window.__MOCK || {};
+  const calls = (window.__calls = []);
+  const db = {
+    profiles: [cfg.profile || { id: 'u-1', name: 'مندوب تجريبي', role: 'courier', status: 'active', emp_id: 'TEST-01', username: 'test-01', must_change: false }],
+    employees: [{ id: 'TEST-01', data: { id: 'TEST-01', name: 'مندوب تجريبي', job: 'مندوب توصيل', annual: 21, vehicleId: 'TV-01', iqamaExpiry: '2026-12-10', driverExpiry: '2026-11-20' } }],
+    vehicles: [{ id: 'TV-01', data: { id: 'TV-01', type: 'هايلكس', plate: 'TEST 123', registrationExpiry: '2027-06-01', inspectionExpiry: '2026-12-25' } }],
+    requests: [
+      { id: 'REQ-0001', created_at: '2026-11-01', data: { id: 'REQ-0001', type: 'leave', status: 'approved', leaveKind: 'annual', days: 3, empId: 'TEST-01', date: '2026-11-01', fromDate: '2026-11-05', to: '2026-11-07', details: 'إجازة', workflow: [{ role: 'hrm', status: 'done', at: '2026-11-02' }] } },
+      { id: 'REQ-0002', created_at: '2026-11-20', data: { id: 'REQ-0002', type: 'advance', status: 'approved', amount: 500, empId: 'TEST-01', date: '2026-11-20', details: 'سلفة', pay: { status: 'sent', method: 'transfer' }, workflow: [{ role: 'ceo', status: 'done', at: '2026-11-21' }, { role: 'fim', status: 'done', at: '2026-11-22' }] } }
+    ],
+    maint: [],
+    notification_recipients: [
+      { notification_id: 'n1', read_at: null, created_at: new Date().toISOString(), notifications: { id: '11111111-1111-1111-1111-111111111111', title: 'تحديث الورديات', body: 'تم تعديل وردية الخميس.', kind: 'schedule', created_at: new Date().toISOString(), sender_name: 'العمليات' } },
+      { notification_id: 'n2', read_at: '2026-11-29T10:00:00Z', created_at: '2026-11-29T09:00:00Z', notifications: { id: '22222222-2222-2222-2222-222222222222', title: 'تعميم', body: 'نص التعميم', kind: 'circular', created_at: '2026-11-29T09:00:00Z', sender_name: 'الإدارة' } }
+    ]
+  };
+  let session = cfg.signedIn ? { access_token: 'a', refresh_token: 'r', user: { id: db.profiles[0].id } } : null;
+  let inserts409 = cfg.firstInsertConflict ? 1 : 0;
+  const shift = { current: null };
+  const ok = data => ({ data, error: null });
+  const notFound = () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+
+  function query(table) {
+    const st = { table, op: 'select', filters: [], row: null, single: false };
+    const q = {
+      select() { return q; }, eq(k, v) { st.filters.push([k, v]); return q; }, in() { return q; }, order() { return q; }, limit() { return q; }, range() { return q; },
+      single() { st.single = true; return q; },
+      insert(row) { st.op = 'insert'; st.row = row; return q; },
+      update(row) { st.op = 'update'; st.row = row; return q; },
+      then(res, rej) { return Promise.resolve(run()).then(res, rej); }
+    };
+    function run() {
+      calls.push({ kind: 'from', table, op: st.op, row: st.row, filters: st.filters });
+      if (st.op === 'insert') {
+        if (inserts409 > 0) { inserts409--; return { data: null, error: { code: '23505', message: 'duplicate' } }; }
+        const r = Array.isArray(st.row) ? st.row[0] : st.row;
+        const data = { ...r.data, workflow: [{ role: 'hrm', status: 'current' }] };
+        db[table].unshift({ id: r.id, data, created_at: new Date().toISOString() });
+        return ok([{ id: r.id, data }]);
+      }
+      if (st.op === 'update') {
+        const id = (st.filters.find(f => f[0] === 'id') || [])[1];
+        const rec = db[table].find(x => x.id === id); if (rec) rec.data = st.row.data;
+        return ok(rec ? [{ id }] : []);
+      }
+      let rows = db[table] || [];
+      if (table === 'profiles') { rows = rows.filter(r => !st.filters.length || r.id === st.filters[0][1]); return st.single ? ok(rows[0]) : ok(rows); }
+      if (table === 'employees') rows = rows.filter(r => st.filters.every(([k, v]) => r[k] === v));
+      return ok(rows);
+    }
+    return q;
+  }
+  const client = {
+    auth: {
+      async getSession() { return { data: { session } }; },
+      async setSession(t) { calls.push({ kind: 'setSession' }); session = { ...t, user: { id: db.profiles[0].id } }; return { data: { session }, error: null }; },
+      async signOut() { calls.push({ kind: 'signOut' }); session = null; return { error: null }; },
+      onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; }
+    },
+    from: query,
+    async rpc(name, args) {
+      calls.push({ kind: 'rpc', name, args });
+      if (name === 'data_stamp') return ok(42);
+      if (name === 'hs_summary') return ok({ riders: cfg.noPerf ? [] : [{ rider: '9', completed: 412, notified: 430, accepted: 418, declined: 12, actual_h: 186.5, lost_h: 4 }] });
+      if (name === 'notif_mark_read') { db.notification_recipients.forEach(r => { if (args.p_ids.includes(r.notifications.id)) r.read_at = new Date().toISOString(); }); return ok(args.p_ids.length); }
+      if (name === 'push_subscribe' || name === 'push_unsubscribe') return ok(true);
+      if (!cfg.backendReady && name.startsWith('courier_')) return notFound();
+      if (name === 'courier_shift_current') return ok(shift.current);
+      if (name === 'courier_shift_start') { shift.current = { id: 's1', status: 'active', started_at: new Date().toISOString(), vehicle_id: args.p_vehicle }; return ok(shift.current); }
+      if (name === 'courier_shift_end') { shift.current = null; return ok({ status: 'ended' }); }
+      if (name === 'courier_location_ping' || name === 'courier_location_state') return ok(true);
+      if (name === 'courier_top3') return ok({ day: '2026-12-01', list: [{ rank: 1, name: 'فهد' }, { rank: 2, name: 'سالم' }, { rank: 3, name: 'عبدالله' }] });
+      return notFound();
+    },
+    storage: { from(bucket) { return {
+      async upload(path, file, o) { calls.push({ kind: 'upload', bucket, path, type: o && o.contentType, size: file.size }); return ok({ path }); },
+      async createSignedUrl(path) { return ok({ signedUrl: 'about:blank' }); }
+    }; } }
+  };
+  window.supabase = { createClient: () => client };
+})();

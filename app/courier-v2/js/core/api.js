@@ -1,0 +1,141 @@
+/* every call to Supabase goes through this file (same project, same Auth, same row level security as the current app) */
+import { CONFIG } from '../config.js';
+
+export let sb = null;
+
+/* one lock per tab: a frozen background tab cannot block sign-in in another one */
+const tabLock = (() => { let q = Promise.resolve(); return (name, timeout, run) => { const r = q.then(() => run()); q = r.catch(() => {}); return r; }; })();
+
+function loadScript(src, sri) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.integrity = sri; s.crossOrigin = 'anonymous';
+    s.onload = res; s.onerror = rej; document.head.appendChild(s);
+  });
+}
+
+export async function init() {
+  if (!window.supabase) await loadScript(CONFIG.supabaseJs, CONFIG.supabaseSri);
+  sb = window.supabase.createClient(CONFIG.url, CONFIG.anonKey, {
+    auth: { storage: window.localStorage, storageKey: CONFIG.authKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, lock: tabLock }
+  });
+  return sb;
+}
+
+/* edge functions (login, change-password) */
+export async function fn(name, body) {
+  let tok = CONFIG.anonKey;
+  if (sb) { const { data } = await sb.auth.getSession(); if (data.session) tok = data.session.access_token; }
+  const r = await fetch(`${CONFIG.url}/functions/v1/${name}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: CONFIG.anonKey, Authorization: 'Bearer ' + tok },
+    body: JSON.stringify(body || {})
+  });
+  let data = {}; try { data = await r.json(); } catch (e) {}
+  return { ok: r.ok, status: r.status, data };
+}
+
+/* ---------- session ---------- */
+export async function session() { const { data } = await sb.auth.getSession(); return data.session || null; }
+export async function signIn(username, password) {
+  const r = await fn('login', { username, password });
+  if (!r.ok) return { ok: false, status: r.status };
+  const s = await sb.auth.setSession({ access_token: r.data.access_token, refresh_token: r.data.refresh_token });
+  return s.error ? { ok: false, status: 0 } : { ok: true };
+}
+export async function signOut() { try { await sb.auth.signOut(); } catch (e) {} }
+export const changePassword = (oldPassword, newPassword) => fn('change-password', { oldPassword, newPassword });
+
+/* ---------- reads (RLS returns this courier's own rows only) ---------- */
+const rows = r => { if (r.error) throw r.error; return (r.data || []).map(x => ({ ...x.data, id: x.id })); };
+
+export async function profile(uid) {
+  const r = await sb.from('profiles').select('id,name,role,status,emp_id,username,must_change').eq('id', uid).single();
+  if (r.error) throw r.error;
+  return r.data;
+}
+export async function myData(empId) {
+  const [emps, vehs, reqs, mnts] = await Promise.all([
+    empId ? sb.from('employees').select('id,data').eq('id', empId) : Promise.resolve({ data: [] }),
+    sb.from('vehicles').select('id,data').limit(50),
+    sb.from('requests').select('id,data,created_at').order('created_at', { ascending: false }).limit(300),
+    sb.from('maint').select('id,data,created_at').order('created_at', { ascending: false }).limit(200)
+  ]);
+  return { emp: rows(emps)[0] || null, vehicles: rows(vehs), requests: rows(reqs), maint: rows(mnts) };
+}
+/* a tiny number that changes whenever anything is saved: download again only when it moves */
+export async function stamp() { const r = await sb.rpc('data_stamp'); return r.error ? null : r.data; }
+
+export async function performance(d1, d2) {
+  const r = await sb.rpc('hs_summary', { d1, d2 });
+  if (r.error || !r.data) return null;
+  return (r.data.riders || [])[0] || null;
+}
+
+/* ---------- writes ---------- */
+/* new record numbers are picked in the browser like the dashboard does; a courier sees only
+   his own numbers, so on a clash we probe further ahead until a free number is found */
+async function insertNumbered(table, prefix, width, taken, build) {
+  let n = taken.reduce((m, id) => Math.max(m, parseInt(String(id).replace(/\D/g, ''), 10) || 0), 0) + 1;
+  let step = 1;
+  for (let i = 0; i < 14; i++) {
+    const id = prefix + String(n).padStart(width, '0');
+    const row = build(id);
+    const r = await sb.from(table).insert(row).select('id,data');
+    if (!r.error) return { ...r.data[0].data, id: r.data[0].id };
+    if (r.error.code !== '23505') throw r.error;
+    n += step; step *= 2;
+  }
+  throw { code: '23505' };
+}
+export function addRequest(rec, empId, ownIds) {
+  return insertNumbered('requests', 'REQ-', 4, ownIds, id => {
+    const data = { id, date: rec.date, status: 'pending', workflow: [], ...rec };
+    return { id, emp_id: empId || '', data };
+  });
+}
+export function addMaint(rec, empId, ownIds) {
+  return insertNumbered('maint', 'M-', 3, ownIds, id => ({ id, emp_id: empId || '', data: { id, ...rec } }));
+}
+export async function updateData(table, id, data) {
+  const r = await sb.from(table).update({ data, updated_at: new Date().toISOString() }).eq('id', id).select('id');
+  if (r.error) throw r.error;
+  if (!r.data || !r.data.length) throw { code: '42501' };
+}
+export async function upload(bucket, path, file, type) {
+  const r = await sb.storage.from(bucket).upload(path, file, { contentType: type || file.type || 'application/octet-stream', upsert: false });
+  if (r.error) throw r.error;
+  return path;
+}
+
+/* ---------- notifications ---------- */
+export async function inbox(uid) {
+  const r = await sb.from('notification_recipients')
+    .select('notification_id,read_at,created_at,notifications(id,title,body,kind,created_at,sender_name,ref_type,ref_id)')
+    .eq('user_id', uid).order('created_at', { ascending: false }).limit(200);
+  if (r.error) throw r.error;
+  return (r.data || []).filter(x => x.notifications).map(x => ({ ...x.notifications, read_at: x.read_at }));
+}
+export async function markRead(ids) { const r = await sb.rpc('notif_mark_read', { p_ids: ids }); if (r.error) throw r.error; }
+export async function pushSubscribe(j) {
+  const r = await sb.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent.slice(0, 300) });
+  if (r.error) throw r.error;
+}
+export async function pushUnsubscribe(endpoint) { try { await sb.rpc('push_unsubscribe', { p_endpoint: endpoint }); } catch (e) {} }
+
+/* ---------- shifts, location and the daily top 3 ----------
+   These need the new database functions prepared in supabase/migrations (not applied yet).
+   Until they exist every call answers { ready: false } and the app says so instead of failing. */
+const missing = e => !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function|does not exist/i.test(e.message || ''));
+async function rpc(name, args) {
+  const r = await sb.rpc(name, args || {});
+  if (missing(r.error)) return { ready: false };
+  if (r.error) throw r.error;
+  return { ready: true, data: r.data };
+}
+export const shiftCurrent = () => rpc('courier_shift_current');
+export const shiftStart = (vehicleId, photos, pos) => rpc('courier_shift_start', { p_vehicle: vehicleId || '', p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
+export const shiftEnd = (photos, pos) => rpc('courier_shift_end', { p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
+export const locationPing = pos => rpc('courier_location_ping', { p_lat: pos.lat, p_lng: pos.lng, p_acc: pos.acc ?? null });
+export const locationState = state => rpc('courier_location_state', { p_state: state });
+export const top3 = () => rpc('courier_top3');

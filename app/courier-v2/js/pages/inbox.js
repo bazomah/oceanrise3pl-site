@@ -1,0 +1,59 @@
+/* الإشعارات: رسائل الإدارة (صفوف هذا المندوب فقط) */
+import { S, inboxUnread } from '../core/store.js';
+import * as api from '../core/api.js';
+import { t, ago, fmtDate, fmtTime } from '../core/i18n.js';
+import { esc, online } from '../core/util.js';
+import { ic, chip, empty, openSheet, toast } from '../core/ui.js';
+
+export async function load() {
+  const before = JSON.stringify(S.inbox.items.map(i => [i.id, i.read_at]));
+  try {
+    S.inbox.items = await api.inbox(S.me.uid);
+    S.inbox.loaded = true;
+    try { if (navigator.setAppBadge) { const n = inboxUnread(); n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (e) {}
+  } catch (e) { S.inbox.loaded = true; }
+  return before !== JSON.stringify(S.inbox.items.map(i => [i.id, i.read_at]));
+}
+
+async function mark(ids) {
+  ids = ids.filter(id => S.inbox.items.some(i => i.id === id && !i.read_at));
+  if (!ids.length || !online()) return;
+  try {
+    await api.markRead(ids);
+    const at = new Date().toISOString();
+    S.inbox.items.forEach(i => { if (ids.includes(i.id)) i.read_at = at; });
+    window.dispatchEvent(new Event('cv2:render'));
+  } catch (e) { toast(t('err.save'), 'bad'); }
+}
+
+export function render() {
+  const items = S.inbox.items, unread = inboxUnread();
+  const list = !S.inbox.loaded ? `<div class="mut">${esc(t('nt.loading'))}</div>`
+    : items.length ? `<section class="list">${items.map(n => `<button type="button" class="item nt ${n.read_at ? '' : 'unread'}" data-act="ntOpen" data-id="${esc(n.id)}">
+        <span class="item-ic">${ic('inbox')}</span>
+        <span class="grow"><b class="t14">${esc(n.title)}</b><span class="t13 clamp2">${esc(n.body)}</span><span class="mut t12">${esc([t('nk.' + n.kind), n.sender_name, ago(n.created_at)].filter(Boolean).join(' · '))}</span></span>
+        ${n.read_at ? '' : '<i class="udot" aria-hidden="true"></i>'}
+      </button>`).join('')}</section>`
+    : empty(t('nt.empty'), '', 'inbox');
+  return `<div class="page">
+    <header class="top"><div class="grow"><h1 class="t22">${esc(t('nt.title'))}</h1><span class="mut t13">${esc(t('nt.sub'))}</span></div></header>
+    <div class="row between">${chip(unread ? t('nt.unread', { n: unread }) : t('nt.allRead'), unread ? 'dark' : '')}
+      ${unread ? `<button type="button" class="btn ghost sm" data-act="ntReadAll">${ic('check')}${esc(t('nt.readAll'))}</button>` : ''}</div>
+    <main class="stack16">${list}</main>
+  </div>`;
+}
+
+export function open(id) {
+  const n = S.inbox.items.find(x => x.id === id); if (!n) return;
+  openSheet({
+    title: n.title,
+    desc: `${t('nk.' + n.kind)} · ${fmtDate(n.created_at)} · ${fmtTime(n.created_at)}`,
+    body: `<p class="t15 pre">${esc(n.body)}</p>${n.sender_name ? `<p class="mut t13">${esc(t('nt.from'))}: ${esc(n.sender_name)}</p>` : ''}`
+  });
+  mark([n.id]);
+}
+
+export const actions = {
+  ntOpen: d => open(d.id),
+  ntReadAll: () => mark(S.inbox.items.filter(i => !i.read_at).map(i => i.id))
+};
