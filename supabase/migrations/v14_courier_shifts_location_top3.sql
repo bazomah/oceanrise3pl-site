@@ -38,6 +38,7 @@ create table if not exists public.shifts (
   created_at    timestamptz not null default now()
 );
 create unique index if not exists shifts_one_active on public.shifts (user_id) where status = 'active';
+create unique index if not exists shifts_one_active_vehicle on public.shifts (vehicle_id) where status = 'active';   -- v14d
 create index if not exists shifts_emp_idx on public.shifts (emp_id, started_at desc);
 create index if not exists shifts_vehicle_idx on public.shifts (vehicle_id, started_at desc);
 alter table public.shifts enable row level security;
@@ -179,6 +180,9 @@ begin
   select x.id, x.data into v from public.vehicles x where x.id = vid;
   if vid is null or v.id is null then raise exception 'no vehicle' using errcode = '22023'; end if;
   if exists (select 1 from public.shifts where user_id = me and status = 'active') then raise exception 'shift already active' using errcode = '22023'; end if;
+  -- one running shift per vehicle (added in v14d)
+  perform pg_advisory_xact_lock(hashtext('shift-vehicle:' || v.id));
+  if exists (select 1 from public.shifts where vehicle_id = v.id and status = 'active') then raise exception 'vehicle in use' using errcode = '22023'; end if;
 
   insert into public.shifts (user_id, emp_id, vehicle_id, vehicle_label, start_lat, start_lng, start_acc, is_test)
   values (me, emp, v.id, concat_ws(' · ', nullif(v.data->>'type', ''), nullif(v.data->>'plate', '')), p_lat, p_lng, p_acc,

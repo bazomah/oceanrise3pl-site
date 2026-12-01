@@ -217,6 +217,12 @@ with sync_playwright() as p:
     check('no vehicle: start is blocked before the camera opens', 'ما فيه مركبة مسجلة باسمك' in page.inner_text('#view') and page.locator('#sf-video').count() == 0)
     ctx.close()
 
+    # 7b2) the car is out with another courier: refused before any photo
+    ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'vehicleBusy': True})
+    page.goto(BASE + '#/shift?m=start'); page.wait_for_selector('[data-act="sfRecheck"]', timeout=8000)
+    check('vehicle already out: start refused before the camera opens', 'المركبة مع مندوب آخر' in page.inner_text('#view') and page.locator('#sf-video').count() == 0)
+    ctx.close()
+
     # 7c) connection drops during upload: retry, and the second press does not upload twice
     ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'uploadFails': 3})
     page.goto(BASE + '#/shift?m=start'); page.wait_for_selector('#sf-video', timeout=8000)

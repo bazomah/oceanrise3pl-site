@@ -40,11 +40,17 @@ export async function mount(root) {
   $('#sf-veh', root).textContent = cur ? (cur.vehicle_label || cur.vehicle_id) : (v ? vehicleLabel(v) : '—');
   /* 1) a vehicle must be assigned to this courier before the shift can start */
   if (F.mode === 'start' && !(S.emp && S.emp.vehicleId && v && v.id === S.emp.vehicleId)) { F.phase = 'noVeh'; paint(); return; }
+  /* one running shift per vehicle: say so before any photo is taken */
+  if (F.mode === 'start' && !(await vehicleFree())) { F.phase = 'vehBusy'; paint(); return; }
   await checkLocation();
 }
 export function unmount() {
   stopCamera(); stopWatch();
   Object.values(F.shots).forEach(s => URL.revokeObjectURL(s.url)); F.shots = {}; F.root = null;
+}
+
+async function vehicleFree() {
+  try { const r = await api.vehicleFree(); return !r.ready || r.data !== false; } catch (e) { return true; }   // the server checks again on save
 }
 
 /* ---------- 2) location: no location, no shift start ---------- */
@@ -143,7 +149,7 @@ async function snap() {
 }
 
 /* ---------- 4) upload the 4 photos, then save the shift ---------- */
-const ERR = { 'location required': 'shift.errLoc', 'no vehicle': 'shift.errVeh', 'shift already active': 'shift.errActive', 'no active shift': 'shift.errNoShift', 'photo not uploaded': 'shift.errPhotos', 'four photos required': 'shift.errPhotos' };
+const ERR = { 'vehicle in use': 'shift.busyD', 'location required': 'shift.errLoc', 'no vehicle': 'shift.errVeh', 'shift already active': 'shift.errActive', 'no active shift': 'shift.errNoShift', 'photo not uploaded': 'shift.errPhotos', 'four photos required': 'shift.errPhotos' };
 async function confirm() {
   if (F.busy) return;
   if (!online()) { toast(t('net.off'), 'warn'); return; }
@@ -199,6 +205,9 @@ function paint(onlyCamera) {
   if (F.phase === 'loc') body.innerHTML = `<div class="flow-msg">${ic('pin')}<b class="t16">${esc(t('loc.checking'))}</b></div>`;
   else if (F.phase === 'noVeh') body.innerHTML = `<div class="flow-msg">${ic('car', 'big')}<b class="t18">${esc(t('shift.noVehT'))}</b><p class="t14">${esc(t('shift.noVehD'))}</p>
       <a class="btn ghost big" href="#/home">${esc(t('act.back'))}</a></div>`;
+  else if (F.phase === 'vehBusy') body.innerHTML = `<div class="flow-msg">${ic('car', 'big')}<b class="t18">${esc(t('shift.busyT'))}</b><p class="t14">${esc(t('shift.busyD'))}</p>
+      <button type="button" class="btn yellow big" data-act="sfRecheck">${ic('refresh')}${esc(t('act.retry'))}</button>
+      <a class="btn ghost big" href="#/home">${esc(t('act.back'))}</a></div>`;
   else if (F.phase === 'locDenied' || F.phase === 'locWeak') body.innerHTML = `<div class="flow-msg">${ic('pinOff', 'big')}<b class="t18">${esc(t(F.phase === 'locWeak' ? 'loc.weakT' : 'loc.needT'))}</b>
       <p class="t14">${esc(t(F.phase === 'locWeak' ? 'loc.weakD' : 'loc.needD'))}</p>
       ${F.phase === 'locDenied' ? `<ol class="how">${['loc.how1', 'loc.how2', 'loc.how3'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ol>` : ''}
@@ -241,5 +250,6 @@ export const actions = {
   sfConfirm: () => confirm(),
   sfRestart: async () => { Object.values(F.shots).forEach(s => URL.revokeObjectURL(s.url)); F.shots = {}; F.step = 0; F.folder = null; F.done = new Set(); await startCamera(); },
   sfRetryLoc: () => checkLocation(),
+  sfRecheck: async () => { F.phase = 'loc'; paint(); if (await vehicleFree()) await checkLocation(); else { F.phase = 'vehBusy'; paint(); } },
   sfRetryCam: () => startCamera()
 };

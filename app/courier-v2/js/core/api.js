@@ -144,3 +144,4 @@ export const shiftEnd = (photos, pos) => rpc('courier_shift_end', { p_photos: ph
 export const locationPing = pos => rpc('courier_location_ping', { p_lat: pos.lat, p_lng: pos.lng, p_acc: pos.acc ?? null });
 export const locationState = state => rpc('courier_location_state', { p_state: state });
 export const top3 = () => rpc('courier_top3');
+export const vehicleFree = () => rpc('courier_vehicle_free');
