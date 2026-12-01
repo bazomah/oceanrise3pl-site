@@ -17,6 +17,9 @@ export const CONFIG = Object.freeze({
   stampEveryMs: 30000,
   inboxEveryMs: 60000,
   locationEveryMs: 60000,
-  /* shift photos: compressed in the phone until under this size (storage refuses anything over 1 MB) */
-  photoMaxBytes: 300 * 1024
+  /* shift photos: kept sharp enough to show scratches and dents.
+     Long side 2048 px at high JPEG quality; steps down only if a photo would pass 1.5 MB (storage refuses over 2 MB). */
+  photoMaxSide: 2048,
+  photoQuality: 0.9,
+  photoMaxBytes: 1536 * 1024
 });

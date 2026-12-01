@@ -81,7 +81,9 @@
     },
     storage: { from(bucket) { return {
       async upload(path, file, o) {
-        calls.push({ kind: 'upload', bucket, path, type: o && o.contentType, size: file.size, metadata: o && o.metadata, failed: uploadFails > 0 });
+        const rec = { kind: 'upload', bucket, path, type: o && o.contentType, size: file.size, metadata: o && o.metadata, failed: uploadFails > 0 };
+        try { const bm = await createImageBitmap(file); rec.w = bm.width; rec.h = bm.height; bm.close(); } catch (e) {}
+        calls.push(rec);
         if (uploadFails > 0) { uploadFails--; return { data: null, error: { message: 'Failed to fetch', statusCode: '0' } }; }
         return ok({ path });
       },

@@ -177,7 +177,8 @@ with sync_playwright() as p:
     page.click('#sf-confirm'); page.wait_for_url('**#/home', timeout=8000); page.wait_for_timeout(800)
     ups = calls(page, 'upload')
     check('4 photos uploaded to the private shift bucket under the courier folder', len(ups) == 4 and all(u['bucket'] == 'shift-photos' and u['path'].startswith('TEST-01/') and '/start-' in u['path'] and u['type'] == 'image/jpeg' for u in ups), str(ups[:1]))
-    check('photos compressed before upload (each under 300 KB)', ups and all(0 < u['size'] <= 300 * 1024 for u in ups), str([u['size'] for u in ups]))
+    check('photos kept sharp and under the storage limit (<= 1.5 MB each)', ups and all(0 < u['size'] <= 1536 * 1024 for u in ups), str([u['size'] for u in ups]))
+    check('stamp is a strip under the photo (photo height + strip), not drawn over the car', ups and all(u.get('h') and u['h'] > u['w'] * 9 / 16 for u in ups), str([(u.get('w'), u.get('h')) for u in ups]))
     check('each upload carries metadata (emp, vehicle, kind, side, time, lat/lng)', ups and all(u['metadata'] and u['metadata']['emp'] == 'TEST-01' and u['metadata']['vehicle'] == 'TV-01' and u['metadata']['kind'] == 'start' and u['metadata']['lat'] for u in ups), json.dumps(ups[:1], ensure_ascii=False)[:300])
     st = calls(page, 'rpc', 'courier_shift_start')
     ph = st[-1]['args']['p_photos'] if st else []

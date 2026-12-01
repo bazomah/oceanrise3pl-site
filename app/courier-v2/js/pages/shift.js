@@ -71,7 +71,7 @@ function stopWatch() { if (F.watch !== null) { navigator.geolocation.clearWatch(
 async function startCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { F.phase = 'camNone'; paint(); return; }
   try {
-    F.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    F.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
   } catch (e) { F.phase = 'camFail'; paint(); return; }
   if (!F.root) { stopCamera(); return; }
   F.phase = 'camera'; paint();
@@ -85,22 +85,44 @@ function stampText(side, pos) {
   return `${sideName(side)} · ${fmtDate(today())} ${fmtTime(new Date())} · ${where} · ${S.me.empId || ''}`;
 }
 const toBlob = (c, q) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
-/* compress: long side 1280 px, quality steps down until the photo is under ~300 KB (hard limit in storage: 1 MB) */
-async function compress(vid, side, pos) {
-  for (const [max, q] of [[1280, 0.7], [1280, 0.56], [1024, 0.5], [800, 0.45]]) {
-    const k = Math.min(1, max / Math.max(vid.videoWidth, vid.videoHeight));
-    const w = Math.round(vid.videoWidth * k), h = Math.round(vid.videoHeight * k);
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    g.drawImage(vid, 0, 0, w, h);
-    const bar = Math.max(26, Math.round(h * 0.05));
-    g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(0, h - bar, w, bar);
-    g.fillStyle = '#FFFFFF'; g.font = `${Math.round(bar * 0.5)}px system-ui, sans-serif`; g.textBaseline = 'middle';
-    g.direction = 'ltr'; g.textAlign = 'left'; g.fillText(stampText(side, pos), Math.round(bar * 0.4), h - bar / 2);
-    const blob = await toBlob(c, q);
-    if (blob && (blob.size <= CONFIG.photoMaxBytes || max === 800)) return blob;
+
+/* the sharpest picture the phone can give:
+   - Android (Chrome): a real still photo from the camera sensor (ImageCapture.takePhoto), much sharper than a video frame
+   - iPhone and the rest: the current frame of the live camera, requested at the highest resolution the camera offers */
+async function grab(vid) {
+  const track = F.stream && F.stream.getVideoTracks()[0];
+  if (track && 'ImageCapture' in window) {
+    try {
+      const blob = await Promise.race([new window.ImageCapture(track).takePhoto(), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 6000))]);
+      const bmp = await createImageBitmap(blob);
+      if (bmp.width >= vid.videoWidth) return { src: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close() };
+      bmp.close();
+    } catch (e) { /* fall back to the video frame */ }
   }
-  return null;
+  return { src: vid, w: vid.videoWidth, h: vid.videoHeight, close: () => {} };
+}
+
+/* the stamp goes in its own strip UNDER the photo, so it never hides damage on the lower part of the car */
+async function compress(vid, side, pos) {
+  const shot = await grab(vid);
+  try {
+    const steps = [[CONFIG.photoMaxSide, CONFIG.photoQuality], [CONFIG.photoMaxSide, 0.84], [1920, 0.8], [1600, 0.78]];
+    for (const [max, q] of steps) {
+      const k = Math.min(1, max / Math.max(shot.w, shot.h));
+      const w = Math.round(shot.w * k), h = Math.round(shot.h * k);
+      const bar = Math.max(30, Math.round(Math.max(w, h) * 0.028));
+      const c = document.createElement('canvas'); c.width = w; c.height = h + bar;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      g.drawImage(shot.src, 0, 0, w, h);
+      g.fillStyle = '#111111'; g.fillRect(0, h, w, bar);
+      g.fillStyle = '#FFFFFF'; g.font = `${Math.round(bar * 0.5)}px system-ui, sans-serif`; g.textBaseline = 'middle';
+      g.direction = 'ltr'; g.textAlign = 'left'; g.fillText(stampText(side, pos), Math.round(bar * 0.4), h + bar / 2);
+      const blob = await toBlob(c, q);
+      if (blob && (blob.size <= CONFIG.photoMaxBytes || max === 1600)) return blob;
+    }
+    return null;
+  } finally { shot.close(); }
 }
 async function snap() {
   const vid = $('#sf-video', F.root); if (!vid || !vid.videoWidth || F.busy || F.snapping) return;
