@@ -102,9 +102,15 @@ export async function updateData(table, id, data) {
   if (r.error) throw r.error;
   if (!r.data || !r.data.length) throw { code: '42501' };
 }
-export async function upload(bucket, path, file, type) {
-  const r = await sb.storage.from(bucket).upload(path, file, { contentType: type || file.type || 'application/octet-stream', upsert: false });
-  if (r.error) throw r.error;
+export async function upload(bucket, path, file, type, metadata) {
+  const opts = { contentType: type || file.type || 'application/octet-stream', upsert: false };
+  if (metadata) opts.metadata = metadata;
+  const r = await sb.storage.from(bucket).upload(path, file, opts);
+  if (r.error) {
+    /* a retry after a dropped connection: the same file is already there */
+    if (/already exists|duplicate/i.test(r.error.message || '') || r.error.statusCode === '409') return path;
+    throw r.error;
+  }
   return path;
 }
 
@@ -123,9 +129,8 @@ export async function pushSubscribe(j) {
 }
 export async function pushUnsubscribe(endpoint) { try { await sb.rpc('push_unsubscribe', { p_endpoint: endpoint }); } catch (e) {} }
 
-/* ---------- shifts, location and the daily top 3 ----------
-   These need the new database functions prepared in supabase/migrations (not applied yet).
-   Until they exist every call answers { ready: false } and the app says so instead of failing. */
+/* ---------- shifts, location and the monthly top 3 (database functions from migration v14) ----------
+   If the functions are ever missing every call answers { ready: false } and the app says so instead of failing. */
 const missing = e => !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function|does not exist/i.test(e.message || ''));
 async function rpc(name, args) {
   const r = await sb.rpc(name, args || {});
@@ -134,7 +139,7 @@ async function rpc(name, args) {
   return { ready: true, data: r.data };
 }
 export const shiftCurrent = () => rpc('courier_shift_current');
-export const shiftStart = (vehicleId, photos, pos) => rpc('courier_shift_start', { p_vehicle: vehicleId || '', p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
+export const shiftStart = (photos, pos) => rpc('courier_shift_start', { p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
 export const shiftEnd = (photos, pos) => rpc('courier_shift_end', { p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
 export const locationPing = pos => rpc('courier_location_ping', { p_lat: pos.lat, p_lng: pos.lng, p_acc: pos.acc ?? null });
 export const locationState = state => rpc('courier_location_state', { p_state: state });

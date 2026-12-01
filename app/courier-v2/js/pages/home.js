@@ -41,13 +41,16 @@ function shiftCard() {
 /* no switch: the state follows the shift */
 function locationCard() {
   const on = !!S.shift.current;
-  let st = on ? 'on' : 'off';
-  if (on && S.loc.state === 'denied') st = 'denied';
-  const title = { on: 'loc.on', off: 'loc.off', denied: 'loc.denied' }[st];
-  const sub = { on: 'loc.onSub', off: 'loc.offSub', denied: 'loc.deniedSub' }[st];
-  return `<section class="card loc ${st}" aria-label="${esc(t('loc.title'))}">
-    <span class="loc-dot" aria-hidden="true">${ic(st === 'denied' ? 'pinOff' : 'pin')}</span>
-    <div class="grow"><b class="t15">${esc(t(title))}</b><span class="t12 ${st === 'denied' ? '' : 'mut'}">${esc(t(sub))}</span></div>
+  let st = 'off';
+  if (on) st = { denied: 'denied', unsupported: 'denied', weak: 'weak', on: 'on' }[S.loc.state] || 'searching';
+  const title = { on: 'loc.on', off: 'loc.off', denied: 'loc.denied', weak: 'loc.weak', searching: 'loc.searching' }[st];
+  let sub = t({ on: 'loc.onSub', off: 'loc.offSub', denied: 'loc.deniedSub', weak: 'loc.weakSub', searching: 'loc.searchingSub' }[st]);
+  if (st === 'on') sub = S.loc.failed ? t('loc.sendFail') : S.loc.sentAt ? t('loc.lastSent', { t: fmtTime(new Date(S.loc.sentAt)) }) : t('loc.notSent');
+  const cls = st === 'denied' ? 'denied' : st === 'off' ? 'off' : st === 'on' ? 'on' : 'wait';
+  return `<section class="card loc ${cls}" aria-label="${esc(t('loc.title'))}" aria-live="polite">
+    <div class="row"><span class="loc-dot" aria-hidden="true">${ic(st === 'denied' ? 'pinOff' : 'pin')}</span>
+    <div class="grow"><b class="t15">${esc(t(title))}</b><span class="t12 ${st === 'denied' ? '' : 'mut'}">${esc(sub)}</span></div></div>
+    ${on ? `<p class="loc-note t12">${ic('info')}<span>${esc(t('loc.keepOpen'))}</span></p>` : ''}
   </section>`;
 }
 

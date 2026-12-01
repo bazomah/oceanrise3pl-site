@@ -1,15 +1,16 @@
 /* الشفت: تصوير السيارة من 4 جهات بالكاميرا فقط (بدون رفع من المعرض) مع إطار يحدد المسافة.
+   Order of checks: shift state -> vehicle assigned -> location allowed -> live camera -> 4 photos -> upload -> save.
    This page owns its DOM while open (the camera stream must survive), so the app never re-renders it in the background. */
 import { CONFIG } from '../config.js';
-import { S, myVehicle, loadShift } from '../core/store.js';
+import { S, myVehicle, vehicleLabel, loadShift, loadAll } from '../core/store.js';
 import * as api from '../core/api.js';
 import * as loc from '../core/location.js';
 import { t, fmtDate, fmtTime } from '../core/i18n.js';
-import { $, $$, esc, today } from '../core/util.js';
+import { $, $$, esc, today, online } from '../core/util.js';
 import { ic, toast, setBusy } from '../core/ui.js';
 
 const SIDES = ['front', 'right', 'back', 'left'];
-const F = { mode: 'start', phase: 'loc', step: 0, shots: {}, pos: null, stream: null, root: null, busy: false };
+const F = { mode: 'start', phase: 'loc', step: 0, shots: {}, pos: null, watch: null, stream: null, root: null, busy: false, snapping: false, folder: null, done: new Set() };
 
 const modeTitle = () => t(F.mode === 'end' ? 'shift.endT' : 'shift.startT');
 const sideName = s => t('side.' + s);
@@ -20,7 +21,7 @@ export function render(params) {
     <header class="flow-head">
       <a class="icon-btn" href="#/home" aria-label="${esc(t('act.close'))}">${ic('x')}</a>
       <div class="grow"><b class="t17">${esc(modeTitle())}</b><span class="mut t12" id="sf-count"></span></div>
-      <span class="chip" dir="ltr" id="sf-veh"></span>
+      <span class="chip" dir="auto" id="sf-veh"></span>
     </header>
     <div class="steps" aria-hidden="true">${SIDES.map(s => `<i data-side="${s}"></i>`).join('')}</div>
     <div id="sf-body" class="flow-body"></div>
@@ -28,84 +29,141 @@ export function render(params) {
 }
 
 export async function mount(root) {
-  F.root = root; F.step = 0; F.shots = {}; F.pos = null; F.busy = false;
+  F.root = root; F.step = 0; F.shots = {}; F.pos = null; F.busy = false; F.folder = null; F.done = new Set();
+  F.phase = 'loc'; paint();
+  await Promise.all([loadShift(), loadAll().catch(() => {})]);
+  if (!F.root) return;
+  const cur = S.shift.current;
+  if (F.mode === 'end' && S.shift.ready && !cur) { location.hash = '#/home'; return; }
+  if (F.mode === 'start' && cur) { location.hash = '#/home'; return; }
   const v = myVehicle();
-  $('#sf-veh', root).textContent = (S.shift.current && (S.shift.current.vehicle_label || S.shift.current.vehicle_id)) || (v ? (v.plate || v.id) : '—');
-  if (F.mode === 'end' && !S.shift.current && S.shift.ready) { location.hash = '#/home'; return; }
+  $('#sf-veh', root).textContent = cur ? (cur.vehicle_label || cur.vehicle_id) : (v ? vehicleLabel(v) : '—');
+  /* 1) a vehicle must be assigned to this courier before the shift can start */
+  if (F.mode === 'start' && !(S.emp && S.emp.vehicleId && v && v.id === S.emp.vehicleId)) { F.phase = 'noVeh'; paint(); return; }
   await checkLocation();
 }
-export function unmount() { stopCamera(); Object.values(F.shots).forEach(s => URL.revokeObjectURL(s.url)); F.shots = {}; F.root = null; }
-
-/* ---------- 1) location first: no location, no shift start ---------- */
-async function checkLocation() {
-  F.phase = 'loc'; paint();
-  try { F.pos = await loc.position(); }
-  catch (e) {
-    F.pos = null;
-    if (F.mode === 'start') { F.phase = 'locDenied'; paint(); return; }
-  }
-  await startCamera();
+export function unmount() {
+  stopCamera(); stopWatch();
+  Object.values(F.shots).forEach(s => URL.revokeObjectURL(s.url)); F.shots = {}; F.root = null;
 }
 
-/* ---------- 2) live camera only ---------- */
+/* ---------- 2) location: no location, no shift start ---------- */
+async function checkLocation() {
+  F.phase = 'loc'; paint();
+  try { F.pos = await loc.position(20000, 30000); }
+  catch (e) {
+    F.pos = null;
+    if (F.mode === 'start') { F.phase = e && e.code === 'denied' || e && e.code === 'unsupported' ? 'locDenied' : 'locWeak'; paint(); return; }
+  }
+  startWatch();
+  await startCamera();
+}
+/* keep the newest point while photographing, so each photo carries where it was taken */
+function startWatch() {
+  if (F.watch !== null || !('geolocation' in navigator)) return;
+  F.watch = navigator.geolocation.watchPosition(
+    p => { F.pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0), at: Date.now() }; },
+    () => {}, { enableHighAccuracy: true, maximumAge: 15000, timeout: 60000 });
+}
+function stopWatch() { if (F.watch !== null) { navigator.geolocation.clearWatch(F.watch); F.watch = null; } }
+
+/* ---------- 3) live camera only (no file picker anywhere on this page) ---------- */
 async function startCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { F.phase = 'camNone'; paint(); return; }
   try {
     F.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
   } catch (e) { F.phase = 'camFail'; paint(); return; }
+  if (!F.root) { stopCamera(); return; }
   F.phase = 'camera'; paint();
   const vid = $('#sf-video', F.root);
   if (vid) { vid.srcObject = F.stream; try { await vid.play(); } catch (e) {} }
 }
 function stopCamera() { if (F.stream) { F.stream.getTracks().forEach(tr => tr.stop()); F.stream = null; } }
 
-function stampText(side) {
-  const d = new Date();
-  const where = F.pos ? `${F.pos.lat.toFixed(5)}, ${F.pos.lng.toFixed(5)}` : '—';
-  return `${sideName(side)} · ${fmtDate(today())} ${fmtTime(d)} · ${where} · ${S.me.empId || ''}`;
+function stampText(side, pos) {
+  const where = pos ? `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}` : '—';
+  return `${sideName(side)} · ${fmtDate(today())} ${fmtTime(new Date())} · ${where} · ${S.me.empId || ''}`;
+}
+const toBlob = (c, q) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
+/* compress: long side 1280 px, quality steps down until the photo is under ~300 KB (hard limit in storage: 1 MB) */
+async function compress(vid, side, pos) {
+  for (const [max, q] of [[1280, 0.7], [1280, 0.56], [1024, 0.5], [800, 0.45]]) {
+    const k = Math.min(1, max / Math.max(vid.videoWidth, vid.videoHeight));
+    const w = Math.round(vid.videoWidth * k), h = Math.round(vid.videoHeight * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.drawImage(vid, 0, 0, w, h);
+    const bar = Math.max(26, Math.round(h * 0.05));
+    g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(0, h - bar, w, bar);
+    g.fillStyle = '#FFFFFF'; g.font = `${Math.round(bar * 0.5)}px system-ui, sans-serif`; g.textBaseline = 'middle';
+    g.direction = 'ltr'; g.textAlign = 'left'; g.fillText(stampText(side, pos), Math.round(bar * 0.4), h - bar / 2);
+    const blob = await toBlob(c, q);
+    if (blob && (blob.size <= CONFIG.photoMaxBytes || max === 800)) return blob;
+  }
+  return null;
 }
 async function snap() {
-  const vid = $('#sf-video', F.root); if (!vid || !vid.videoWidth) return;
+  const vid = $('#sf-video', F.root); if (!vid || !vid.videoWidth || F.busy || F.snapping) return;
   const side = SIDES[F.step];
-  const k = Math.min(1, 1280 / Math.max(vid.videoWidth, vid.videoHeight));
-  const w = Math.round(vid.videoWidth * k), h = Math.round(vid.videoHeight * k);
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  g.drawImage(vid, 0, 0, w, h);
-  const bar = Math.max(28, Math.round(h * 0.05));
-  g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(0, h - bar, w, bar);
-  g.fillStyle = '#FFFFFF'; g.font = `${Math.round(bar * 0.5)}px system-ui, sans-serif`; g.textBaseline = 'middle';
-  g.direction = 'ltr'; g.textAlign = 'left'; g.fillText(stampText(side), Math.round(bar * 0.4), h - bar / 2);
-  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.72));
-  if (!blob) return;
+  const pos = F.pos && Date.now() - F.pos.at < 120000 ? { ...F.pos } : null;
+  const btn = $('.shutter', F.root);
+  F.snapping = true; if (btn) { btn.classList.add('busy'); btn.disabled = true; }
+  let blob = null;
+  try { blob = await compress(vid, side, pos); } finally { F.snapping = false; if (btn) { btn.classList.remove('busy'); btn.disabled = false; } }
+  if (!F.root) return;
+  if (!blob) { toast(t('shift.snapFail'), 'bad'); return; }
   if (F.shots[side]) URL.revokeObjectURL(F.shots[side].url);
-  F.shots[side] = { blob, url: URL.createObjectURL(blob), at: new Date().toISOString() };
+  F.shots[side] = { blob, url: URL.createObjectURL(blob), at: new Date().toISOString(), pos };
+  F.folder = null; F.done = new Set();   // new photos: a new upload folder
   const next = SIDES.findIndex(s => !F.shots[s]);
   if (next === -1) { F.phase = 'review'; stopCamera(); paint(); return; }
   F.step = next; paint(true);
 }
 
-/* ---------- 3) save ---------- */
+/* ---------- 4) upload the 4 photos, then save the shift ---------- */
+const ERR = { 'location required': 'shift.errLoc', 'no vehicle': 'shift.errVeh', 'shift already active': 'shift.errActive', 'no active shift': 'shift.errNoShift', 'photo not uploaded': 'shift.errPhotos', 'four photos required': 'shift.errPhotos' };
 async function confirm() {
   if (F.busy) return;
-  await loadShift();
-  if (S.shift.ready === false) { toast(t('shift.notReady'), 'warn'); return; }
+  if (!online()) { toast(t('net.off'), 'warn'); return; }
+  if (S.shift.ready === false) { await loadShift(); if (S.shift.ready === false) { toast(t('shift.notReady'), 'warn'); return; } }
   F.busy = true;
   const btn = $('#sf-confirm', F.root); setBusy(btn, true, t('shift.saving'));
   try {
-    const folder = `${S.me.empId || S.me.uid}/${today()}/${F.mode}-${Date.now()}`;
-    const paths = [];
-    for (const s of SIDES) paths.push(await api.upload(CONFIG.shiftBucket, `${folder}/${s}.jpg`, F.shots[s].blob, 'image/jpeg'));
-    const photos = SIDES.map((s, i) => ({ side: s, path: paths[i], at: F.shots[s].at }));
-    const v = myVehicle();
-    const r = F.mode === 'end' ? await api.shiftEnd(photos, F.pos) : await api.shiftStart(v ? v.id : '', photos, F.pos);
+    /* start needs a current location: take a fresh one if the last is old */
+    let pos = F.pos && Date.now() - F.pos.at < 120000 ? F.pos : null;
+    if (!pos) { try { pos = await loc.position(15000, 30000); } catch (e) { pos = null; } }
+    if (F.mode === 'start' && !pos) { F.busy = false; setBusy(btn, false); F.phase = 'locDenied'; paint(); return; }
+
+    /* the same folder is reused if the courier presses again after a dropped upload, so nothing is sent twice */
+    F.folder = F.folder || `${S.me.empId}/${today()}/${F.mode}-${Date.now()}`;
+    const vid = (S.shift.current && S.shift.current.vehicle_id) || (myVehicle() || {}).id || '';
+    let i = 0;
+    for (const s of SIDES) {
+      const path = `${F.folder}/${s}.jpg`;
+      if (!F.done.has(path)) {
+        setBusy(btn, true, t('shift.uploading', { n: ++i }));
+        const meta = { emp: S.me.empId, vehicle: vid, kind: F.mode, side: s, taken_at: F.shots[s].at, lat: String(F.shots[s].pos?.lat ?? ''), lng: String(F.shots[s].pos?.lng ?? '') };
+        try { await api.upload(CONFIG.shiftBucket, path, F.shots[s].blob, 'image/jpeg', meta); }
+        catch (e) { await api.upload(CONFIG.shiftBucket, path, F.shots[s].blob, 'image/jpeg', meta); }   // one retry
+        F.done.add(path);
+      } else i++;
+    }
+    setBusy(btn, true, t('shift.saving'));
+    const photos = SIDES.map(s => {
+      const p = F.shots[s].pos;
+      return { side: s, path: `${F.folder}/${s}.jpg`, at: F.shots[s].at, lat: p ? p.lat : null, lng: p ? p.lng : null, acc: p ? p.acc : null };
+    });
+    const r = F.mode === 'end' ? await api.shiftEnd(photos, pos) : await api.shiftStart(photos, pos);
     if (!r.ready) { toast(t('shift.notReady'), 'warn'); F.busy = false; setBusy(btn, false); return; }
     await loadShift(); loc.sync();
     toast(t(F.mode === 'end' ? 'shift.ended' : 'shift.started'));
     location.hash = '#/home';
   } catch (e) {
     console.warn('shift save failed', e);
-    F.busy = false; setBusy(btn, false); toast(t('shift.saveFail'), 'bad');
+    F.busy = false; setBusy(btn, false);
+    const key = ERR[(e && e.message) || ''];
+    if (key === 'shift.errActive' || key === 'shift.errNoShift') { await loadShift(); loc.sync(); toast(t(key), 'warn'); location.hash = '#/home'; return; }
+    toast(t(key || 'shift.saveFail'), 'bad');
   }
 }
 
@@ -117,8 +175,11 @@ function paint(onlyCamera) {
   const body = $('#sf-body', r);
   if (F.phase === 'camera' && onlyCamera) { updateCameraParts(); return; }
   if (F.phase === 'loc') body.innerHTML = `<div class="flow-msg">${ic('pin')}<b class="t16">${esc(t('loc.checking'))}</b></div>`;
-  else if (F.phase === 'locDenied') body.innerHTML = `<div class="flow-msg">${ic('pinOff', 'big')}<b class="t18">${esc(t('loc.needT'))}</b><p class="t14">${esc(t('loc.needD'))}</p>
-      <ol class="how">${['loc.how1', 'loc.how2', 'loc.how3'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ol>
+  else if (F.phase === 'noVeh') body.innerHTML = `<div class="flow-msg">${ic('car', 'big')}<b class="t18">${esc(t('shift.noVehT'))}</b><p class="t14">${esc(t('shift.noVehD'))}</p>
+      <a class="btn ghost big" href="#/home">${esc(t('act.back'))}</a></div>`;
+  else if (F.phase === 'locDenied' || F.phase === 'locWeak') body.innerHTML = `<div class="flow-msg">${ic('pinOff', 'big')}<b class="t18">${esc(t(F.phase === 'locWeak' ? 'loc.weakT' : 'loc.needT'))}</b>
+      <p class="t14">${esc(t(F.phase === 'locWeak' ? 'loc.weakD' : 'loc.needD'))}</p>
+      ${F.phase === 'locDenied' ? `<ol class="how">${['loc.how1', 'loc.how2', 'loc.how3'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ol>` : ''}
       <button type="button" class="btn yellow big" data-act="sfRetryLoc">${ic('refresh')}${esc(t('act.retry'))}</button></div>`;
   else if (F.phase === 'camFail' || F.phase === 'camNone') body.innerHTML = `<div class="flow-msg">${ic('camera', 'big')}<b class="t16">${esc(t(F.phase === 'camNone' ? 'shift.camNone' : 'shift.camFail'))}</b>
       <button type="button" class="btn yellow big" data-act="sfRetryCam">${ic('refresh')}${esc(t('act.retry'))}</button></div>`;
@@ -139,7 +200,7 @@ function paint(onlyCamera) {
   } else if (F.phase === 'review') {
     body.innerHTML = `<div class="review stack14">
         <div class="flow-msg slim"><span class="okdot">${ic('check')}</span><b class="t18">${esc(t('shift.reviewT'))}</b><span class="mut t13">${esc(t('shift.reviewD'))}</span></div>
-        <div class="grid2">${SIDES.map(s => `<figure class="shot"><img src="${F.shots[s].url}" alt="${esc(sideName(s))}"><figcaption>${esc(sideName(s))}</figcaption></figure>`).join('')}</div>
+        <div class="grid2">${SIDES.map(s => `<figure class="shot"><img src="${F.shots[s].url}" alt="${esc(sideName(s))}"><figcaption>${esc(sideName(s))} · ${Math.max(1, Math.round(F.shots[s].blob.size / 1024))} KB</figcaption></figure>`).join('')}</div>
         <button type="button" class="btn ${F.mode === 'end' ? 'dark' : 'yellow'} big" id="sf-confirm" data-act="sfConfirm">${esc(t(F.mode === 'end' ? 'shift.confirmEnd' : 'shift.confirmStart'))}</button>
         <button type="button" class="btn ghost" data-act="sfRestart">${esc(t('shift.retake'))}</button>
       </div>`;
@@ -156,7 +217,7 @@ export const actions = {
   sfSnap: () => snap(),
   sfPick: d => { F.step = Number(d.i) || 0; paint(true); },
   sfConfirm: () => confirm(),
-  sfRestart: async () => { Object.values(F.shots).forEach(s => URL.revokeObjectURL(s.url)); F.shots = {}; F.step = 0; await startCamera(); },
+  sfRestart: async () => { Object.values(F.shots).forEach(s => URL.revokeObjectURL(s.url)); F.shots = {}; F.step = 0; F.folder = null; F.done = new Set(); await startCamera(); },
   sfRetryLoc: () => checkLocation(),
   sfRetryCam: () => startCamera()
 };

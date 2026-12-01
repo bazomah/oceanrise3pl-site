@@ -4,7 +4,7 @@
   const calls = (window.__calls = []);
   const db = {
     profiles: [cfg.profile || { id: 'u-1', name: 'مندوب تجريبي', role: 'courier', status: 'active', emp_id: 'TEST-01', username: 'test-01', must_change: false }],
-    employees: [{ id: 'TEST-01', data: { id: 'TEST-01', name: 'مندوب تجريبي', job: 'مندوب توصيل', annual: 21, vehicleId: 'TV-01', iqamaExpiry: '2026-12-10', driverExpiry: '2026-11-20' } }],
+    employees: [{ id: 'TEST-01', data: { id: 'TEST-01', name: 'مندوب تجريبي', job: 'مندوب توصيل', annual: 21, vehicleId: cfg.noVehicle ? '' : 'TV-01', iqamaExpiry: '2026-12-10', driverExpiry: '2026-11-20' } }],
     vehicles: [{ id: 'TV-01', data: { id: 'TV-01', type: 'هايلكس', plate: 'TEST 123', registrationExpiry: '2027-06-01', inspectionExpiry: '2026-12-25' } }],
     requests: [
       { id: 'REQ-0001', created_at: '2026-11-01', data: { id: 'REQ-0001', type: 'leave', status: 'approved', leaveKind: 'annual', days: 3, empId: 'TEST-01', date: '2026-11-01', fromDate: '2026-11-05', to: '2026-11-07', details: 'إجازة', workflow: [{ role: 'hrm', status: 'done', at: '2026-11-02' }] } },
@@ -18,6 +18,7 @@
   };
   let session = cfg.signedIn ? { access_token: 'a', refresh_token: 'r', user: { id: db.profiles[0].id } } : null;
   let inserts409 = cfg.firstInsertConflict ? 1 : 0;
+  let uploadFails = cfg.uploadFails || 0;   // uploads that fail (network) before they start working again
   const shift = { current: null };
   const ok = data => ({ data, error: null });
   const notFound = () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
@@ -68,14 +69,22 @@
       if (name === 'push_subscribe' || name === 'push_unsubscribe') return ok(true);
       if (!cfg.backendReady && name.startsWith('courier_')) return notFound();
       if (name === 'courier_shift_current') return ok(shift.current);
-      if (name === 'courier_shift_start') { shift.current = { id: 's1', status: 'active', started_at: new Date().toISOString(), vehicle_id: args.p_vehicle }; return ok(shift.current); }
+      if (name === 'courier_shift_start') {
+        if (cfg.startError) return { data: null, error: { code: '22023', message: cfg.startError } };
+        if (args.p_lat == null) return { data: null, error: { code: '22023', message: 'location required' } };
+        shift.current = { id: 's1', status: 'active', started_at: new Date().toISOString(), vehicle_id: 'TV-01', vehicle_label: 'هايلكس · TEST 123' }; return ok(shift.current);
+      }
       if (name === 'courier_shift_end') { shift.current = null; return ok({ status: 'ended' }); }
       if (name === 'courier_location_ping' || name === 'courier_location_state') return ok(true);
       if (name === 'courier_top3') return ok({ day: '2026-12-01', list: [{ rank: 1, name: 'فهد' }, { rank: 2, name: 'سالم' }, { rank: 3, name: 'عبدالله' }] });
       return notFound();
     },
     storage: { from(bucket) { return {
-      async upload(path, file, o) { calls.push({ kind: 'upload', bucket, path, type: o && o.contentType, size: file.size }); return ok({ path }); },
+      async upload(path, file, o) {
+        calls.push({ kind: 'upload', bucket, path, type: o && o.contentType, size: file.size, metadata: o && o.metadata, failed: uploadFails > 0 });
+        if (uploadFails > 0) { uploadFails--; return { data: null, error: { message: 'Failed to fetch', statusCode: '0' } }; }
+        return ok({ path });
+      },
       async createSignedUrl(path) { return ok({ signedUrl: 'about:blank' }); }
     }; } }
   };

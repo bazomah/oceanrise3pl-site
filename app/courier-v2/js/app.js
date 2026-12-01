@@ -126,8 +126,8 @@ function startTimers() {
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !authed) return;
+  await loadShift(); loc.sync(); loc.wake(); softRender();
   if (await Inbox.load()) softRender();
-  await loadShift(); loc.sync(); softRender();
 });
 
 /* ---------- connection bar ---------- */

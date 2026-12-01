@@ -12,14 +12,14 @@ export const S = {
   perf: undefined,     // undefined: loading · null: none
   shift: { ready: null, current: null },   // ready=false until the shift functions exist
   top3: { ready: null, list: [], day: null },
-  loc: { state: 'idle', last: null },       // idle | on | denied | unsupported
+  loc: { state: 'idle', last: null, sentAt: 0, failed: false },   // idle | searching | on | weak | denied | unsupported
   stamp: null,
   page: 'home'
 };
 
 export function reset() {
   Object.assign(S, { me: null, emp: null, vehicles: [], requests: [], maint: [], inbox: { items: [], loaded: false }, perf: undefined,
-    shift: { ready: null, current: null }, top3: { ready: null, list: [], day: null }, loc: { state: 'idle', last: null }, stamp: null, page: 'home' });
+    shift: { ready: null, current: null }, top3: { ready: null, list: [], day: null }, loc: { state: 'idle', last: null, sentAt: 0, failed: false }, stamp: null, page: 'home' });
 }
 
 /* load (or reload) everything this courier sees; answers true when something changed */
