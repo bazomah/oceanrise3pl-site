@@ -67,7 +67,7 @@ const iso = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFul
 
 /* ---------- state ---------- */
 const S = { tab: 'live', live: [], events: [], history: [], hf: null, at: null, err: false, sel: null };
-let sb = null, map = null, layer = null, fitted = false, timer = null, dmap = null;
+let sb = null, map = null, layer = null, fitted = false, timer = null, dmap = null, ready = false;   // ready: signed in and allowed
 
 /* ---------- data (read only; row level security decides what comes back) ---------- */
 async function q(p) { const r = await p; if (r.error) throw r.error; return r.data; }
@@ -306,7 +306,7 @@ function paintHistory() {
 
 /* ---------- flow ---------- */
 async function refresh() {
-  if (S.tab !== 'live' || document.hidden) return;
+  if (!ready || S.tab !== 'live' || document.hidden || !$('#kpis')) return;
   try { await loadLive(); } catch (e) { console.warn('tracking: live', e); S.err = true; }
   paintLive();
 }
@@ -355,6 +355,7 @@ async function boot() {
   const ok = await sb.rpc('shift_staff');
   if (ok.error || ok.data !== true) { block(t('noAccess')); return; }
   shell();
+  ready = true;
   await setTab('live');
   timer = setInterval(refresh, CFG.refreshMs);
 }

@@ -48,7 +48,9 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
 
     ctx, pg, errs = page_for(b, {'noSession': True}); pg.goto(BASE); pg.wait_for_selector('.gate')
-    check('no sign-in: asks to sign in to the dashboard first', 'سجّل دخولك في لوحة الإدارة' in pg.inner_text('.gate')); ctx.close()
+    check('no sign-in: asks to sign in to the dashboard first', 'سجّل دخولك في لوحة الإدارة' in pg.inner_text('.gate'))
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); pg.wait_for_timeout(300)
+    check('no sign-in: returning to the tab loads nothing and throws nothing', not real(errs) and not [c for c in pg.evaluate('window.__calls') if 'table' in c], ' | '.join(errs[:2])); ctx.close()
     ctx, pg, errs = page_for(b, {'noAccess': True}); pg.goto(BASE); pg.wait_for_selector('.gate')
     check('no ops/fleet access: refused, nothing loaded', 'ما عندك صلاحية' in pg.inner_text('.gate') and not [c for c in pg.evaluate('window.__calls') if 'table' in c]); ctx.close()
 
