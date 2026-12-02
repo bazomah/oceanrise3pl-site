@@ -5,13 +5,14 @@ import { CONFIG } from '../config.js';
 import { t, fmtDate, sar } from '../core/i18n.js';
 import { $, esc, today, daysBetween, uid12 } from '../core/util.js';
 import { ic, chip, empty, toast, openSheet, closeSheet, setBusy } from '../core/ui.js';
+import { openNotice } from '../core/print.js';
 
 const TYPE_IC = { leave: 'calendar', advance: 'receipt', custody: 'briefcase', general: 'file', balance: 'calendar', parts: 'wrench', custody_maint: 'wallet', expense: 'receipt', notice: 'bell', iqama_renew: 'file', license_renew: 'file', hire_courier: 'file' };
 const tone = s => (s === 'approved' || s === 'done' || s === 'closed' ? 'ok' : s === 'rejected' || s === 'declined' ? 'bad' : 'warn');
 const MAX_FILE = 10 * 1024 * 1024;
 
 function reqRow(r) {
-  const meta = [r.id, r.type === 'leave' && r.days ? t('f.daysN', { n: r.days }) : '', r.amount ? sar(r.amount) : ''].filter(Boolean).join(' · ');
+  const meta = [r.id, r.type === 'leave' && r.days ? t('f.daysN', { n: r.days }) : '', r.amount ? sar(r.amount) : '', r.type === 'notice' && r.noticeKind ? t('notice.' + r.noticeKind) : '', r.type === 'notice' && Number(r.deduct) > 0 ? sar(r.deduct) : ''].filter(Boolean).join(' · ');
   const pay = r.pay && r.pay.status === 'sent' ? `<span class="chip y">${esc(t('pay.confirm'))}</span>` : '';
   return `<button type="button" class="item" data-act="reqDetail" data-id="${esc(r.id)}">
     <span class="item-ic">${ic(TYPE_IC[r.type] || 'file')}</span>
@@ -167,6 +168,10 @@ export function reqDetail(id) {
   const rows = [kv(t('rd.type'), t('rtype.' + r.type)), kv(t('rd.date'), fmtDate(r.date)), kv(t('rd.status'), t('st.' + r.status))];
   if (r.type === 'leave') rows.push(kv(t('rd.period'), `${t('lk.' + r.leaveKind)} · ${fmtDate(r.fromDate)} → ${fmtDate(r.to)} (${t('f.daysN', { n: r.days })})`));
   if (r.amount) rows.push(kv(t('rd.amount'), sar(r.amount)));
+  if (r.type === 'notice') {
+    rows.push(kv(t('rd.kind'), t('notice.' + (r.noticeKind === 'deduction' ? 'deduction' : 'warning'))));
+    if (Number(r.deduct) > 0) rows.push(kv(t('rd.deduct'), sar(r.deduct)), kv(t('rd.dedState'), r.ded ? (r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')) : t('ded.waiting')));
+  }
   rows.push(kv(t('rd.details'), r.details || '—'));
   const flow = (r.workflow || []).map(w => `<li class="${esc(w.status)}"><span class="dot"></span><span class="grow">${esc(t('wf.' + w.role))}</span><span class="mut t12">${esc(t('wfs.' + w.status))}${w.at ? ' · ' + esc(fmtDate(w.at)) : ''}</span>${w.note ? `<p class="t12">${esc(w.note)}</p>` : ''}</li>`).join('');
   const canAck = payToConfirm().some(x => x.id === r.id);
@@ -176,7 +181,8 @@ export function reqDetail(id) {
       <div class="kvs">${rows.join('')}</div>
       ${flow ? `<div><h3 class="t14">${esc(t('rd.flow'))}</h3><ol class="flow">${flow}</ol></div>` : ''}
       ${(r.files || []).length ? `<div><h3 class="t14">${esc(t('rd.files'))}</h3><div class="wrap">${filesHTML(r.files)}</div></div>` : ''}</div>`,
-    foot: canAck ? `<button type="button" class="btn yellow big" data-act="ackPay" data-id="${esc(r.id)}">${ic('check')}${esc(t('pay.confirm'))}</button>` : ''
+    foot: canAck ? `<button type="button" class="btn yellow big" data-act="ackPay" data-id="${esc(r.id)}">${ic('check')}${esc(t('pay.confirm'))}</button>`
+      : r.type === 'notice' && r.status === 'approved' ? `<button type="button" class="btn dark big" data-act="noticePrint" data-id="${esc(r.id)}">${ic('file')}${esc(t('nf.print'))}</button>` : ''
   });
 }
 export function maintDetail(id) {
@@ -227,6 +233,7 @@ async function ack(table, id) {
 export const actions = {
   newReq: d => openNew(d.type),
   reqDetail: d => reqDetail(d.id),
+  noticePrint: d => { const r = S.requests.find(x => x.id === d.id); if (r) { closeSheet(); openNotice(r); } },
   maintDetail: d => maintDetail(d.id),
   openFile: d => openFile(d.path, d.name),
   ackPay: d => ack('requests', d.id),
