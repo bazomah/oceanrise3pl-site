@@ -29,20 +29,21 @@ h2{font-size:15px;margin:0 0 10px}h3{font-size:14px;margin:18px 0 8px;color:var(
 .empty{text-align:center;padding:14px 6px;margin:0}
 
 /* header */
-.top{position:sticky;top:0;z-index:500;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;background:color-mix(in srgb,var(--bg0) 88%,transparent);border-bottom:1px solid var(--gb);backdrop-filter:blur(12px)}
+.top{position:sticky;top:0;z-index:500;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;min-height:67px;background:color-mix(in srgb,var(--bg0) 88%,transparent);border-bottom:1px solid var(--gb);backdrop-filter:blur(12px)}
 .tabs{display:flex;gap:4px;background:var(--row);border:1px solid var(--gb);border-radius:12px;padding:3px}
 .tabs button{border:0;background:transparent;color:var(--mut);font:inherit;font-weight:600;padding:6px 14px;border-radius:9px;cursor:pointer}
 .tabs button[aria-selected="true"]{background:var(--grad-btn);color:#fff}
 #stamp.bad{color:var(--bad);font-weight:600}
-main{padding:16px 18px 30px;max-width:1500px;margin:0 auto}
+main{padding:16px 20px;width:100%}   /* full width: lines up with the header on wide laptop screens */
 
 /* live layout */
-.live{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+.live{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,24vw,430px);gap:16px;align-items:start}
 .mapwrap{padding:0;overflow:hidden;position:relative}
-#map{height:calc(100vh - 150px);min-height:420px;background:#0d1e30}
-:root[data-theme="light"] #map{background:#dfe9f2}
-.mapbar{position:absolute;inset-inline-start:12px;bottom:12px;z-index:450;display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--gb);border-radius:12px;padding:6px 10px}
-.side{display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 110px);overflow:auto;padding-bottom:4px}
+/* header (67) + top and bottom padding (32) + card border (2): the map and the side column fill the screen exactly, no page scroll */
+#map{height:calc(100vh - 102px);min-height:420px;background:#0b1622}
+.mapbar{position:absolute;inset-inline-start:12px;bottom:12px;z-index:450;display:flex;gap:10px;align-items:center;background:rgba(11,22,34,.82);color:#c9d8e6;border:1px solid #26384b;border-radius:12px;padding:6px 10px}
+.mapbar .btn{background:#142536;color:#e8f3ff;border-color:#26384b}.mapbar .mut{color:#9fb4c8}
+.side{display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 100px);overflow:auto}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .kpi{background:var(--card);border:1px solid var(--gb);border-radius:14px;padding:10px 8px;text-align:center}
 .kpi b{display:block;font:700 22px var(--f-head)}.kpi span{font-size:11.5px;color:var(--mut)}
@@ -66,7 +67,16 @@ ul.alist,ul.slist{list-style:none;margin:0;padding:0;display:flex;flex-direction
 .pin{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;font:700 14px var(--f-ar);color:#04121f;background:#fff;border:3px solid var(--mut);box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .pin.fresh{border-color:#16b877;background:#d9fbe9}.pin.stale,.pin.none{border-color:#e0a21b;background:#fff3cf}.pin.off{border-color:#e2422f;background:#ffe1dc}
 .pinlbl{position:absolute;top:36px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 11.5px var(--f-ar);background:rgba(3,11,22,.82);color:#fff;padding:1px 7px;border-radius:7px}
-.leaflet-container{font-family:var(--f-ar)}
+.leaflet-container{font-family:var(--f-ar);background:#0b1622}
+/* night mode for both maps, in light and dark theme: the free OpenStreetMap tiles are turned dark in the browser
+   (no extra map service). Only the map tiles change; pins, route and labels keep their colours. */
+.leaflet-tile-pane{filter:invert(100%) hue-rotate(180deg) brightness(.9) contrast(.88) saturate(.55)}
+.leaflet-control-attribution{background:rgba(11,22,34,.78)!important;color:#9fb4c8!important}
+.leaflet-control-attribution a{color:#7fd8ff!important}
+.leaflet-bar a,.leaflet-bar a:hover{background:#142536;color:#e8f3ff;border-bottom-color:#26384b}
+.leaflet-bar{border-color:#26384b!important}
+.leaflet-tooltip{background:#0f1f30;color:#e8f3ff;border-color:#26384b}
+.leaflet-tooltip-top:before{border-top-color:#0f1f30}
 
 /* drawer */
 #drawer{position:fixed;inset:0;z-index:1000}
@@ -75,7 +85,7 @@ ul.alist,ul.slist{list-style:none;margin:0;padding:0;display:flex;flex-direction
 .phead{display:flex;align-items:flex-start;gap:10px;justify-content:space-between}
 .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
 .facts>div{background:var(--row);border:1px solid var(--gb);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column}
-.dmap{height:300px;border-radius:14px;overflow:hidden;border:1px solid var(--gb);background:#0d1e30}
+.dmap{height:320px;border-radius:14px;overflow:hidden;border:1px solid var(--gb);background:#0b1622}
 ol.tl{list-style:none;margin:0;padding:0;border-inline-start:2px solid var(--gb)}
 ol.tl li{display:flex;gap:12px;align-items:baseline;padding:5px 12px;position:relative}
 ol.tl li::before{content:"";position:absolute;inset-inline-start:-6px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--mut)}
@@ -108,6 +118,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--rowh)}
 @media (max-width:1020px){
   .live{grid-template-columns:1fr}
   #map{height:56vh;min-height:320px}
+  main{padding:12px 14px}
   .side{max-height:none}
   .facts{grid-template-columns:repeat(2,1fr)}
 }
