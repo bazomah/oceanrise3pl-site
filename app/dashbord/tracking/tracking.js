@@ -2,6 +2,8 @@
    - uses the dashboard's own sign-in (same tab session); access is decided by the database (shift_staff + row level security)
    - read-only: this page never writes anything
    - map: Leaflet + OpenStreetMap tiles (free, no key); refresh every 30 s while the page is visible */
+import { openViewer, closeViewer } from './viewer.js?v=1';
+
 const CFG = {
   url: 'https://cvldaddhjgaaqkacdfpe.supabase.co',
   anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN2bGRhZGRoamdhYXFrYWNkZnBlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1NTAwNzMsImV4cCI6MjExMTEyNjA3M30.fVPbGFXh0dMEAbhqP_OC3VHj_oJPVP8y35ZBCFKge3w',
@@ -32,7 +34,9 @@ const D = {
     from: 'من', to: 'إلى', all: 'الكل', status: 'الحالة', st_active: 'شغّال', st_ended: 'منتهي', search: 'عرض', noRows: 'ما فيه شفتات في هذه الفترة', rows: '{n} شفت',
     noSession: 'سجّل دخولك في لوحة الإدارة أولًا، ثم افتح التتبع من القائمة.', noAccess: 'ما عندك صلاحية عرض التتبع. تحتاج صلاحية عرض العمليات أو الأسطول.',
     loadErr: 'تعذر تحميل البيانات. تأكد من الاتصال.', close: 'إغلاق', mapNote: 'الخريطة: © مساهمو OpenStreetMap',
-    acc: 'دقة {m} م', kb: '{n} KB', minAgo: 'قبل {n} د', hAgo: 'قبل {n} س', now: 'الآن'
+    acc: 'دقة {m} م', kb: '{n} KB', minAgo: 'قبل {n} د', hAgo: 'قبل {n} س', now: 'الآن',
+    pv_title: 'صور السيارة', pv_compare: 'قارن البداية والنهاية', pv_compareOf: '{s}: البداية والنهاية', pv_in: 'تكبير', pv_out: 'تصغير', pv_fit: 'الحجم الكامل', pv_orig: 'الصورة الأصلية', pv_prev: 'الصورة السابقة', pv_next: 'الصورة التالية',
+    pv_hint: 'كبّر بعجلة الماوس أو بإصبعين أو بالنقر مرتين، واسحب الصورة للتنقل فيها. «قارن» يعرض البداية والنهاية جنب بعض ويكبّرهم مع بعض.', pv_tap: 'اضغط للتكبير'
   },
   en: {
     title: 'Live tracking', back: 'Dashboard', live: 'Live', history: 'Shift history', updated: 'Updated {t}', refresh: 'Refresh',
@@ -49,7 +53,9 @@ const D = {
     from: 'From', to: 'To', all: 'All', status: 'Status', st_active: 'Running', st_ended: 'Ended', search: 'Show', noRows: 'No shifts in this period', rows: '{n} shifts',
     noSession: 'Sign in to the dashboard first, then open tracking from its menu.', noAccess: 'You do not have access to tracking. It needs view access to Operations or Fleet.',
     loadErr: 'Could not load the data. Check the connection.', close: 'Close', mapNote: 'Map: © OpenStreetMap contributors',
-    acc: '±{m} m', kb: '{n} KB', minAgo: '{n} min ago', hAgo: '{n} h ago', now: 'now'
+    acc: '±{m} m', kb: '{n} KB', minAgo: '{n} min ago', hAgo: '{n} h ago', now: 'now',
+    pv_title: 'Car photos', pv_compare: 'Compare start and end', pv_compareOf: '{s}: start and end', pv_in: 'Zoom in', pv_out: 'Zoom out', pv_fit: 'Fit', pv_orig: 'Original photo', pv_prev: 'Previous photo', pv_next: 'Next photo',
+    pv_hint: 'Zoom with the mouse wheel, two fingers or a double click, and drag to move around. "Compare" shows start and end side by side and zooms them together.', pv_tap: 'Click to zoom'
   }
 };
 const t = (k, v) => { let s = D[LANG][k] ?? D.en[k] ?? k; if (v) for (const x in v) s = s.split('{' + x + '}').join(v[x]); return s; };
@@ -66,7 +72,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const iso = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
 /* ---------- state ---------- */
-const S = { tab: 'live', live: [], events: [], history: [], hf: null, at: null, err: false, sel: null };
+const S = { tab: 'live', live: [], events: [], history: [], hf: null, at: null, err: false, sel: null, photos: [] };
 let sb = null, map = null, layer = null, fitted = false, timer = null, dmap = null, ready = false;   // ready: signed in and allowed
 
 /* ---------- data (read only; row level security decides what comes back) ---------- */
@@ -232,9 +238,13 @@ async function openShift(id) {
   tl.sort((a, b) => new Date(a.at) - new Date(b.at));
   const evTxt = e => e.k === 'gap' ? t('ev_gap', { m: e.m }) : t('ev_' + e.k);
   const ph = (kind, side) => d.photos.find(p => p.kind === kind && p.side === side);
+  /* the photos the viewer can page through: start then end, front-right-back-left */
+  const capOf = p => `${fmtDT(p.taken_at)}${p.lat != null ? ` · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : ''}${p.bytes ? ' · ' + t('kb', { n: Math.round(p.bytes / 1024) }) : ''}`;
+  S.photos = ['start', 'end'].flatMap(k => SIDES.map(sd => ph(k, sd))).filter(p => p && p.url && !p.removed_at)
+    .map(p => ({ id: p.id, url: p.url, side: p.side, kind: p.kind, label: `${t('side_' + p.side)} · ${t(p.kind === 'start' ? 'start' : 'end')}`, cap: capOf(p) }));
   const cell = p => !p ? `<div class="ph none">${esc(t('notYet'))}</div>`
     : p.removed_at ? `<div class="ph none">${esc(t('removed'))}</div>`
-    : p.url ? `<button class="ph" data-act="zoom" data-src="${esc(p.url)}"><img src="${esc(p.url)}" alt="" loading="lazy" data-err="1"><span class="cap xs">${esc(fmtDT(p.taken_at))}${p.lat != null ? ` · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : ''}${p.bytes ? ' · ' + esc(t('kb', { n: Math.round(p.bytes / 1024) })) : ''}</span></button>`
+    : p.url ? `<button class="ph" data-act="zoom" data-idx="${S.photos.findIndex(x => x.id === p.id)}" title="${esc(t('pv_tap'))}"><span class="zoomi" aria-hidden="true">⤢</span><img src="${esc(p.url)}" alt="" loading="lazy" data-err="1"><span class="cap xs">${esc(fmtDT(p.taken_at))}${p.lat != null ? ` · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : ''}${p.bytes ? ' · ' + esc(t('kb', { n: Math.round(p.bytes / 1024) })) : ''}</span></button>`
     : `<div class="ph none">${esc(t('photoErr'))}</div>`;
   $('.panel', dr).innerHTML = `<header class="phead">
       <div><h2>${esc(nameOf(s))} ${s.is_test ? `<em class="tag">${esc(t('test'))}</em>` : ''}</h2>
@@ -270,6 +280,7 @@ async function openShift(id) {
 }
 function closeShift() {
   const dr = $('#drawer'); if (dr.hidden) return;
+  closeViewer();
   if (dmap) { dmap.remove(); dmap = null; }
   dr.hidden = true; dr.innerHTML = ''; S.sel = null; document.body.classList.remove('noscroll');
 }
@@ -325,11 +336,13 @@ document.addEventListener('click', async ev => {
   else if (a === 'fit') fitAll();
   else if (a === 'open') openShift(el.dataset.id);
   else if (a === 'close') closeShift();
-  else if (a === 'zoom') { const lb = $('#lightbox'); lb.hidden = false; lb.innerHTML = `<button class="lbx" data-act="unzoom" aria-label="${esc(t('close'))}"><img src="${esc(el.dataset.src)}" alt=""></button>`; }
-  else if (a === 'unzoom') { const lb = $('#lightbox'); lb.hidden = true; lb.innerHTML = ''; }
+  else if (a === 'zoom') {
+    const i = Number(el.dataset.idx); if (!(i >= 0) || !S.photos[i]) return;
+    openViewer(S.photos, i, { title: t('pv_title'), compare: t('pv_compare'), compareOf: sd => t('pv_compareOf', { s: t('side_' + sd) }), zoomIn: t('pv_in'), zoomOut: t('pv_out'), fit: t('pv_fit'), original: t('pv_orig'), close: t('close'), prev: t('pv_prev'), next: t('pv_next'), hint: t('pv_hint') });
+  }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; $('#lightbox').innerHTML = ''; } else closeShift(); }
+  if (e.key === 'Escape') { if (!closeViewer()) closeShift(); }
   if (e.key === 'Enter' && e.target.matches('tr[data-act="open"]')) openShift(e.target.dataset.id);
 });
 document.addEventListener('submit', async e => {

@@ -23,6 +23,7 @@
   for (let i = 0; i <= 180; i += 1) { if (i > 60 && i < 75) continue; log.push({ shift_id: 'sh-1', lat: 24.70 + i * 0.00008, lng: 46.66 + Math.sin(i / 12) * 0.01, acc: 10, at: m(185 - i) }); }
   const photo = (sid, kind, side, extra) => ({ id: sid + kind + side, shift_id: sid, kind, side, path: `E-001/2026-12-01/${kind}-1/${side}.jpg`, taken_at: m(kind === 'start' ? 185 : 2), lat: 24.71, lng: 46.67, acc: 10, bytes: 820000, removed_at: null, ...extra });
   const photos = ['front', 'right', 'back', 'left'].map(s => photo('sh-1', 'start', s, s === 'back' ? { removed_at: m(1) } : {}));
+  if (cfg.endPhotos) ['front', 'right', 'back', 'left'].forEach(s => photos.push(photo('sh-1', 'end', s, {})));
   const db = { shifts, courier_locations: locs, shift_events: events, location_log: log, shift_photos: photos };
   const ok = data => ({ data, error: null });
   function query(table) {
