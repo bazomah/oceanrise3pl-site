@@ -1,4 +1,4 @@
-/* الشفت: تصوير السيارة من 4 جهات بالكاميرا فقط (بدون رفع من المعرض) مع إطار يحدد المسافة.
+/* المناوبة: تصوير المركبة من 4 جهات بالكاميرا فقط (بدون رفع من المعرض) مع إطار يحدد المسافة.
    Order of checks: shift state -> vehicle assigned -> location allowed -> live camera -> 4 photos -> upload -> save.
    This page owns its DOM while open (the camera stream must survive), so the app never re-renders it in the background. */
 import { CONFIG } from '../config.js';

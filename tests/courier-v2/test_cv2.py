@@ -80,9 +80,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(600)
     home = page.inner_text('#view')
     check('home shows the courier name', 'مندوب تجريبي' in home)
-    check('home shows shift card (not started)', 'الشفت غير مبدوء' in home and 'بدء الشفت' in home)
-    check('location is a status line, not a switch', 'تبدأ تلقائيًا مع بداية الشفت' in home and page.locator('#view input[type=checkbox]').count() == 0 and page.locator('[role=switch]').count() == 0)
-    check('top 3 waits for the backend (soon text)', 'يتفعّل الترتيب' in home)
+    check('home shows shift card (not started)', 'لم تبدأ المناوبة بعد' in home and 'بدء المناوبة' in home)
+    check('location is a status line, not a switch', 'تلقائيًا مع بدء المناوبة' in home and page.locator('#view input[type=checkbox]').count() == 0 and page.locator('[role=switch]').count() == 0)
+    check('top 3 waits for the backend (soon text)', 'تفعيل الترتيب' in home)
     check('services grid has 5 services', page.locator('.svc').count() == 5)
     check('leave balance = 21 - 3 approved annual days', '18' in page.inner_text('.grid2 .card:nth-child(2)'))
     check('performance card shows completed orders', '412' in home and '97.21%' in home)
@@ -185,8 +185,8 @@ with sync_playwright() as p:
     check('shift start sent 4 sides + location; vehicle is not sent by the phone', st and len(ph) == 4 and st[-1]['args']['p_lat'] is not None and 'p_vehicle' not in st[-1]['args'])
     check('every photo record has side, path, time and lat/lng', ph and all(x['side'] and x['path'] and x['at'] and x['lat'] and x['lng'] for x in ph) and {x['side'] for x in ph} == {'front', 'right', 'back', 'left'})
     home = page.inner_text('#view')
-    check('home shows shift running and location ON (no switch)', 'الشفت شغّال' in home and 'مشاركة الموقع مفعّلة' in home)
-    check('home tells the courier to keep the app open (no background GPS promise)', 'خل التطبيق مفتوح' in home)
+    check('home shows shift running and location ON (no switch)', 'المناوبة جارية' in home and 'مشاركة الموقع مفعّلة' in home)
+    check('home tells the courier to keep the app open (no background GPS promise)', 'أبقِ التطبيق مفتوحًا' in home)
     pings0 = len(calls(page, 'rpc', 'courier_location_ping'))
     check('first location point sent right away', pings0 >= 1)
     check('location card shows the last send time', 'آخر إرسال' in home, home[:200])
@@ -203,7 +203,7 @@ with sync_playwright() as p:
     page.click('#sf-confirm'); page.wait_for_url('**#/home', timeout=8000); page.wait_for_timeout(600)
     ups = calls(page, 'upload')
     check('4 end photos uploaded in their own folder', len(ups) == 8 and all('/end-' in u['path'] and u['metadata']['kind'] == 'end' for u in ups[4:]))
-    check('shift end sent and home back to "not started"', calls(page, 'rpc', 'courier_shift_end') and 'الشفت غير مبدوء' in page.inner_text('#view'))
+    check('shift end sent and home back to "not started"', calls(page, 'rpc', 'courier_shift_end') and 'لم تبدأ المناوبة بعد' in page.inner_text('#view'))
     n_end = len(calls(page, 'rpc', 'courier_location_ping'))
     page.clock.run_for(180000); page.wait_for_timeout(400)
     check('location sending stops when the shift ends', len(calls(page, 'rpc', 'courier_location_ping')) == n_end)
@@ -214,7 +214,7 @@ with sync_playwright() as p:
     # 7b) no vehicle assigned: the shift cannot start
     ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'noVehicle': True})
     page.goto(BASE + '#/shift?m=start'); page.wait_for_selector('.flow-msg b.t18', timeout=8000)
-    check('no vehicle: start is blocked before the camera opens', 'ما فيه مركبة مسجلة باسمك' in page.inner_text('#view') and page.locator('#sf-video').count() == 0)
+    check('no vehicle: start is blocked before the camera opens', 'لا توجد مركبة مسجّلة باسمك' in page.inner_text('#view') and page.locator('#sf-video').count() == 0)
     ctx.close()
 
     # 7b2) the car is out with another courier: refused before any photo
@@ -230,7 +230,7 @@ with sync_playwright() as p:
     for i in range(4):
         page.click('[data-act="sfSnap"]'); page.wait_for_timeout(250)
     page.click('#sf-confirm'); page.wait_for_timeout(900)
-    check('upload failure shows a clear error and keeps the photos', page.locator('.review').count() == 1 and 'تعذر حفظ الشفت' in page.inner_text('#toast'))
+    check('upload failure shows a clear error and keeps the photos', page.locator('.review').count() == 1 and 'تعذّر حفظ المناوبة' in page.inner_text('#toast'))
     page.click('#sf-confirm'); page.wait_for_url('**#/home', timeout=8000); page.wait_for_timeout(400)
     ups = [u for u in calls(page, 'upload') if not u['failed']]
     check('second press finishes: 4 photos stored once each, same folder', len(ups) == 4 and len({u['path'] for u in ups}) == 4 and len({u['path'].rsplit('/', 1)[0] for u in calls(page, 'upload')}) == 1, str([u['path'] for u in calls(page, 'upload')]))
@@ -274,7 +274,7 @@ with sync_playwright() as p:
     # 8) location blocked: shift cannot start
     ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True}, deny_geo=True)
     page.goto(BASE + '#/shift?m=start'); page.wait_for_selector('[data-act="sfRetryLoc"]', timeout=8000)
-    check('location off blocks the shift start with instructions', 'فعّل الموقع عشان تبدأ الشفت' in page.inner_text('#view') and page.locator('#sf-video').count() == 0)
+    check('location off blocks the shift start with instructions', 'فعِّل خدمة الموقع لبدء المناوبة' in page.inner_text('#view') and page.locator('#sf-video').count() == 0)
     ctx.close()
 
     # 9) location switched off in the middle of a shift: card turns red and the server is told
@@ -287,7 +287,7 @@ with sync_playwright() as p:
         page.click('[data-act="sfSnap"]'); page.wait_for_timeout(250)
     page.click('#sf-confirm'); page.wait_for_url('**#/home', timeout=8000); page.wait_for_timeout(1200)
     stt = calls(page, 'rpc', 'courier_location_state')
-    check('mid-shift location off: red card + server told "denied"', 'الموقع مقفل من جوالك' in page.inner_text('#view') and any(c['args']['p_state'] == 'denied' for c in stt))
+    check('mid-shift location off: red card + server told "denied"', 'خدمة الموقع معطّلة في جوالك' in page.inner_text('#view') and any(c['args']['p_state'] == 'denied' for c in stt))
     ctx.close()
 
     # 10) staff account and first-login password

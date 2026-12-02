@@ -1,4 +1,4 @@
-/* الرئيسية: الشفت، حالة الموقع، أبطال اليوم، الخدمات، ملفي، أدائي */
+/* الرئيسية: المناوبة، حالة الموقع، أبطال اليوم، الخدمات، ملفي، أدائي */
 import { S, myVehicle, vehicleLabel, leaveBalance, leaveTotal } from '../core/store.js';
 import { t, fmtTime, lang } from '../core/i18n.js';
 import { esc, nf, r2 } from '../core/util.js';
