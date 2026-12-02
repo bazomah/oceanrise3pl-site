@@ -3055,13 +3055,13 @@ pr.high|High|عالية
 mst.open|Open|مفتوح
 mst.purchased|Parts bought|تم الشراء
 mst.closed|Closed|مغلق
-ops.desc|Upload the HungerStation report (orders, distance, shifts, rating, notes) and measure every courier against the monthly target.|ارفع تقرير هنقرستيشن (الطلبات والمسافة والشفتات والتقييم والملاحظات) وقِس أداء كل مندوب مقابل المستهدف الشهري.
+ops.desc|Upload the HungerStation report (orders, distance, shifts, rating, notes) and measure every courier against the monthly target.|ارفع تقرير هنقرستيشن (الطلبات والمسافة والمناوبات والتقييم والملاحظات) وقِس أداء كل مندوب مقابل المستهدف الشهري.
 ops.upload|Upload report|رفع تقرير
 ops.replace|Replace report|استبدال التقرير
 ops.choose|Choose a file|اختيار ملف
 ops.template|Download template|تنزيل القالب
 ops.dropT|Drop the HungerStation report here|أسقط تقرير هنقرستيشن هنا
-ops.dropD|CSV or Excel. Courier name and orders are required; distance, shifts, hours, rating and notes are picked up automatically.|ملف CSV أو Excel. اسم المندوب وعدد الطلبات مطلوبان، وتُقرأ المسافة والشفتات والساعات والتقييم والملاحظات تلقائياً.
+ops.dropD|CSV or Excel. Courier name and orders are required; distance, shifts, hours, rating and notes are picked up automatically.|ملف CSV أو Excel. اسم المندوب وعدد الطلبات مطلوبان، وتُقرأ المسافة والمناوبات والساعات والتقييم والملاحظات تلقائياً.
 ops.parseFail|No courier rows were found in this file|لم يتم العثور على صفوف مناديب في الملف
 ops.readFail|Could not read this file. Try CSV.|تعذرت قراءة الملف. جرّب CSV.
 ops.loaded|{n} couriers loaded|تم تحميل {n} مندوب
@@ -3470,7 +3470,7 @@ hs.name|Courier|المندوب
 hs.empNo|Employee no.|الرقم الوظيفي
 hs.orders|Orders|الطلبات
 hs.km|Distance (km)|المسافة (كم)
-hs.shifts|Shifts|الشفتات
+hs.shifts|Shifts|المناوبات
 hs.hours|Hours|الساعات
 hs.rating|Rating|التقييم
 hs.notes|Notes|الملاحظات
@@ -3480,9 +3480,9 @@ hs.late|Late|المتأخرة
 hs.prod|Productivity|الإنتاجية
 hs.productivity|Productivity|الإنتاجية
 hs.perHour|orders per hour|طلب لكل ساعة
-hs.perShift|orders per shift|طلب لكل شفت
+hs.perShift|orders per shift|طلب لكل مناوبة
 hs.kmFoot|Total distance|إجمالي المسافة
-hs.shiftsFoot|{n} orders per shift|{n} طلب لكل شفت
+hs.shiftsFoot|{n} orders per shift|{n} طلب لكل مناوبة
 hs.avgRating|Average rating|متوسط التقييم
 hs.ratedN|{n} rated couriers|{n} مندوب مُقيَّم
 hs.detected|Columns detected|الأعمدة المكتشفة
