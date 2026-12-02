@@ -246,6 +246,31 @@ with sync_playwright() as p:
     check('server refusal is explained (no vehicle)', 'مشرف الأسطول' in page.inner_text('#toast'))
     ctx.close()
 
+    # 7e) warning / deduction notice: details, and the printout in the app language
+    for lang, title, amount, ack in [('ar', 'إشعار خصم', 'مبلغ الخصم', 'أقر بأنني'), ('en', 'Deduction notice', 'Deduction amount', 'I acknowledge')]:
+        ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'notice': True})
+        page.add_init_script(f"try{{localStorage.setItem('or_cv2_lang','{lang}')}}catch(e){{}}")
+        page.goto(BASE + '#/requests'); page.wait_for_selector('[data-act="reqDetail"][data-id="REQ-0007"]', timeout=8000)
+        page.click('[data-act="reqDetail"][data-id="REQ-0007"]'); page.wait_for_selector('[data-act="noticePrint"]')
+        sheet = page.inner_text('.sheet')
+        check(f'[{lang}] notice details show the deduction and its state', ('300' in sheet) and (('بانتظار الخصم' in sheet) if lang == 'ar' else ('Awaiting salary deduction' in sheet)), sheet[:200])
+        page.click('[data-act="noticePrint"]'); page.wait_for_selector('#nd-view .nd')
+        doc = page.inner_text('#nd-view .nd')
+        other = 'Deduction notice' if lang == 'ar' else 'إشعار خصم'
+        check(f'[{lang}] printed notice is fully in the app language', title in doc and amount in doc and ack in doc and other not in doc and page.evaluate("document.querySelector('#nd-view .nd').dir") == ('rtl' if lang == 'ar' else 'ltr'))
+        page.emulate_media(media='print')
+        vis = page.evaluate("[getComputedStyle(document.querySelector('#app') || document.body.firstElementChild).display, getComputedStyle(document.querySelector('.nd-bar')).display, getComputedStyle(document.querySelector('#nd-view .nd')).display]")
+        check(f'[{lang}] printing shows only the notice (app and buttons hidden)', vis[0] == 'none' and vis[1] == 'none' and vis[2] != 'none', str(vis))
+        page.emulate_media(media='screen'); page.screenshot(path=f'/tmp/trk/v2-notice-{lang}.png', full_page=True)
+        page.click('[data-nd="close"]'); page.wait_for_timeout(200)
+        check(f'[{lang}] closing the notice returns to the app', page.locator('#nd-view').count() == 0 and page.is_visible('#view'))
+        check(f'[{lang}] no console errors', not real_errors(errs), ' | '.join(real_errors(errs)[:2]))
+        ctx.close()
+    ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True})
+    page.goto(BASE + '#/requests'); page.wait_for_selector('[data-act="reqDetail"]', timeout=8000); page.click('[data-act="reqDetail"][data-id="REQ-0001"]'); page.wait_for_selector('.sheet')
+    check('other requests have no notice print button', page.locator('[data-act="noticePrint"]').count() == 0)
+    ctx.close()
+
     # 8) location blocked: shift cannot start
     ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True}, deny_geo=True)
     page.goto(BASE + '#/shift?m=start'); page.wait_for_selector('[data-act="sfRetryLoc"]', timeout=8000)

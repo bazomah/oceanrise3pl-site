@@ -89,3 +89,37 @@ body.flow .page { padding-bottom: 20px; }
 .shot { margin: 0; position: relative; height: 130px; border-radius: 16px; overflow: hidden; background: #2B2D31; }
 .shot img { width: 100%; height: 100%; object-fit: cover; }
 .shot figcaption { position: absolute; bottom: 8px; inset-inline-end: 8px; padding: 3px 10px; border-radius: 999px; background: #FFFFFF; font-size: 12px; font-weight: 700; }
+
+/* ---------- printable warning / deduction notice (in the app language) ---------- */
+#nd-view{position:fixed;inset:0;z-index:300;overflow:auto;background:#EDEDED;padding:max(12px,env(safe-area-inset-top)) 12px 24px}
+.nd-bar{display:flex;gap:8px;flex-wrap:wrap;max-width:794px;margin:0 auto 6px}
+.nd-hint{max-width:794px;margin:0 auto 10px}
+.nd{max-width:794px;margin:0 auto;background:#fff;color:#0a2038;border-radius:14px;padding:22px 20px 18px;font:13px/1.55 "Readex Pro","Plus Jakarta Sans",system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.08)}
+.nd-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:3px solid #1c8fd8;margin-bottom:6px}
+.nd-head img{width:64px;height:64px;object-fit:contain}
+.nd-wm b{display:block;font:800 21px/1 "Sora",system-ui,sans-serif}.nd-wm b em{font-style:normal;color:#1c8fd8}
+.nd-wm small{display:block;margin-top:3px;font:600 8.5px/1 system-ui,sans-serif;letter-spacing:.26em;color:#6b7c93}
+.nd-title{margin-inline-start:auto;text-align:end}.nd-title h1{margin:0;font:800 18px/1.2 "Readex Pro",system-ui,sans-serif}
+.nd-ref{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:99px;background:#e8f3fb;color:#0d5c94;font-weight:700;font-size:11px}
+.nd h2{margin:16px 0 6px;font:800 12px/1 "Readex Pro",system-ui,sans-serif;color:#1c8fd8;display:flex;gap:8px;align-items:center}
+.nd h2::after{content:"";flex:1;height:1px;background:#d6e4f0}
+.nd table{width:100%;border-collapse:collapse}
+.nd-kv th,.nd-kv td{border:1px solid #d6e4f0;padding:6px 9px;text-align:start;vertical-align:top}
+.nd-kv th{width:38%;background:#f2f7fb;color:#516479;font-weight:600}
+.nd-list th{background:#0b3a5e;color:#fff;padding:6px 7px;font-size:11px;text-align:start}
+.nd-list td{padding:6px 7px;border-bottom:1px solid #e1ebf3;font-size:12px}
+.nd-box{border:1px solid #d6e4f0;border-radius:8px;padding:9px 11px;white-space:pre-line}
+.nd-sigs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.nd-sig{border:1px solid #c5d7e6;border-radius:8px;padding:8px;height:92px;position:relative}
+.nd-sig b{display:block;font-size:12px}.nd-sig small{color:#6b7c93;font-size:10.5px}
+.nd-sig i{position:absolute;inset-inline:8px;bottom:22px;border-top:1px solid #8aa0b5}.nd-sig u{position:absolute;inset-inline:8px;bottom:5px;text-decoration:none;font-size:10px;color:#6b7c93}
+.nd-foot{display:flex;justify-content:space-between;gap:10px;margin-top:16px;padding-top:6px;border-top:1px solid #d6e4f0;font-size:10.5px;color:#6b7c93}
+@media (max-width:420px){.nd{padding:16px 12px}.nd-head img{width:48px;height:48px}.nd-wm b{font-size:17px}.nd-sigs{gap:6px}.nd-sig{height:84px}}
+@media print{
+  @page{size:A4 portrait;margin:12mm}
+  body.nd-open>*:not(#nd-view){display:none!important}
+  #nd-view{position:static;overflow:visible;background:#fff;padding:0}
+  .nd-bar,.nd-hint{display:none!important}
+  .nd{box-shadow:none;border-radius:0;max-width:none;padding:0}
+  .nd *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

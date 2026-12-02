@@ -443,8 +443,8 @@ const A_ = {};
 const PAGE_ICON = { overview: 'layout', people: 'users', fleet: 'truck', ops: 'activity', licenses: 'shield', approvals: 'circle-check', reports: 'chart', alerts: 'bell', portal: 'user-circle', users: 'user-cog', settings: 'settings' };
 const TYPE_TONE = { iqama_renew: ['shield', 't-cy'], license_renew: ['shield', 't-vi'], hire_courier: ['user', 't-gr'], expense: ['receipt', 't-co'], notice: ['bell', 't-co'], leave: ['calendar', 't-cy'], advance: ['receipt', 't-sa'], general: ['file', 't-bl'], task: ['clipboard', 't-vi'], balance: ['calendar-plus', 't-cy'], custody: ['briefcase', 't-vi'], parts: ['package', 't-sa'], custody_maint: ['wallet', 't-co'] };
 /* approval routes of the permissions document (the server builds the same route) */
-const WF = { leave: ['hrm'], balance: ['hrm', 'ceo'], iqama_renew: ['hrm', 'ceo'], license_renew: ['flm'], parts: ['ceo', 'fim'], hire_courier: ['hr', 'ceo'], expense: ['ceo', 'fim'], advance: ['ceo', 'fim'], custody: ['ceo', 'fim'], custody_maint: ['ceo', 'fim'], notice: ['hrm'], general: ['ceo'] };
-const STEP_ROLES = { hrm: ['hr_manager', 'ceo'], hr: ['hr_manager', 'hr_officer', 'ceo'], ceo: ['ceo'], fim: ['finance_manager', 'ceo'], flm: ['fleet_manager', 'ceo'], opm: ['ops_manager', 'ceo'], ops: ['ops_manager', 'ceo'], fleet: ['fleet_manager', 'ceo'], direct: ['ops_manager', 'fleet_manager', 'ceo'] };
+const WF = { leave: ['hrm'], balance: ['hrm', 'ceo'], iqama_renew: ['hrm', 'ceo'], license_renew: ['flm'], parts: ['ceo', 'fim'], hire_courier: ['hr', 'ceo'], expense: ['ceo', 'fim'], advance: ['ceo', 'fim'], custody: ['ceo', 'fim'], custody_maint: ['ceo', 'fim'], notice: ['hrx', 'ceo'], general: ['ceo'] };
+const STEP_ROLES = { hrm: ['hr_manager', 'ceo'], hrx: ['hr_manager'], hr: ['hr_manager', 'hr_officer', 'ceo'], ceo: ['ceo'], fim: ['finance_manager', 'ceo'], flm: ['fleet_manager', 'ceo'], opm: ['ops_manager', 'ceo'], ops: ['ops_manager', 'ceo'], fleet: ['fleet_manager', 'ceo'], direct: ['ops_manager', 'fleet_manager', 'ceo'] };
 const overLimit = r => { const a = Number(r.amount) || 0, ro = user().role; if (a <= 0 || ro === 'ceo') return false; const l = (DB.limits || {})[ro]; return l === undefined || l === null || a > Number(l); };
 const SAR = n => `${typeof n === 'string' ? n : nf(n)} ${t('sar')}`;
 const maintOf = id => DB.maint.find(m => m.id === id);
@@ -464,7 +464,8 @@ const emp = id => DB.employees.find(e => e.id === id);
 function addRequest(o) {
   /* review steps that belong to the creator's own role are passed; the last step never is */
   const steps = WF[o.type] || ['ceo']; let skip = true;
-  const workflow = o.type === 'task' ? [] : steps.map((role, i) => { if (skip && i < steps.length - 1 && STEP_ROLES[role].includes(user().role)) return { role, status: 'done', by: userName(user()), at: today(), note: '', auto: true }; const st = skip ? 'current' : 'pending'; skip = false; return { role, status: st }; });
+  let workflow = o.type === 'task' ? [] : steps.map((role, i) => { if (skip && i < steps.length - 1 && STEP_ROLES[role].includes(user().role)) return { role, status: 'done', by: userName(user()), at: today(), note: '', auto: true }; const st = skip ? 'current' : 'pending'; skip = false; return { role, status: st }; });
+  if (o.type === 'notice' && user().role === 'ceo') workflow = [{ role: 'ceo', status: 'done', by: userName(user()), at: today(), note: '', auto: true }, { role: 'hrx', status: 'current' }];
   const r = Object.assign({ id: nextId('req', 'REQ-', 4), date: today(), status: 'pending', workflow, createdBy: user().id }, o);
   if (o.type === 'task') r.status = 'in_progress';
   DB.requests.push(r); save(); return r;
@@ -472,7 +473,7 @@ function addRequest(o) {
 const curStep = r => (r.workflow || []).find(w => w.status === 'current');
 function canAct(r) {
   const c = curStep(r);
-  return r.status === 'pending' && c && canApprove('approvals') && r.createdBy !== user().id && ((STEP_ROLES[c.role] || []).includes(user().role) || r.assignedTo === user().id);
+  return r.status === 'pending' && c && canApprove('approvals') && r.createdBy !== user().id && ((STEP_ROLES[c.role] || []).includes(user().role) || (r.type !== 'notice' && r.assignedTo === user().id));
 }
 function advanceReq(id, action, note) {
   const r = DB.requests.find(x => x.id === id); if (!r) return;
@@ -486,6 +487,7 @@ function advanceReq(id, action, note) {
     else {
       r.status = 'approved'; r.decidedAt = today();
       if (isFinReq(r)) r.pay = { status: 'due', at: today() };
+      if (r.type === 'notice' && Number(r.deduct) > 0) r.ded = { status: 'due', amount: Number(r.deduct), at: today() };
       if (r.type === 'leave') { const e = emp(r.empId); if (e) e.lastLeave = r.to; }
       if (r.type === 'balance') { const e = emp(r.empId); if (e) { const n = Number(r.days || 0); e.annual = Number(e.annual ?? 21) + n; (e.balLog = e.balLog || []).push({ date: today(), days: n, reason: r.details || '', by: userName(user()), ref: r.id }); } }
     }
@@ -510,6 +512,7 @@ function reqMeta(r) {
   if (r.refLabel) meta.push(`${ic('shield')}${esc(r.refLabel)}`);
   if (r.count) meta.push(`${ic('users')}${esc(t('hire.countN', { n: r.count }))}`);
   if (r.noticeKind) meta.push(`${ic('bell')}${esc(t('notice.' + r.noticeKind))}${r.deduct ? ' · ' + SAR(r.deduct) : ''}`);
+  if (r.ded) meta.push(dedChip(r));
   if (r.dept) meta.push(`${ic('layout')}${esc(t('dept.' + r.dept))}`);
   if ((r.files || []).length) meta.push(`${ic('paperclip')}${r.files.length}`);
   if (r.assignedName) meta.push(`${ic('user-check')}${esc(t('assign.to'))}: ${esc(r.assignedName)}`);
@@ -528,7 +531,7 @@ function reqCard(r) {
 }
 A_.reqDetail = d => {
   const r = DB.requests.find(x => x.id === d.id); if (!r) return;
-  const act = canAct(r), canAssign = r.status === 'pending' && r.type !== 'task' && (canFull('approvals') || (canApprove('approvals') && !!curStep(r) && (STEP_ROLES[curStep(r).role] || []).includes(user().role)));
+  const act = canAct(r), canAssign = r.status === 'pending' && r.type !== 'task' && r.type !== 'notice' && (canFull('approvals') || (canApprove('approvals') && !!curStep(r) && (STEP_ROLES[curStep(r).role] || []).includes(user().role)));
   const kv = [[t('req.from'), r.from], [t('req.type'), t('rtype.' + r.type)], [t('req.date'), fmtDate(r.date)], [t('req.status'), t('st.' + r.status)]];
   if (r.type === 'leave') kv.push([t('req.leave'), `${t('lk.' + r.leaveKind)} · ${fmtDate(r.fromDate)} → ${fmtDate(r.to)} (${t('req.daysN', { n: r.days })})`]);
   if (r.type === 'balance') kv.push([t('req.days'), `+${t('req.daysN', { n: r.days })}`]);
@@ -536,6 +539,7 @@ A_.reqDetail = d => {
   if (r.maintId) { const m = maintOf(r.maintId); kv.push([t('req.maint'), `${maintLabel(m) || r.maintId}${m ? ' — ' + m.issue : ''}`]); }
   if (r.vendor) kv.push([t('req.vendor'), r.vendor]);
   if (r.holderName) kv.push([t('req.holder'), r.holderName]);
+  if (r.type === 'notice') { kv.push([t('req.subject'), `${r.subjectName || '—'} (${r.empId || '—'})`], [t('notice.kind'), t('notice.' + r.noticeKind)], [t('notice.deduct'), Number(r.deduct) > 0 ? SAR(r.deduct) : '—']); if (r.ded) kv.push([t('ded.state'), dedChip(r), true]); }
   if (r.items) kv.push([t('req.items'), `<span style="white-space:pre-line">${esc(r.items)}</span>`, true]);
   if (r.type === 'task' && r.assignee) kv.push([t('task.assignee'), r.assignee]);
   if (r.assignedName) kv.push([t('req.assigned'), r.assignedName]);
@@ -551,7 +555,7 @@ A_.reqDetail = d => {
       (canAssign ? `<div class="fld" style="margin-top:18px"><label for="f-assign">${esc(t('assign.to'))}</label><select class="in" id="f-assign">${userOpts().map(([v, l]) => `<option value="${esc(v)}" ${v === (r.assignedTo || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="hint">${esc(t('assign.hint'))}</div></div>` : '') +
       (act ? `<div class="fld" style="margin-top:18px"><label for="f-note">${esc(t('req.decision'))}</label><textarea class="in" id="f-note" placeholder="${esc(t('req.decisionPh'))}"></textarea></div>` : ''),
     noSubmit: !act, cancel: t('act.close'), submit: t('act.approve'),
-    extraFoot: finBtns(r) + btn('printReq', t('print.form'), { icon: 'printer', data: { id: r.id } }) + (canAssign ? btn('assignReq', t('assign.btn'), { icon: 'user-check', data: { id: r.id } }) : '') + (act ? btn('rejectReq', t('act.reject'), { cls: 'bad', icon: 'x', data: { id: r.id } }) : ''),
+    extraFoot: finBtns(r) + (r.type === 'notice' ? btn('printNotice', t('nf.printAr'), { icon: 'printer', data: { id: r.id, l: 'ar' } }) + btn('printNotice', t('nf.printEn'), { icon: 'printer', data: { id: r.id, l: 'en' } }) : btn('printReq', t('print.form'), { icon: 'printer', data: { id: r.id } })) + (canAssign ? btn('assignReq', t('assign.btn'), { icon: 'user-check', data: { id: r.id } }) : '') + (act ? btn('rejectReq', t('act.reject'), { cls: 'bad', icon: 'x', data: { id: r.id } }) : ''),
     onSubmit: act ? () => { advanceReq(r.id, 'approve', $('#f-note')?.value.trim()); return true; } : undefined
   });
 };
@@ -792,7 +796,7 @@ A_.empProfile = d => {
   openModal({
     title: e.name, desc: `${e.job || '—'} · ${t('dept.' + e.dept)} · ${e.id}`, size: 'lg', noSubmit: true, cancel: t('act.close'),
     body: `<div class="grid g3" style="margin-bottom:18px">${[[t('leave.entitled'), e.annual ?? 21], [t('leave.used'), leaveUsed(e)], [t('leave.balance'), leaveBalance(e)]].map(([k, n]) => `<div class="card glass" style="padding:16px"><span class="mut sm">${esc(k)}</span><div class="num" style="font-size:30px;font-weight:800">${n}</div></div>`).join('')}</div>
-      ${docs}<div class="kv"><span>${esc(t('emp.phone'))}</span><b>${esc(e.phone || '—')}</b></div><div class="kv"><span>${esc(t('emp.email'))}</span><b>${esc(e.email || '—')}</b></div><div class="kv"><span>${esc(t('emp.joined'))}</span><b>${esc(fmtDate(e.joined))}</b></div>${e.rider ? `<div class="kv"><span>${esc(t('emp.rider'))}</span><b>${esc(e.rider)}</b></div>` : ''}${v ? `<div class="kv"><span>${esc(t('emp.vehicle'))}</span><b>${esc(v.type)} · ${esc(v.plate)}</b></div>` : ''}${hsKV(e)}${heldBy(e).length ? `<div class="kv"><span>${esc(t('cs.mine'))}</span><b>${esc(SAR(heldBy(e).reduce((s, m) => s + m.settle.amount, 0)))} ${chip(t('cs.st.due'), 'warn')}</b></div>` : ''}${e.lastLeave ? `<div class="kv"><span>${esc(t('leave.last'))}</span><b>${esc(fmtDate(e.lastLeave))}</b></div>` : ''}${(e.balLog || []).length ? `<h4 style="margin:20px 0 4px">${esc(t('bal.log'))}</h4>${e.balLog.slice().reverse().map(l => `<div class="kv"><span>${esc(fmtDate(l.date))} · ${esc(l.by || '')}${l.reason ? ' — ' + esc(l.reason) : ''}</span><b>${l.days > 0 ? '+' : ''}${l.days}</b></div>`).join('')}` : ''}`,
+      ${docs}<div class="kv"><span>${esc(t('emp.phone'))}</span><b>${esc(e.phone || '—')}</b></div><div class="kv"><span>${esc(t('emp.email'))}</span><b>${esc(e.email || '—')}</b></div><div class="kv"><span>${esc(t('emp.joined'))}</span><b>${esc(fmtDate(e.joined))}</b></div>${e.rider ? `<div class="kv"><span>${esc(t('emp.rider'))}</span><b>${esc(e.rider)}</b></div>` : ''}${v ? `<div class="kv"><span>${esc(t('emp.vehicle'))}</span><b>${esc(v.type)} · ${esc(v.plate)}</b></div>` : ''}${hsKV(e)}${heldBy(e).length ? `<div class="kv"><span>${esc(t('cs.mine'))}</span><b>${esc(SAR(heldBy(e).reduce((s, m) => s + m.settle.amount, 0)))} ${chip(t('cs.st.due'), 'warn')}</b></div>` : ''}${e.lastLeave ? `<div class="kv"><span>${esc(t('leave.last'))}</span><b>${esc(fmtDate(e.lastLeave))}</b></div>` : ''}${(e.balLog || []).length ? `<h4 style="margin:20px 0 4px">${esc(t('bal.log'))}</h4>${e.balLog.slice().reverse().map(l => `<div class="kv"><span>${esc(fmtDate(l.date))} · ${esc(l.by || '')}${l.reason ? ' — ' + esc(l.reason) : ''}</span><b>${l.days > 0 ? '+' : ''}${l.days}</b></div>`).join('')}` : ''}${empDedHTML(e)}`,
     extraFoot: ed ? (SRV.on ? btn('resetEmpPw', t('acct.resetBtn'), { icon: 'key', data: { id: e.id } }) : '') + btn('adjBalance', t('bal.adjust'), { icon: 'calendar-plus', data: { id: e.id } }) + btn('leaveFor', t('leave.new'), { icon: 'calendar', data: { id: e.id } }) + btn('editEmp', t('act.edit'), { icon: 'edit', data: { id: e.id } }) + btn('delEmp', '', { cls: 'bad', icon: 'trash', data: { id: e.id }, title: t('act.delete') }) : ''
   });
 };
@@ -1176,7 +1180,7 @@ function downloadCSV(name, rows) {
 /* report cards per management role (from the management permissions sheet); roles not listed keep the general rules */
 const REPORTS_BY_ROLE = {
   ops_manager: ['couriers', 'requests', 'ops', 'maintenance', 'vehicles'],
-  finance_manager: ['requests', 'maintenance', 'custody', 'payments', 'vouchers', 'entitlement'],
+  finance_manager: ['requests', 'maintenance', 'custody', 'payments', 'vouchers', 'entitlement', 'deductions'],
   hr_manager: ['employees', 'couriers', 'licenses', 'vehicles'],
   ops_supervisor: ['ops', 'requests'],
   fleet_manager: ['vehicles', 'maintenance', 'custody'],
@@ -2058,6 +2062,7 @@ function payHTML(r) {
 }
 function finNotices(out, me, u) {
   if (canEdit('finance')) {
+    dedReqs().filter(r => r.ded.status === 'due').forEach(r => out.push({ kind: 'pay', id: r.id, icon: 'wallet', tone: 'warn', title: `${r.subjectName || r.empId} · ${SAR(r.ded.amount)}`, sub: `${t('ded.due')} · ${t('rtype.notice')} · ${r.id}`, date: r.ded.at, chip: chip(t('ded.due'), 'warn nodot') }));
     DB.requests.filter(r => payOf(r) && payOf(r).status === 'due').forEach(r => out.push({ kind: 'pay', id: r.id, icon: 'wallet', tone: 'warn', title: `${claimantOfReq(r).name} · ${SAR(r.amount)}`, sub: `${t('fin.ps.due')} · ${t('rtype.' + r.type)} · ${r.id}`, date: r.decidedAt || r.date, chip: chip(t('fin.ps.due'), 'warn nodot') }));
     dueSettles().forEach(m => out.push({ kind: 'pay', id: m.id, icon: 'wallet', tone: 'warn', title: `${m.settle.holder || '—'} · ${SAR(m.settle.amount)}`, sub: `${t(m.settle.dir === 'return' ? 'cs.left' : 'cs.over')} · ${m.id} · ${m.issue}`, date: m.settle.at, chip: chip(t('cs.st.due'), 'warn nodot') }));
   }
@@ -2142,13 +2147,100 @@ function pgFinance() {
   const ent = seesEntitlement();
   const tab = UI.tab.finance && (UI.tab.finance !== 'entitlement' || ent) ? UI.tab.finance : 'payments';
   const nDue = finReqs().filter(r => payOf(r).status === 'due').length, nSet = DB.maint.filter(m => m.settle && m.settle.status === 'due').length;
-  const tabs = [['payments', t('fin.tab.payments'), nDue], ['settlements', t('fin.tab.settlements'), nSet], ['vouchers', t('fin.tab.vouchers')], ...(ent ? [['entitlement', t('fin.tab.entitlement')]] : [])];
-  const body = tab === 'settlements' ? finSettlementsTab() : tab === 'vouchers' ? finVouchersTab() : tab === 'entitlement' && ent ? finEntitlementTab() : finPaymentsTab();
+  const nDed = dedReqs().filter(r => r.ded.status === 'due').length;
+  const tabs = [['payments', t('fin.tab.payments'), nDue], ['deductions', t('fin.tab.deductions'), nDed], ['settlements', t('fin.tab.settlements'), nSet], ['vouchers', t('fin.tab.vouchers')], ...(ent ? [['entitlement', t('fin.tab.entitlement')]] : [])];
+  const body = tab === 'deductions' ? finDeductionsTab() : tab === 'settlements' ? finSettlementsTab() : tab === 'vouchers' ? finVouchersTab() : tab === 'entitlement' && ent ? finEntitlementTab() : finPaymentsTab();
   return `<div class="pg">${phead(t('page.finance'), t('fin.desc'), btn('pdfReport', t('rep.pdf'), { icon: 'file-pdf', data: { k: 'payments' } }))}${finKpis()}<div class="mt">${tabsBar('finance', tabs).replace('data-act="tab" data-page="finance"', 'data-act="tab" data-page="finance"')}${card(body)}</div></div>`;
 }
 VIEWS.finance = pgFinance;
 
-const finBadge = () => (canEdit('finance') ? finReqs().filter(r => payOf(r).status === 'due').length + dueSettles().length : 0);
+/* ================= warning / deduction notices (route HR manager -> CEO; finance applies the deduction) =================
+   The database writes r.ded = { status: 'due', amount, at } on the last approval; finance marks it 'done' with the payroll month.
+   Operations can see notices and deductions but never approve, reject or delegate them. */
+const dedReqs = () => DB.requests.filter(r => r.type === 'notice' && r.status === 'approved' && r.ded && Number(r.ded.amount) > 0);
+const dedChip = r => !r.ded ? '' : r.ded.status === 'done' ? chip(t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : ''), 'ok') : chip(t('ded.due'), 'warn');
+const monthKey = (d, k) => { const x = new Date(d.getFullYear(), d.getMonth() + k, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
+EXPORTS.deductions = () => [[t('req.id'), t('req.subject'), t('print.empNo'), t('notice.kind'), t('notice.deduct'), t('req.date'), t('ded.state'), t('ded.month')], ...dedReqs().map(r => [r.id, r.subjectName, r.empId, t('notice.' + r.noticeKind), r.ded.amount, r.ded.at, t(r.ded.status === 'done' ? 'ded.done' : 'ded.due'), r.ded.month || ''])];
+function finDeductionsTab() {
+  const f = UI.flt.finded || 'all', all = dedReqs().slice().reverse();
+  const list = all.filter(r => (f === 'all' || r.ded.status === f) && matchQ('finance', r.id, r.subjectName, r.empId, r.details));
+  const cnt = k => all.filter(r => k === 'all' || r.ded.status === k).length;
+  const sum = a => a.reduce((s, r) => s + Number(r.ded.amount || 0), 0);
+  const rows = list.map(r => `<tr><td><b>${esc(r.id)}</b><br><span class="mut sm">${esc(t('notice.' + r.noticeKind))}</span></td><td>${esc(r.subjectName || '—')}<br><span class="mut sm">${esc(r.empId || '')}</span></td><td><b>${esc(SAR(money(r.ded.amount)))}</b></td><td>${esc(fmtDate(r.ded.at))}</td><td>${dedChip(r)}${r.ded.by ? `<br><span class="mut sm">${esc(r.ded.by)}</span>` : ''}</td><td><div class="acts">${r.ded.status === 'due' && canEdit('finance') ? btn('finDeduct', t('ded.mark'), { cls: 'pri sm', icon: 'check', data: { id: r.id } }) : ''}${btn('reqDetail', '', { cls: 'sm', icon: 'file', data: { id: r.id }, title: t('act.details') })}</div></td></tr>`).join('');
+  return `<div class="toolbar">${searchBox('finance', t('fin.search'))}<div class="fchips">${['all', 'due', 'done'].map(k => `<button class="${f === k ? 'on' : ''}" data-act="flt" data-page="finded" data-v="${k}">${esc(k === 'all' ? t('af.all') : t('ded.' + k))} · ${cnt(k)}</button>`).join('')}</div><div class="acts">${btn('exportCSV', t('rep.export'), { cls: 'sm', icon: 'download', data: { k: 'deductions' } })}${btn('pdfReport', t('rep.pdf'), { cls: 'sm', icon: 'file-pdf', data: { k: 'deductions' } })}</div></div>
+    <div class="mut sm" style="margin:0 0 10px">${esc(t('ded.totals', { due: SAR(money(sum(all.filter(r => r.ded.status === 'due')))), done: SAR(money(sum(all.filter(r => r.ded.status === 'done')))) }))}</div>
+    ${list.length ? `<div class="tw"><table><thead><tr><th>${esc(t('req.id'))}</th><th>${esc(t('req.subject'))}</th><th>${esc(t('notice.deduct'))}</th><th>${esc(t('ded.approvedOn'))}</th><th>${esc(t('ded.state'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : emptyState(t('ded.emptyT'), t('ded.emptyD'))}`;
+}
+A_.finDeduct = d => {
+  const r = DB.requests.find(x => x.id === d.id); if (!r || !r.ded || r.ded.status !== 'due' || !canEdit('finance')) return;
+  const now = new Date();
+  openModal({
+    title: t('ded.markT'), desc: `${r.subjectName || r.empId} · ${SAR(money(r.ded.amount))} · ${r.id}`, submit: t('ded.mark'),
+    fields: [{ id: 'month', label: t('ded.month'), type: 'select', value: monthKey(now, 0), opts: [-1, 0, 1, 2].map(k => [monthKey(now, k), monthKey(now, k)]) }, { id: 'note', label: t('req.note'), type: 'textarea', max: 200, wide: true }],
+    onSubmit: v => { r.ded = Object.assign({}, r.ded, { status: 'done', month: v.month, by: userName(user()), doneAt: today(), note: v.note || '' }); save(); toast(t('ded.marked')); render(); }
+  });
+};
+function empDedHTML(e) {
+  const list = DB.requests.filter(r => r.type === 'notice' && r.empId === e.id && (Number(r.deduct) > 0 || r.ded)).slice().reverse();
+  if (!list.length) return '';
+  const st = r => r.ded ? dedChip(r) : r.status === 'rejected' ? chip(t('st.rejected'), 'bad') : chip(t('ded.waiting'), 'info');
+  const total = list.filter(r => r.ded && r.ded.status === 'done').reduce((s, r) => s + Number(r.ded.amount || 0), 0);
+  return `<h4 style="margin:20px 0 4px">${esc(t('ded.title'))}</h4>${list.map(r => `<div class="kv"><span>${esc(fmtDate(r.date))} · ${esc(r.id)} · ${esc(t('notice.' + r.noticeKind))}${r.details ? ' — ' + esc(String(r.details).slice(0, 60)) : ''}</span><b>${esc(SAR(money(r.deduct || (r.ded && r.ded.amount) || 0)))} ${st(r)}</b></div>`).join('')}${total ? `<div class="kv"><span>${esc(t('ded.totalDone'))}</span><b>${esc(SAR(money(total)))}</b></div>` : ''}`;
+}
+/* print in a chosen language (Arabic or English), whatever the dashboard language is */
+function withLang(l, fn) { const old = LANG; LANG = l === 'ar' ? 'ar' : 'en'; try { return fn(); } finally { LANG = old; } }
+function noticeFormHTML(r) {
+  const e = emp(r.empId), kind = r.noticeKind === 'deduction' ? 'deduction' : 'warning', amt = Number(r.deduct) || 0;
+  const info = [[t('req.id'), r.id], [t('req.date'), fmtDate(r.date)], [t('notice.kind'), t('notice.' + kind)], [t('req.status'), t('st.' + r.status)]];
+  const who = [[t('nf.name'), r.subjectName || (e && e.name) || '—'], [t('print.empNo'), r.empId || '—'], [t('emp.job'), e ? e.job : '—'], [t('emp.dept'), e && e.dept ? t('dept.' + e.dept) : '—']];
+  const ded = amt > 0 ? [[t('notice.deduct'), SAR(money(amt))], [t('ded.state'), r.ded ? (r.ded.status === 'done' ? `${t('ded.done')}${r.ded.month ? ' · ' + r.ded.month : ''}` : t('ded.due')) : t('ded.waiting')]] : null;
+  const body = `<h2>${esc(t('nf.info'))}</h2>${kvRows(info)}
+    <h2>${esc(t('nf.employee'))}</h2>${kvRows(who)}
+    ${ded ? `<h2>${esc(t('nf.deduction'))}</h2>${kvRows(ded)}` : ''}
+    <h2>${esc(t('nf.reason'))}</h2><div class="box">${esc(r.details || '—')}</div>
+    <h2>${esc(t('nf.issued'))}</h2>${kvRows([[t('nf.issuedBy'), r.from], [t('req.date'), fmtDate(r.date)]])}
+    ${pathTable(r)}
+    <h2>${esc(t('nf.ackT'))}</h2><div class="box">${esc(t(amt > 0 ? 'nf.ackDed' : 'nf.ack', { a: SAR(money(amt)) }))}</div>
+    ${sigBoxes([t('nf.empSign'), t('wf.hrx'), t('wf.ceo')])}`;
+  return docHTML({ title: t('nf.title.' + kind), ref: r.id, sub: r.subjectName || '', body });
+}
+A_.printNotice = d => { const r = DB.requests.find(x => x.id === d.id); if (r) printHTML(withLang(d.l, () => noticeFormHTML(r))); };
+defineI18n(`
+wf.hrx|HR manager|مدير الموارد البشرية
+fin.tab.deductions|Deductions|الخصومات
+ded.due|Awaiting deduction|بانتظار الخصم
+ded.done|Deducted|تم الخصم
+ded.all|All|الكل
+ded.waiting|Awaiting approval|بانتظار الاعتماد
+ded.state|Deduction status|حالة الخصم
+ded.month|Payroll month|شهر الراتب
+ded.mark|Mark as deducted|تسجيل الخصم
+ded.markT|Record the deduction|تسجيل الخصم من الراتب
+ded.marked|Deduction recorded|تم تسجيل الخصم
+ded.approvedOn|Approved on|تاريخ الاعتماد
+ded.totals|Awaiting: {due} · Deducted: {done}|بانتظار الخصم: {due} · تم خصمه: {done}
+ded.emptyT|No deductions|ما فيه خصومات
+ded.emptyD|Approved deduction notices appear here for payroll.|إشعارات الخصم المعتمدة تظهر هنا للخصم من الراتب.
+ded.title|Deductions|الخصومات
+ded.totalDone|Total deducted|إجمالي المخصوم
+nf.title.warning|Warning notice|إشعار إنذار
+nf.title.deduction|Deduction notice|إشعار خصم
+nf.info|Notice information|بيانات الإشعار
+nf.employee|Employee|بيانات الموظف
+nf.name|Name|الاسم
+nf.deduction|Deduction|الخصم
+nf.reason|Reason|السبب
+nf.issued|Issued by|جهة الإصدار
+nf.issuedBy|Issued by|أصدره
+nf.ackT|Employee acknowledgement|إقرار الموظف
+nf.ack|I acknowledge that I have received and read this warning notice.|أقر بأنني استلمت هذا الإنذار واطلعت على ما فيه.
+nf.ackDed|I acknowledge that I have received and read this notice, including a deduction of {a} from my salary.|أقر بأنني استلمت هذا الإشعار واطلعت على ما فيه، ومنه خصم {a} من راتبي.
+nf.empSign|Employee|الموظف
+nf.printAr|Print (Arabic)|طباعة بالعربي
+nf.printEn|Print (English)|طباعة بالإنجليزي
+`);
+
+const finBadge = () => (canEdit('finance') ? finReqs().filter(r => payOf(r).status === 'due').length + dueSettles().length + dedReqs().filter(r => r.ded.status === 'due').length : 0);
 
 function mLabel(k) { return DICT.en['fin.m.' + k] !== undefined ? t('fin.m.' + k) : t('cs.m.' + k); }
 
@@ -2265,7 +2357,7 @@ function reqFormHTML(r) {
     ${['custody', 'custody_maint'].includes(r.type) ? `<h2>${esc(t('print.custodyAck'))}</h2><div class="box">${esc(t('print.custodyText'))}</div>${sigBoxes([t('print.receiver'), t('print.issuer')])}` : ''}`;
   return docHTML({ title: t('print.reqForm'), ref: r.id, sub: t('rtype.' + r.type), body });
 }
-A_.printReq = d => { const r = DB.requests.find(x => x.id === d.id); if (r) printHTML(reqFormHTML(r)); };
+A_.printReq = d => { const r = DB.requests.find(x => x.id === d.id); if (r) printHTML(r.type === 'notice' ? noticeFormHTML(r) : reqFormHTML(r)); };
 
 /* ---------- maintenance order form ---------- */
 function maintFormHTML(m) {
@@ -2290,7 +2382,7 @@ const PDF_EXTRA = {
   custody: () => [[t('req.id'), t('req.type'), t('req.from'), t('req.holder'), t('req.maint'), t('req.amount'), t('req.date'), t('req.status')], ...DB.requests.filter(r => ['custody', 'custody_maint', 'parts', 'advance'].includes(r.type)).map(r => [r.id, t('rtype.' + r.type), r.from, r.holderName, r.maintId, r.amount, r.date, t('st.' + r.status)])]
 };
 Object.assign(EXPORTS, PDF_EXTRA);
-const REPORT_TITLE = { couriers: 'rep.couriers', employees: 'rep.employees', vehicles: 'rep.vehicles', licenses: 'rep.licenses', requests: 'rep.requests', ops: 'rep.ops', maintenance: 'rep.maintenance', custody: 'rep.custody', payments: 'rep.payments', vouchers: 'rep.vouchers', entitlement: 'rep.entitlement' };
+const REPORT_TITLE = { couriers: 'rep.couriers', employees: 'rep.employees', vehicles: 'rep.vehicles', licenses: 'rep.licenses', requests: 'rep.requests', ops: 'rep.ops', maintenance: 'rep.maintenance', custody: 'rep.custody', payments: 'rep.payments', vouchers: 'rep.vouchers', entitlement: 'rep.entitlement', deductions: 'fin.tab.deductions' };
 function tableReportHTML(k) {
   const rows = EXPORTS[k](), head = rows[0], data = rows.slice(1);
   const wide = head.length > 6;
