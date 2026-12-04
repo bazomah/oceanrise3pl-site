@@ -102,6 +102,12 @@ export async function updateData(table, id, data) {
   if (r.error) throw r.error;
   if (!r.data || !r.data.length) throw { code: '42501' };
 }
+/* money steps go through database functions (v22): they check the rules, number the voucher and record the event */
+export async function finCall(name, args) { const r = await sb.rpc(name, args || {}); if (r.error) throw r.error; return r.data; }
+export async function reload(table, id) {
+  const r = await sb.from(table).select('id,data').eq('id', id).maybeSingle();
+  if (r.error) throw r.error; return r.data ? { ...r.data.data, id: r.data.id } : null;
+}
 export async function upload(bucket, path, file, type, metadata) {
   const opts = { contentType: type || file.type || 'application/octet-stream', upsert: false };
   if (metadata) opts.metadata = metadata;

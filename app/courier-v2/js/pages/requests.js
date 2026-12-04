@@ -1,5 +1,5 @@
 /* الطلبات: القائمة، طلب جديد، التفاصيل، تأكيد استلام المبالغ */
-import { S, myRequests, myMaint, myVehicle, vehicleLabel, leaveBalance, payToConfirm } from '../core/store.js';
+import { S, myRequests, myMaint, myVehicle, vehicleLabel, leaveBalance, payToConfirm, custodyToClear, reqSettleToConfirm } from '../core/store.js';
 import * as api from '../core/api.js';
 import { CONFIG } from '../config.js';
 import { t, fmtDate, sar } from '../core/i18n.js';
@@ -172,9 +172,16 @@ export function reqDetail(id) {
     rows.push(kv(t('rd.kind'), t('notice.' + (r.noticeKind === 'deduction' ? 'deduction' : 'warning'))));
     if (Number(r.deduct) > 0) rows.push(kv(t('rd.deduct'), sar(r.deduct)), kv(t('rd.dedState'), r.ded ? (r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')) : t('ded.waiting')));
   }
+  if (r.type === 'advance' && r.ded) rows.push(kv(t('rd.dedState'), r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')));
   rows.push(kv(t('rd.details'), r.details || '—'));
+  if (r.type === 'custody' && r.pay && r.pay.status === 'done') {
+    rows.push(kv(t('clr.title'), t('clr.st.' + (r.clear ? r.clear.status : 'none'))));
+    if (r.clear) rows.push(kv(t('clr.spent'), sar(r.clear.spent)));
+    if (r.clear && r.clear.decisionNote) rows.push(kv(t('rd.note'), r.clear.decisionNote));
+    if (r.settle) rows.push(kv(t(r.settle.dir === 'return' ? 'clr.toReturn' : 'clr.toYou'), `${sar(r.settle.amount)} · ${t('clr.s.' + r.settle.status)}`));
+  }
   const flow = (r.workflow || []).map(w => `<li class="${esc(w.status)}"><span class="dot"></span><span class="grow">${esc(t('wf.' + w.role))}</span><span class="mut t12">${esc(t('wfs.' + w.status))}${w.at ? ' · ' + esc(fmtDate(w.at)) : ''}</span>${w.note ? `<p class="t12">${esc(w.note)}</p>` : ''}</li>`).join('');
-  const canAck = payToConfirm().some(x => x.id === r.id);
+  const canAck = payToConfirm().some(x => x.id === r.id), canClear = custodyToClear().some(x => x.id === r.id), canAckSet = reqSettleToConfirm().some(x => x.id === r.id);
   openSheet({
     title: `${t('rtype.' + r.type)} · ${r.id}`,
     body: `<div class="stack14">${canAck ? `<div class="note y">${ic('wallet')}<span>${esc(t('pay.sent'))}</span></div>` : ''}
@@ -182,6 +189,8 @@ export function reqDetail(id) {
       ${flow ? `<div><h3 class="t14">${esc(t('rd.flow'))}</h3><ol class="flow">${flow}</ol></div>` : ''}
       ${(r.files || []).length ? `<div><h3 class="t14">${esc(t('rd.files'))}</h3><div class="wrap">${filesHTML(r.files)}</div></div>` : ''}</div>`,
     foot: canAck ? `<button type="button" class="btn yellow big" data-act="ackPay" data-id="${esc(r.id)}">${ic('check')}${esc(t('pay.confirm'))}</button>`
+      : canAckSet ? `<button type="button" class="btn yellow big" data-act="ackReqSettle" data-id="${esc(r.id)}">${ic('check')}${esc(t('pay.confirm'))}</button>`
+      : canClear ? `<button type="button" class="btn yellow big" data-act="clearOpen" data-id="${esc(r.id)}">${ic('receipt')}${esc(t('clr.submit'))}</button>`
       : r.type === 'notice' && r.status === 'approved' ? `<button type="button" class="btn dark big" data-act="noticePrint" data-id="${esc(r.id)}">${ic('file')}${esc(t('nf.print'))}</button>` : ''
   });
 }
@@ -197,37 +206,54 @@ export function maintDetail(id) {
   });
 }
 
-/* same voucher numbering as the dashboard */
-function nextVoucherNo() {
-  const all = [...S.requests.map(r => r.pay && r.pay.voucher), ...S.maint.map(m => m.settle && m.settle.voucher)].filter(Boolean);
-  const mx = all.reduce((a, v) => Math.max(a, parseInt(String(v.no).replace(/\D/g, ''), 10) || 0), 0);
-  return 'RV-' + String(mx + 1).padStart(5, '0');
-}
-const voucher = o => Object.assign({ no: nextVoucherNo(), issuedAt: today(), issuedBy: S.me.name, status: 'draft' }, o);
-
-async function ack(table, id) {
-  const now = new Date().toISOString(), who = (S.emp && S.emp.name) || S.me.name;
+/* confirm receipt: the database checks it is really you, issues the voucher and records the movement */
+async function ack(table, id, src) {
   const list = table === 'requests' ? S.requests : S.maint;
   const o = list.find(x => x.id === id); if (!o) return;
-  const copy = JSON.parse(JSON.stringify(o));
-  if (table === 'requests') {
-    const p = copy.pay; if (!p || p.status !== 'sent') return;
-    p.status = 'done'; p.ackBy = who; p.ackAt = now;
-    if (!p.voucher) p.voucher = voucher({ dir: 'pay', amount: Number(copy.amount), from: 'oceanrise', to: who, purpose: (copy.details || t('rtype.' + copy.type)).slice(0, 90), ref: copy.id, method: p.method, reference: p.ref });
-    Object.assign(p.voucher, { status: 'issued', ackBy: who, ackAt: now });
-  } else {
-    const s = copy.settle; if (!s || s.status !== 'sent') return;
-    const collect = s.dir === 'return';
-    s.status = 'settled'; s.ackBy = who; s.ackAt = now;
-    if (!s.voucher) s.voucher = voucher({ dir: collect ? 'collect' : 'pay', amount: s.amount, from: collect ? s.holder : 'oceanrise', to: collect ? 'oceanrise' : s.holder, purpose: `${copy.id} · ${copy.issue}`, ref: copy.id, method: s.method, reference: s.ref });
-    Object.assign(s.voucher, { status: 'issued', ackBy: who, ackAt: now });
-  }
   const btn = $('.sheet-foot .btn'); setBusy(btn, true, '…');
   try {
-    await api.updateData(table, id, copy);
-    Object.assign(o, copy); closeSheet(); toast(t('pay.done'));
+    if (table === 'requests' && !src) await api.finCall('fin_ack', { p_id: id, p_note: '' });
+    else await api.finCall('fin_ack_settle', { p_src: table === 'requests' ? 'request' : 'maint', p_id: id, p_note: '' });
+    const fresh = await api.reload(table, id); if (fresh) { for (const k of Object.keys(o)) delete o[k]; Object.assign(o, fresh); }
+    closeSheet(); toast(t('pay.done'));
     window.dispatchEvent(new Event('cv2:render'));
-  } catch (e) { setBusy(btn, false); toast(t(e && e.code === '42501' ? 'err.denied' : 'err.save'), 'bad'); }
+  } catch (e) { setBusy(btn, false); toast(finErr(e), 'bad'); }
+}
+const finErr = e => { const m = String((e && e.message) || ''); return t(/period closed/.test(m) ? 'err.closed' : /invoices required/.test(m) ? 'clr.needInv' : e && e.code === '42501' || /only the/.test(m) ? 'err.denied' : 'err.save'); };
+
+/* general custody: tell Finance what you spent, with the invoices */
+function clearOpen(id) {
+  const r = S.requests.find(x => x.id === id); if (!r) return;
+  const files = [], amt = Number((r.pay && r.pay.amount) || r.amount);
+  openSheet({
+    title: `${t('clr.submit')} · ${r.id}`,
+    body: `<form id="cl" class="stack14" novalidate><div class="tile row between"><span>${esc(t('clr.issued'))}</span><b>${esc(sar(amt))}</b></div>
+      ${field('cl-spent', t('clr.spent'), `<input class="in" id="cl-spent" type="number" inputmode="decimal" min="0" step="0.01" required>`)}
+      <div class="fld"><label for="cl-files">${esc(t('clr.invoices'))}</label><label class="filepick">${ic('clip')}<span>${esc(t('f.addFile'))}</span><input id="cl-files" type="file" multiple hidden></label><div class="filelist" id="cl-flist"></div></div>
+      ${field('cl-note', t('rd.note'), `<textarea class="in" id="cl-note" rows="2" maxlength="300"></textarea>`)}
+      <p class="mut t12" id="cl-diff"></p><p class="err" id="cl-err" role="alert"></p></form>`,
+    foot: `<button type="submit" form="cl" class="btn yellow big">${esc(t('act.send'))}</button>`,
+    onOpen: root => {
+      const f = $('#cl', root), fin = $('#cl-files', root);
+      const diff = () => { const v = Number($('#cl-spent', root).value); const d = Math.round((amt - v) * 100) / 100; $('#cl-diff', root).textContent = $('#cl-spent', root).value === '' ? '' : d > 0 ? t('clr.willReturn', { n: sar(d) }) : d < 0 ? t('clr.willGet', { n: sar(-d) }) : t('clr.even'); };
+      f.addEventListener('input', diff);
+      fin.addEventListener('change', () => { for (const file of fin.files) { if (file.size > MAX_FILE) { toast(t('err.fileSize'), 'bad'); continue; } files.push(file); } fin.value = ''; $('#cl-flist', root).innerHTML = files.map(x => `<span class="chip">${esc(x.name)}</span>`).join(''); });
+      f.addEventListener('submit', async e => {
+        e.preventDefault();
+        const err = m => { $('#cl-err', root).textContent = m; };
+        const raw = $('#cl-spent', root).value, spent = Math.round(Number(raw) * 100) / 100;
+        if (raw === '' || !(spent >= 0)) return err(t('err.amount'));
+        if (spent > 0 && !files.length) return err(t('clr.needInv'));
+        const btn = $('.sheet-foot .btn', root.closest('#sheet') || document); setBusy(btn, true, files.length ? t('req.uploading') : '…');
+        try {
+          const saved = await storeFiles(files, 'req');
+          await api.finCall('fin_clear_submit', { p_id: r.id, p_spent: spent, p_files: saved, p_note: $('#cl-note', root).value.trim() });
+          const fresh = await api.reload('requests', r.id); if (fresh) Object.assign(r, fresh);
+          closeSheet(); toast(t('clr.sent')); window.dispatchEvent(new Event('cv2:render'));
+        } catch (x) { setBusy(btn, false); err(finErr(x)); }
+      });
+    }
+  });
 }
 
 export const actions = {
@@ -237,5 +263,7 @@ export const actions = {
   maintDetail: d => maintDetail(d.id),
   openFile: d => openFile(d.path, d.name),
   ackPay: d => ack('requests', d.id),
-  ackSettle: d => ack('maint', d.id)
+  ackSettle: d => ack('maint', d.id),
+  ackReqSettle: d => ack('requests', d.id, true),
+  clearOpen: d => clearOpen(d.id)
 };

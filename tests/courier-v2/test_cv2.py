@@ -99,7 +99,10 @@ with sync_playwright() as p:
     check('advance detail offers "confirm receipt"', 'تأكيد الاستلام' in page.inner_text('#sheet'))
     page.click('#sheet [data-act="ackPay"]'); page.wait_for_timeout(400)
     up = [c for c in calls(page, 'from', 'requests') if c['op'] == 'update']
-    check('confirm receipt updates the request (pay done + voucher issued)', up and up[-1]['row']['data']['pay']['status'] == 'done' and up[-1]['row']['data']['pay']['voucher']['status'] == 'issued')
+    check('confirm receipt goes through the finance function (no direct edit)', calls(page, 'rpc', 'fin_ack') and calls(page, 'rpc', 'fin_ack')[-1]['args']['p_id'] == 'REQ-0002' and not up)
+    page.click('[data-id="REQ-0002"]'); page.wait_for_selector('#sheet')
+    check('after confirming: no confirm button, advance shown as a salary deduction', page.locator('#sheet [data-act="ackPay"]').count() == 0 and 'بانتظار الخصم' in page.inner_text('#sheet'))
+    page.keyboard.press('Escape'); page.wait_for_timeout(200)
 
     # 3) new leave request (with a number clash first)
     page.click('#tabs a[href="#/home"]'); page.wait_for_selector('.svc')
@@ -286,6 +289,24 @@ with sync_playwright() as p:
     ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True})
     page.goto(BASE + '#/requests'); page.wait_for_selector('[data-act="reqDetail"]', timeout=8000); page.click('[data-act="reqDetail"][data-id="REQ-0001"]'); page.wait_for_selector('.sheet')
     check('other requests have no notice print button', page.locator('[data-act="noticePrint"]').count() == 0)
+    ctx.close()
+
+    # 7b) general custody: the holder submits a clearance from the app
+    ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'custody': True})
+    page.goto(BASE + '#/alerts'); page.wait_for_selector('#view .item', timeout=8000)
+    check('alerts ask to clear the paid custody', 'تقديم تصفية العهدة' in page.inner_text('#view'))
+    page.goto(BASE + '#/requests'); page.wait_for_selector('[data-act="reqDetail"]', timeout=8000); page.click('[data-act="reqDetail"][data-id="REQ-0009"]'); page.wait_for_selector('#sheet')
+    page.click('#sheet [data-act="clearOpen"]'); page.wait_for_selector('#cl-spent')
+    page.fill('#cl-spent', '250'); page.wait_for_timeout(100)
+    check('clearance shows what is left to return', '150' in page.inner_text('#cl-diff'))
+    page.click('.sheet-foot .btn'); page.wait_for_timeout(300)
+    check('money spent needs invoices', 'أرفق فواتير' in page.inner_text('#cl-err') and not calls(page, 'rpc', 'fin_clear_submit'))
+    page.fill('#cl-spent', '0'); page.click('.sheet-foot .btn'); page.wait_for_timeout(600)
+    cs = calls(page, 'rpc', 'fin_clear_submit')
+    check('nothing spent: clearance sent to the finance function without invoices', cs and cs[-1]['args']['p_id'] == 'REQ-0009' and cs[-1]['args']['p_spent'] == 0)
+    page.click('[data-act="reqDetail"][data-id="REQ-0009"]'); page.wait_for_selector('#sheet')
+    check('custody now shows "under Finance review"', 'قيد مراجعة المالية' in page.inner_text('#sheet') and page.locator('#sheet [data-act="clearOpen"]').count() == 0)
+    check('no console errors (custody clearance)', not real_errors(errs), ' | '.join(real_errors(errs)[:2]))
     ctx.close()
 
     # 8) location blocked: shift cannot start
