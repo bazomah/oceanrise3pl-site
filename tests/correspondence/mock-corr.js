@@ -64,7 +64,7 @@
     corr_delete: ({ p_id }) => { S.rows = S.rows.filter(x => x.id !== p_id); return ok(true); },
     corr_new_version: ({ p_id }) => {
       const c = S.rows.find(x => x.id === p_id);
-      const nw = { ...c, id: uid(), status: 'draft', number: null, version: c.version + 1, root_id: c.root_id || c.id, prev_id: c.id, superseded_by: null, approved_name: null, approved_role: null, approved_by: null, sent_at: null, writer: me().id, writer_name: name(), writer_role: me().role };
+      const nw = { ...c, id: uid(), status: 'draft', number: null, version: c.version + 1, root_id: c.root_id || c.id, prev_id: c.id, superseded_by: null, approved_name: null, approved_role: null, approved_by: null, sent_at: null, stamped_at: null, stamped_by: null, stamped_name: null, writer: me().id, writer_name: name(), writer_role: me().role };
       S.rows.push(nw); S.atts.filter(a => a.corr_id === c.id).forEach(a => S.atts.push({ ...a, id: S.atts.length + 100, corr_id: nw.id })); log(nw.id, 'create', 'v' + nw.version); return ok({ ...nw });
     },
     corr_attach: ({ p_id, p_path, p_name, p_size, p_mime }) => { const a = { id: S.atts.length + 1, corr_id: p_id, path: p_path, name: p_name, size: p_size, mime: p_mime }; S.atts.push(a); log(p_id, 'attach', p_name); return ok(a); },
@@ -86,11 +86,12 @@
         parent: par && canRead(par) ? { id: par.id, number: par.number, subject: par.subject, dept: par.dept, date: par.letter_date } : null,
         replies: S.rows.filter(x => x.reply_to === c.id && canRead(x)).map(x => ({ id: x.id, number: x.number, subject: x.subject, dept: x.dept, status: x.status, date: x.letter_date })),
         versions: S.rows.filter(x => (x.root_id || x.id) === (c.root_id || c.id) && canRead(x)).map(x => ({ id: x.id, version: x.version, status: x.status, superseded: !!x.superseded_by })),
-        sign: c.approved_by ? S.signs[c.approved_by] || null : null, stamp: c.approved_by ? S.stamp : null,
+        sign: c.approved_by ? S.signs[c.approved_by] || null : null, stamp: c.stamped_at ? S.stamp : null, ceo_sign: c.stamped_at && c.stamped_by !== c.approved_by ? S.signs[c.stamped_by] || null : null,
         can: { edit: canEdit(c), approve: ['draft', 'pending'].includes(c.status) && issuer, send: c.status === 'approved' && issuer, archive: c.status === 'sent' && issuer,
           version: ['approved', 'sent', 'archived'].includes(c.status) && !c.superseded_by && issuer && !S.rows.some(x => x.prev_id === c.id && ['draft', 'pending'].includes(x.status)),
           receive: rcv.some(d => !S.rcpt.some(r => r.corr_id === c.id && r.dept === d)), refer: rcv.length > 0, reply: ['sent', 'archived'].includes(c.status) && (issuer || rcv.length > 0) && my().length > 0,
-          replied: ['sent', 'archived'].includes(c.status) && !c.replied_at && !!c.due_date && (issuer || rcv.length > 0), log: ceo() || issuer } });
+          replied: ['sent', 'archived'].includes(c.status) && !c.replied_at && !!c.due_date && (issuer || rcv.length > 0), log: ceo() || issuer,
+          stamp: ceo() && !c.stamped_at && ['approved', 'sent', 'archived'].includes(c.status) && !c.superseded_by, unstamp: ceo() && !!c.stamped_at && c.status === 'approved', has_stamp: ceo() && !!S.stamp } });
     },
     corr_admin: () => ceo() ? ok({ depts: DEPTS.map(d => ({ code: d, letter: LET[d], members: (S.members[d] || []).map(u => { const p = P.find(x => x.id === u); return { id: u, name: p.name, role: p.role, status: 'active' }; }) })), stamp: S.stamp }) : err('42501'),
     corr_set_member: ({ p_dept, p_user }) => { if (!ceo()) return err('42501'); S.members[p_dept] = p_user ? [p_user] : []; return R.corr_admin(); },
@@ -99,6 +100,13 @@
     corr_delegate_end: ({ p_id }) => { S.dele.find(x => x.id === p_id).ended = true; return ok(true); },
     corr_set_sign: ({ p_path }) => { S.signs[me().id] = p_path; return ok(true); },
     corr_set_stamp: ({ p_path }) => { S.stamp = p_path; return ok(true); },
+    corr_stamp: ({ p_id, p_on }) => {
+      if (!ceo()) return err('42501', 'not allowed');
+      const c = S.rows.find(x => x.id === p_id);
+      if (p_on) { if (!S.stamp) return err('22023', 'no stamp'); if (!['approved', 'sent', 'archived'].includes(c.status)) return err('22023', 'not approved'); Object.assign(c, { stamped_at: new Date().toISOString(), stamped_by: me().id, stamped_name: name() }); log(c.id, 'stamp'); }
+      else { if (c.status !== 'approved') return err('22023', 'already sent'); Object.assign(c, { stamped_at: null, stamped_by: null, stamped_name: null }); log(c.id, 'unstamp'); }
+      return ok({ ...c });
+    },
     corr_report: () => ceo() ? ok({ depts: DEPTS.map(d => ({ dept: d, out: S.rows.filter(c => c.dept === d && c.kind === 'out' && c.sent_at).length, int: S.rows.filter(c => c.dept === d && c.kind === 'int' && c.sent_at && c.version === 1).length,
       received: S.rcpt.filter(r => r.dept === d).length, replies: S.rows.filter(c => c.dept === d && c.reply_to && c.sent_at).length, avg_hours: S.rows.some(c => c.dept === d && c.reply_to && c.sent_at) ? 0.1 : null, owes: 0, waiting: 0 })), overdue: [] }) : err('42501')
   };

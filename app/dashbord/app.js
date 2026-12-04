@@ -4367,7 +4367,7 @@ co.set.person|Person|المسؤول
 co.set.nobody|Nobody|لا أحد
 co.set.saved|Saved|تم الحفظ
 co.set.stamp|Company stamp|ختم الشركة
-co.set.stampD|Shown on approved letters next to the signature.|يظهر على الخطابات المعتمدة بجانب التوقيع.
+co.set.stampD|Kept with the CEO. Only the CEO puts it on a letter, letter by letter, from the letter itself.|محفوظ عند المدير التنفيذي، وهو وحده يضعه على الخطاب من داخل الخطاب نفسه.
 co.set.sign|My signature|توقيعي
 co.set.signD|A picture of your signature (PNG with a clear background is best). It appears on letters you approve.|صورة توقيعك (يُفضّل PNG بخلفية شفافة)، وتظهر على الخطابات التي تعتمدها.
 co.set.upload|Upload picture|رفع صورة
@@ -4448,8 +4448,8 @@ const coDept = (c, l) => { const d = CO_DEPTS.find(x => x.code === c); return d 
 
 /* the words printed on the letter follow the letter's own language, not the screen language */
 const LTP = {
-  ar: { no: 'الرقم', date: 'التاريخ', hijri: 'الموافق', to: 'إلى', from: 'من', subject: 'الموضوع', ref: 'إشارة إلى خطاب رقم', toPh: 'السادة / ............................ المحترمين', subjPh: 'موضوع الخطاب', bodyPh: 'اكتب نص الخطاب هنا…', cr: 'السجل التجاري', by: 'حرّرها', approver: 'المعتمد', sign: 'التوقيع', stamp: 'ختم الشركة', pending: 'يُعطى عند الاعتماد', memo: 'مذكرة داخلية', circ: 'تعميم', all: 'جميع الإدارات', urgent: 'عاجل', att: 'المرفقات', version: 'نسخة', draft: 'مسودة' },
-  en: { no: 'Ref. No.', date: 'Date', hijri: '', to: 'To', from: 'From', subject: 'Subject', ref: 'With reference to letter no.', toPh: 'Messrs. ............................', subjPh: 'Subject of the letter', bodyPh: 'Write the letter here…', cr: 'C.R. No.', by: 'Prepared by', approver: 'Approved by', sign: 'Signature', stamp: 'Company stamp', pending: 'given on approval', memo: 'Internal memo', circ: 'Circular', all: 'All departments', urgent: 'Urgent', att: 'Attachments', version: 'version', draft: 'DRAFT' }
+  ar: { no: 'الرقم', date: 'التاريخ', hijri: 'الموافق', to: 'إلى', from: 'من', subject: 'الموضوع', ref: 'إشارة إلى خطاب رقم', toPh: 'السادة / ............................ المحترمين', subjPh: 'موضوع الخطاب', bodyPh: 'اكتب نص الخطاب هنا…', cr: 'السجل التجاري', by: 'حرّرها', approver: 'المعتمد', sign: 'التوقيع', stamp: 'ختم الشركة', ceo: 'المدير التنفيذي', ceoStamp: 'ختم وتوقيع المدير التنفيذي', pending: 'يُعطى عند الاعتماد', memo: 'مذكرة داخلية', circ: 'تعميم', all: 'جميع الإدارات', urgent: 'عاجل', att: 'المرفقات', version: 'نسخة', draft: 'مسودة' },
+  en: { no: 'Ref. No.', date: 'Date', hijri: '', to: 'To', from: 'From', subject: 'Subject', ref: 'With reference to letter no.', toPh: 'Messrs. ............................', subjPh: 'Subject of the letter', bodyPh: 'Write the letter here…', cr: 'C.R. No.', by: 'Prepared by', approver: 'Approved by', sign: 'Signature', stamp: 'Company stamp', ceo: 'Chief Executive Officer', ceoStamp: 'CEO signature and stamp', pending: 'given on approval', memo: 'Internal memo', circ: 'Circular', all: 'All departments', urgent: 'Urgent', att: 'Attachments', version: 'version', draft: 'DRAFT' }
 };
 const LT_TPL = {
   out: { ar: '<p>السلام عليكم ورحمة الله وبركاته، وبعد:</p><p><br></p><p><br></p><p>وتفضلوا بقبول فائق الاحترام والتقدير،،،</p>', en: '<p>Dear Sir/Madam,</p><p><br></p><p><br></p><p>Yours faithfully,</p>' },
@@ -4537,11 +4537,35 @@ const LT_PAPER_CSS = `
 .lp .psg b{display:block;font-size:11pt;margin-top:4px}.lp .psg span{display:block;color:#516479;font-size:9.5pt}
 .lp .pst{width:30mm;height:30mm;border:1.5px dashed #b9cde0;border-radius:50%;display:grid;place-items:center;text-align:center;color:#9aaec2;font-size:8.5pt;flex-shrink:0}
 .lp .pst.has{border:0}.lp .pst img{width:30mm;height:30mm;object-fit:contain}
+.lp .pceo{width:54mm;text-align:center;flex-shrink:0}.lp .pceo i{display:block;border-top:1px solid #8aa0b5;margin-top:2px}
+.lp .pceo .pci{position:relative;height:31mm}.lp .pceo .pci .st{position:absolute;inset:0;margin:auto;width:31mm;height:31mm;object-fit:contain;opacity:.9}
+.lp .pceo .pci .cs{position:absolute;inset-inline:0;bottom:1mm;margin:auto;max-height:17mm;max-width:50mm;object-fit:contain;z-index:1}
+.lp .pceo b{display:block;font-size:11pt;margin-top:4px}.lp .pceo span{display:block;color:#516479;font-size:9.5pt}
 .lp .pfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d6e4f0;font-size:8pt;line-height:1.5;color:#6b7c93}
 .lp .pwmk{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;font:900 90pt/1 "Sora",Arial,sans-serif;color:rgba(192,57,43,.08);transform:rotate(-24deg)}
 `;
 
 /* ---------- state ---------- */
+defineI18n(`
+co.stamp|Stamp the letter|ختم الخطاب
+co.unstamp|Remove the stamp|إزالة الختم
+co.stampQ|Stamp this letter with the company stamp?|ختم الخطاب بختم الشركة؟
+co.stampD|The stamp shows on the letter and on the printout, with your signature, and is written in the letter's record. Once the letter is sent the stamp cannot be removed.|يظهر الختم مع توقيعك على الخطاب وفي الطباعة، ويُسجَّل في سجل الخطاب. بعد الإرسال لا يمكن إزالته.
+co.unstampQ|Remove the stamp from this letter?|إزالة الختم من هذا الخطاب؟
+co.unstampD|The letter has not been sent yet, so the stamp can still be removed.|الخطاب لم يُرسل بعد، لذلك يمكن إزالة الختم.
+co.stampedToast|Letter stamped|تم ختم الخطاب
+co.unstampedToast|Stamp removed|تمت إزالة الختم
+co.stamped|Stamped|مختوم
+co.stampCol|Stamp|الختم
+co.stampedBy|{n} · {d}|{n} · {d}
+co.err.noStamp|Upload the stamp picture in Correspondence settings first|ارفع صورة الختم من إعدادات المراسلات أولاً
+co.err.notApproved|Only an approved letter can be stamped|لا يُختم إلا خطاب معتمد
+co.err.alreadySent|The letter was sent; the stamp cannot be removed|أُرسل الخطاب، ولا يمكن إزالة الختم
+co.lg.stamp|stamped the letter|ختم الخطاب
+co.lg.unstamp|removed the stamp|أزال الختم
+co.set.ceoSign|CEO signature|توقيع المدير التنفيذي
+co.set.ceoSignD|A picture of your signature (PNG with a clear background is best). It appears with the company stamp on the letters you stamp.|صورة توقيعك (يُفضّل PNG بخلفية شفافة)، وتظهر مع ختم الشركة على الخطابات التي تختمها.
+`);
 const CO = { me: null, meBusy: false, meAt: 0, who: null, items: [], refs: [], rcpts: [], loaded: false, busy: false, err: false, at: 0, people: null, admin: null, dele: null, sign: null, report: null, repMonth: '', f: { kind: '', dept: '', status: '', from: '', to: '', late: false }, lastIn: null };
 const coMyDepts = () => { const m = CO.me || {}; return [...new Set([...(m.depts || []), ...(m.dele || []).map(d => d.dept)])]; };
 function canCorr() {
@@ -4576,7 +4600,7 @@ async function corrLoad() {
   if (CO.busy || !SRV.on) return;
   CO.busy = true; CO.err = false;
   try {
-    const cols = 'id,kind,dept,status,priority,lang,subject,to_external,to_depts,circular,letter_date,due_date,replied_at,reply_to,number,version,root_id,prev_id,superseded_by,writer,writer_name,writer_role,approved_name,approved_at,sent_at,created_at,updated_at';
+    const cols = 'id,kind,dept,status,priority,lang,subject,to_external,to_depts,circular,letter_date,due_date,replied_at,reply_to,number,version,root_id,prev_id,superseded_by,writer,writer_name,writer_role,approved_name,approved_at,sent_at,stamped_at,created_at,updated_at';
     const [a, b, c] = await Promise.all([
       sb.from('correspondence').select(cols).order('created_at', { ascending: false }).limit(1000),
       sb.from('corr_referrals').select('id,corr_id,dept,to_user,to_name,instruction,note,by_name,at,response,responded_at').order('at', { ascending: false }).limit(1000),
@@ -4600,7 +4624,7 @@ const coStTone = s => ({ draft: '', pending: 'warn', approved: 'info', sent: 'ok
 function coErr(e) {
   const m = String((e && e.message) || '');
   if (e && e.code === '42501') return t('err.noaccess');
-  const k = { subject: 'subject', recipient: 'recipient', 'too long': 'tooLong', dates: 'dates', person: 'person', 'open version': 'openVersion', reply_to: 'reply_to', response: 'response' }[m];
+  const k = { 'no stamp': 'noStamp', 'not approved': 'notApproved', 'already sent': 'alreadySent', subject: 'subject', recipient: 'recipient', 'too long': 'tooLong', dates: 'dates', person: 'person', 'open version': 'openVersion', reply_to: 'reply_to', response: 'response' }[m];
   return k ? t('co.err.' + k) : t('co.err.fail');
 }
 async function coRpc(fn, args) {
@@ -4613,7 +4637,7 @@ function coTable(rows, opts = {}) {
   if (!rows.length) return `<p class="mut" style="padding:14px 4px">${esc(t(opts.emptyKey || 'co.noMatch'))}</p>`;
   return `<div class="tw"><table class="colist"><thead><tr><th>${esc(t('co.no'))}</th><th>${esc(t('co.kind'))}</th><th>${esc(t('co.subject'))}</th><th>${esc(t('co.fromTo'))}</th><th>${esc(t('co.date'))}</th><th>${esc(t('co.status'))}</th></tr></thead><tbody>${rows.map(r => {
     const chips = [r.priority === 'urgent' ? chip(t('co.p.urgent'), 'bad') : '', coLate(r) ? chip(t('co.overdue'), 'bad') : r.due_date && !r.replied_at && ['sent', 'archived'].includes(r.status) ? chip(t('co.dueOn', { d: fmtDate(r.due_date) }), 'warn') : '', r.replied_at && r.due_date ? chip(t('co.replied'), 'ok') : '',
-      r.superseded_by ? chip(t('co.older'), '') : '', r.version > 1 ? chip(t('co.version', { n: r.version }), 'info') : '', opts.inbox && opts.inbox(r) ? chip(t('co.newIn'), 'warn') : ''].join('');
+      r.stamped_at ? chip(t('co.stamped'), 'ok') : '', r.superseded_by ? chip(t('co.older'), '') : '', r.version > 1 ? chip(t('co.version', { n: r.version }), 'info') : '', opts.inbox && opts.inbox(r) ? chip(t('co.newIn'), 'warn') : ''].join('');
     return `<tr class="corow" data-act="coOpen" data-id="${esc(r.id)}"><td><b class="coid">${esc(r.number || t('co.s.draft'))}</b></td><td>${chip(r.kind === 'out' ? t('co.k.out') : r.circular ? t('co.k.circ') : t('co.k.int'), r.kind === 'out' ? 'info' : '')}</td><td class="cocut"><b>${esc(r.subject || '—')}</b><div class="cochips">${chips}</div></td><td class="cocut mut">${esc(coDept(r.dept))} ← ${esc(coToText(r))}</td><td>${esc(fmtDate(r.letter_date))}</td><td>${chip(t('co.s.' + r.status), coStTone(r.status))}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
@@ -4697,7 +4721,7 @@ async function coSettingsLoad() {
   const [p, d, a] = await Promise.all(jobs);
   CO.people = p.error ? [] : p.data || []; CO.dele = d.error ? [] : d.data || [];
   if (a) CO.admin = a.error ? null : a.data;
-  if ((m.depts || []).length) { const s = await sb.from('corr_signs').select('path').eq('user_id', m.uid).maybeSingle(); CO.sign = s.error || !s.data ? '' : s.data.path; }
+  if ((m.depts || []).length || m.ceo) { const s = await sb.from('corr_signs').select('path').eq('user_id', m.uid).maybeSingle(); CO.sign = s.error || !s.data ? '' : s.data.path; }
   if (UI.page === 'corr') render();
 }
 const coImgCache = {};
@@ -4722,8 +4746,8 @@ function coSettingsHTML() {
     out += card(chead(t('co.set.stamp'), t('co.set.stampD')) + `<div class="coimg"><span id="coStampPrev" class="coprev">${esc(t('co.set.none'))}</span>${btn('coUpStamp', t('co.set.upload'), { cls: 'sm', icon: 'upload' })}${CO.admin.stamp ? btn('coRmStamp', t('co.set.remove'), { cls: 'sm bad', icon: 'trash' }) : ''}</div>`);
     if (CO.admin.stamp) coSignedUrl('corr-sign', CO.admin.stamp).then(u => { const el = $('#coStampPrev'); if (el && u) el.innerHTML = `<img alt="" src="${esc(u)}">`; });
   }
-  if ((m.depts || []).length) {
-    out += card(chead(t('co.set.sign'), t('co.set.signD')) + `<div class="coimg"><span id="coSignPrev" class="coprev">${esc(t('co.set.none'))}</span>${btn('coUpSign', t('co.set.upload'), { cls: 'sm', icon: 'upload' })}${CO.sign ? btn('coRmSign', t('co.set.remove'), { cls: 'sm bad', icon: 'trash' }) : ''}</div>`);
+  if ((m.depts || []).length || m.ceo) {
+    out += card(chead(t(m.ceo ? 'co.set.ceoSign' : 'co.set.sign'), t(m.ceo ? 'co.set.ceoSignD' : 'co.set.signD')) + `<div class="coimg"><span id="coSignPrev" class="coprev">${esc(t('co.set.none'))}</span>${btn('coUpSign', t('co.set.upload'), { cls: 'sm', icon: 'upload' })}${CO.sign ? btn('coRmSign', t('co.set.remove'), { cls: 'sm bad', icon: 'trash' }) : ''}</div>`);
     if (CO.sign) coSignedUrl('corr-sign', CO.sign).then(u => { const el = $('#coSignPrev'); if (el && u) el.innerHTML = `<img alt="" src="${esc(u)}">`; });
   }
   if (m.ceo || (m.depts || []).length) {
@@ -4803,7 +4827,7 @@ function coPaper(r, x = {}) {
   const approved = !!r.approved_name;
   const sig = `<div class="psig"><div class="pby"><small>${esc(P.by)}</small><b>${esc(r.writer_name || '—')}</b><span>${esc(ltRole(r.writer_role, l))}</span></div>
     <div class="psg"><small>${esc(approved ? P.approver : P.sign)}</small><div class="simg">${x.signImg ? `<img alt="" src="${esc(x.signImg)}">` : ''}</div><i></i>${approved ? `<b>${esc(r.approved_name)}</b><span>${esc(ltRole(r.approved_role, l))}</span>` : ''}</div>
-    <div class="pst ${x.stampImg ? 'has' : ''}">${x.stampImg ? `<img alt="" src="${esc(x.stampImg)}">` : esc(P.stamp)}</div></div>`;
+    ${r.stamped_at ? `<div class="pceo"><small>${esc(P.ceoStamp)}</small><div class="pci">${x.stampImg ? `<img class="st" alt="" src="${esc(x.stampImg)}">` : ''}${x.ceoSignImg ? `<img class="cs" alt="" src="${esc(x.ceoSignImg)}">` : ''}</div><i></i><b>${esc(r.stamped_name || '')}</b><span>${esc(P.ceo)}</span></div>` : `<div class="pst">${esc(P.stamp)}</div>`}</div>`;
   const foot = `<div class="pfoot ${x.print ? 'pfx' : ''}"><span>oceanrise · 3PL Logistics · ${esc(P.cr)} <b dir="ltr">${CR_NO}</b></span><span>${r.number ? `<b dir="ltr">${esc(r.number)}</b> · ` : ''}${esc(P.by)}: ${esc(r.writer_name || '—')}</span></div>`;
   const dateLine = x.edit ? x.dateField : ltDateLine(r.letter_date, l);
   const main = `${title}<div class="pmeta"><div>${esc(P.no)}: ${num}</div><div>${esc(P.date)}: <b>${dateLine}</b></div></div>${from}${to}${subj}${ref}${body}${att}${sig}`;
@@ -4927,13 +4951,13 @@ async function coView(id) {
   if (o.can && o.can.edit && ['draft', 'pending'].includes(o.row.status) && o.row.status === 'draft') { coEdit(o); return; }
   CED = { mode: 'view', o };
   const ov = ltOverlay(); coViewPaint(ov);
-  const [sg, st] = await Promise.all([o.sign ? coSignedUrl('corr-sign', o.sign) : '', o.stamp ? coSignedUrl('corr-sign', o.stamp) : '']);
-  if (CED && CED.o === o && (sg || st)) { CED.signUrl = sg; CED.stampUrl = st; coViewPaint(ov); }
+  const [sg, st, cs] = await Promise.all([o.sign ? coSignedUrl('corr-sign', o.sign) : '', o.stamp ? coSignedUrl('corr-sign', o.stamp) : '', o.ceo_sign ? coSignedUrl('corr-sign', o.ceo_sign) : '']);
+  if (CED && CED.o === o && (sg || st || cs)) { CED.signUrl = sg; CED.stampUrl = st; CED.ceoSignUrl = cs; coViewPaint(ov); }
   corrMeLoad(true);
 }
 function coViewPaint(ov) {
   const o = CED.o, r = o.row, can = o.can || {}, uid = (CO.me || {}).uid;
-  const p = coPaper(r, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: CED.signUrl, stampImg: CED.stampUrl });
+  const p = coPaper(r, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: CED.signUrl, stampImg: CED.stampUrl, ceoSignImg: CED.ceoSignUrl });
   const acts = [
     can.approve && r.status === 'pending' ? coBtn('approve', t('co.approve'), 'circle-check', 'pri') + coBtn('return', t('co.return'), 'reply') : '',
     can.edit && r.status === 'pending' ? coBtn('edit', t('co.edit'), 'edit') : '',
@@ -4944,10 +4968,12 @@ function coViewPaint(ov) {
     can.replied ? coBtn('replied', t('co.markReplied'), 'check') : '',
     can.version ? coBtn('version', t('co.newVersion'), 'layers') : '',
     can.archive ? coBtn('archive', t('co.archive'), 'archive') : '',
+    can.stamp ? coBtn('stamp', t('co.stamp'), 'shield', 'pri') : '',
+    can.unstamp ? coBtn('unstamp', t('co.unstamp'), 'x') : '',
     coBtn('print', t('co.print'), 'printer')
   ].join('');
   const kv = (k, v) => (v ? `<span>${esc(k)}</span><b>${v}</b>` : '');
-  const details = `<div class="ltkv">${kv(t('co.kind'), esc(r.kind === 'out' ? t('co.k.out') : r.circular ? t('co.k.circ') : t('co.k.int')))}${kv(t('co.dept'), esc(coDept(r.dept)))}${kv(t('co.to'), esc(coToText(r)))}${kv(t('co.priority'), esc(t('co.p.' + r.priority)))}${kv(t('co.status'), chip(t('co.s.' + r.status), coStTone(r.status)))}${kv(t('co.due'), r.due_date ? esc(fmtDate(r.due_date)) + (r.replied_at ? ' · ' + chip(t('co.replied'), 'ok') : coLate(r) ? ' · ' + chip(t('co.overdue'), 'bad') : '') : '')}${kv(t('co.writer'), esc(r.writer_name))}${kv(t('co.approver'), r.approved_name ? esc(r.approved_name) : '')}</div>`;
+  const details = `<div class="ltkv">${kv(t('co.kind'), esc(r.kind === 'out' ? t('co.k.out') : r.circular ? t('co.k.circ') : t('co.k.int')))}${kv(t('co.dept'), esc(coDept(r.dept)))}${kv(t('co.to'), esc(coToText(r)))}${kv(t('co.priority'), esc(t('co.p.' + r.priority)))}${kv(t('co.status'), chip(t('co.s.' + r.status), coStTone(r.status)))}${kv(t('co.due'), r.due_date ? esc(fmtDate(r.due_date)) + (r.replied_at ? ' · ' + chip(t('co.replied'), 'ok') : coLate(r) ? ' · ' + chip(t('co.overdue'), 'bad') : '') : '')}${kv(t('co.writer'), esc(r.writer_name))}${kv(t('co.approver'), r.approved_name ? esc(r.approved_name) : '')}${kv(t('co.stampCol'), r.stamped_at ? chip(t('co.stamped'), 'ok') + ' ' + esc(t('co.stampedBy', { n: r.stamped_name || '', d: fmtDate(String(r.stamped_at).slice(0, 10)) })) : '')}</div>`;
   const atts = (o.atts || []).length ? `<div class="ltlist">${o.atts.map(a => `<div class="ltli">${ic('paperclip')}<span class="grow">${esc(a.name)}</span><a data-lt="dl" data-p="${esc(a.path)}">${ic('download')}</a></div>`).join('')}</div>` : `<p class="mut sm">—</p>`;
   const tg = o.targets || [];
   const rcpt = r.kind === 'int' && ['sent', 'archived'].includes(r.status) ? `<div class="ltbox"><h4>${ic('inbox')}${esc(t('co.receipts'))}</h4><div class="ltlist">${tg.map(d => { const x = (o.receipts || []).find(z => z.dept === d); return `<div class="ltli"><span class="grow">${esc(coDept(d))}</span>${x ? chip(t('co.received'), 'ok') + `<small class="mut">${esc(fmtDate(String(x.received_at).slice(0, 10)))}</small>` : chip(t('co.waitingReceipt'), 'warn')}</div>`; }).join('')}</div></div>` : '';
@@ -4960,8 +4986,8 @@ function coViewPaint(ov) {
     <div class="ltpage lp" lang="${p.l}" dir="${p.l === 'ar' ? 'rtl' : 'ltr'}">${ltHead(p.l)}${p.main}${p.foot}</div></div></div>`;
 }
 async function coPrintRow(o) {
-  const [sg, st] = await Promise.all([o.sign ? coDataUrl('corr-sign', o.sign) : '', o.stamp ? coDataUrl('corr-sign', o.stamp) : '']);
-  printHTML(coPrintHTML(o.row, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: sg, stampImg: st }));
+  const [sg, st, cs] = await Promise.all([o.sign ? coDataUrl('corr-sign', o.sign) : '', o.stamp ? coDataUrl('corr-sign', o.stamp) : '', o.ceo_sign ? coDataUrl('corr-sign', o.ceo_sign) : '']);
+  printHTML(coPrintHTML(o.row, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: sg, stampImg: st, ceoSignImg: cs }));
 }
 async function coAct(k, d) {
   const o = CED && CED.o; if (!o) return;
@@ -4977,6 +5003,8 @@ async function coAct(k, d) {
   if (k === 'send') return confirmBox({ title: t('co.sendQ'), text: r.kind === 'int' ? t('co.sendIntD') : t('co.sendOutD', { to: coToText(r) }), ok: r.kind === 'int' ? t('co.send') : t('co.sendOut'), danger: false, onOk: async () => { if (await coRpc('corr_send', { p_id: id })) after(t('co.sentToast')); } });
   if (k === 'archive') return confirmBox({ title: t('co.archiveQ'), text: r.subject, ok: t('co.archive'), danger: false, onOk: async () => { if (await coRpc('corr_archive', { p_id: id })) after(t('co.doneToast')); } });
   if (k === 'receive') { if (await coRpc('corr_receive', { p_id: id })) after(t('co.doneToast')); return; }
+  if (k === 'stamp') { if (!(o.can || {}).has_stamp) { toast(t('co.err.noStamp'), 'warn'); return; } return confirmBox({ title: t('co.stampQ'), text: t('co.stampD'), ok: t('co.stamp'), danger: false, onOk: async () => { if (await coRpc('corr_stamp', { p_id: id, p_on: true })) after(t('co.stampedToast')); } }); }
+  if (k === 'unstamp') return confirmBox({ title: t('co.unstampQ'), text: t('co.unstampD'), ok: t('co.unstamp'), onOk: async () => { if (await coRpc('corr_stamp', { p_id: id, p_on: false })) after(t('co.unstampedToast')); } });
   if (k === 'replied') return confirmBox({ title: t('co.repliedQ'), text: t('co.repliedD'), ok: t('co.markReplied'), danger: false, onOk: async () => { if (await coRpc('corr_mark_replied', { p_id: id })) after(t('co.doneToast')); } });
   if (k === 'version') return confirmBox({ title: t('co.versionQ'), text: t('co.versionD'), ok: t('co.newVersion'), danger: false, onOk: async () => { const x = await coRpc('corr_new_version', { p_id: id }); if (x) { await coRefresh(); coView(x.data.id); } } });
   if (k === 'reply') { const my = coMyDepts(); const dept = my.includes(r.dept) ? r.dept : (o.targets || []).find(x => my.includes(x)) || my[0]; const mine = dept === r.dept; return coEdit(null, { kind: r.kind, dept, reply: { id: r.id, number: r.number }, to_depts: r.kind === 'int' ? (mine ? r.to_depts || [] : [r.dept]) : [], circular: r.kind === 'int' && mine && r.circular, to_external: r.kind === 'out' ? r.to_external : '', subject: (r.lang === 'en' ? 'Re: ' : 'رد: ') + r.subject, lang: r.lang }); }
