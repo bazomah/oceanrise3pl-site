@@ -2557,7 +2557,7 @@ async function enter() {
   const { data } = await sb.auth.getSession(); const uid = data.session.user.id;
   const pr = await sb.from('profiles').select('*').eq('id', uid).single();
   if (pr.error || pr.data.status !== 'active') { await sb.auth.signOut(); throw new Error('profile'); }
-  if (!COURIER && pr.data.role === 'courier') { SRV.leaving = true; try { await sb.auth.signOut(); } catch (e) {} location.replace(COURIER_BASE); return; }
+  if (!COURIER && pr.data.role === 'courier') { SRV.leaving = true; try { await sb.auth.signOut(); } catch (e) {} location.replace('/app/courier-v2/'); return; }
   if (COURIER && pr.data.role !== 'courier') { SRV.me = null; staffInCourier(pr.data.name || t('role.' + pr.data.role)); return; }
   const me = userObj(pr.data); SRV.me = { userId: uid, must: me.mustChange }; SRV.stamp = null; CUR = uid;
   let db; if (me.mustChange) { db = defaults(); db.users = [me]; } else db = await fetchAll();
