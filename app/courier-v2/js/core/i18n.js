@@ -199,7 +199,9 @@ const D = {
 };
 
 let LANG = 'ar';
-try { LANG = localStorage.getItem('or_cv2_lang') === 'en' ? 'en' : 'ar'; } catch (e) {}
+/* the courier's own choice in the app wins; until they choose, the phone's language decides (Arabic phone -> Arabic, anything else -> English) */
+const phoneLang = () => { try { return String((navigator.languages && navigator.languages[0]) || navigator.language || 'ar').toLowerCase().startsWith('ar') ? 'ar' : 'en'; } catch (e) { return 'ar'; } };
+try { const saved = localStorage.getItem('or_cv2_lang'); LANG = saved === 'en' || saved === 'ar' ? saved : phoneLang(); } catch (e) { LANG = phoneLang(); }
 
 export const lang = () => LANG;
 export function setLang(l) {

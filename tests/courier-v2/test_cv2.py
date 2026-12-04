@@ -21,9 +21,9 @@ def check(name, cond, extra=''):
     results.append((name, bool(cond), extra))
     print(('PASS ' if cond else 'FAIL ') + name + (f'  [{extra}]' if extra and not cond else ''))
 
-def new_page(browser, cfg, geo=True, deny_geo=False):
+def new_page(browser, cfg, geo=True, deny_geo=False, locale='ar-SA'):
     perms = ['geolocation', 'camera'] if geo else ['camera']
-    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='ar-SA', permissions=perms,
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale=locale, permissions=perms,
                               geolocation={'latitude': 24.7136, 'longitude': 46.6753, 'accuracy': 20}, service_workers='block')
     page = ctx.new_page()
     errors = []
@@ -246,6 +246,14 @@ with sync_playwright() as p:
     check('server refusal is explained (no vehicle)', 'مشرف الأسطول' in page.inner_text('#toast'))
     ctx.close()
 
+    # 7d2) app language: the courier's own choice wins; until they choose, the phone's language decides
+    for loc_, saved, want in [('en-US', None, 'en'), ('ar-SA', None, 'ar'), ('en-GB', 'ar', 'ar'), ('ar-SA', 'en', 'en')]:
+        ctx, page, errs = new_page(b, {}, locale=loc_)
+        if saved: page.add_init_script(f"try{{localStorage.setItem('or_cv2_lang','{saved}')}}catch(e){{}}")
+        page.goto(BASE); page.wait_for_selector("#lform")
+        got = page.evaluate("document.documentElement.lang")
+        check(f'phone {loc_}, saved choice {saved or "none"} -> app in {want}', got == want, got)
+        ctx.close()
     # 7e) warning / deduction notice: details, and the printout in the app language
     for lang, title, amount, ack in [('ar', 'إشعار خصم', 'مبلغ الخصم', 'أقر بأنني'), ('en', 'Deduction notice', 'Deduction amount', 'I acknowledge')]:
         ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'notice': True})
@@ -258,6 +266,10 @@ with sync_playwright() as p:
         doc = page.inner_text('#nd-view .nd')
         other = 'Deduction notice' if lang == 'ar' else 'إشعار خصم'
         check(f'[{lang}] printed notice is fully in the app language', title in doc and amount in doc and ack in doc and other not in doc and page.evaluate("document.querySelector('#nd-view .nd').dir") == ('rtl' if lang == 'ar' else 'ltr'))
+        if lang == 'en':
+            check('[en] job title and issuer shown in English, reason kept as written', 'Delivery courier' in doc and 'HR manager' in doc and 'مندوب توصيل' not in doc and 'مدير الموارد البشرية' not in doc, doc[:500])
+        else:
+            check('[ar] job title and issuer shown in Arabic', 'مندوب توصيل' in doc and 'مدير الموارد البشرية' in doc)
         page.emulate_media(media='print')
         vis = page.evaluate("[getComputedStyle(document.querySelector('#app') || document.body.firstElementChild).display, getComputedStyle(document.querySelector('.nd-bar')).display, getComputedStyle(document.querySelector('#nd-view .nd')).display]")
         check(f'[{lang}] printing shows only the notice (app and buttons hidden)', vis[0] == 'none' and vis[1] == 'none' and vis[2] != 'none', str(vis))
