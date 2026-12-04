@@ -2084,7 +2084,7 @@ function voucherHTML(v) {
     <p style="font-size:11px;opacity:.7;margin-top:14px">${esc(t(issued ? 'fin.esignNote' : 'fin.draftNote'))}</p>`;
   return docHTML({ title: t('fin.voucher'), ref: v.no, sub: t(pay ? 'fin.vt.pay' : 'fin.vt.collect'), body });
 }
-A_.printVoucher = d => { const x = allVouchers().find(z => z.v.no === d.no); if (x) printHTML(voucherHTML(x.v)); };
+A_.printVoucher = d => { const x = allVouchers().find(z => z.v.no === d.no); if (x) printHTML(withLang(textLang(x.v.purpose, x.v.from, x.v.to, x.v.note, x.v.notes), () => voucherHTML(x.v))); };
 
 /* ----- finance page ----- */
 const finReqs = () => DB.requests.filter(r => isFinReq(r) && r.status === 'approved');
@@ -2357,7 +2357,15 @@ function reqFormHTML(r) {
     ${['custody', 'custody_maint'].includes(r.type) ? `<h2>${esc(t('print.custodyAck'))}</h2><div class="box">${esc(t('print.custodyText'))}</div>${sigBoxes([t('print.receiver'), t('print.issuer')])}` : ''}`;
   return docHTML({ title: t('print.reqForm'), ref: r.id, sub: t('rtype.' + r.type), body });
 }
-A_.printReq = d => { const r = DB.requests.find(x => x.id === d.id); if (r) printHTML(r.type === 'notice' ? noticeFormHTML(r) : reqFormHTML(r)); };
+/* a printed form follows the language of what is written in it (Arabic text -> Arabic form, English text -> English form);
+   only when nothing written decides it does the dashboard language apply. Record numbers (REQ-, E-, LTR-) do not count. */
+function textLang(...vals) {
+  const s = vals.flat().filter(v => v !== undefined && v !== null).join(' ').replace(/\b[A-Z]{1,4}-\d+\b/g, '');
+  const ar = (s.match(/[\u0600-\u06FF]/g) || []).length, la = (s.match(/[A-Za-z]/g) || []).length;
+  return ar || la ? (ar >= la ? 'ar' : 'en') : LANG;
+}
+const reqLang = r => { const e = emp(r.empId); return textLang(r.details, r.title, r.items, r.note, r.vendor, r.holderName, r.assignee, r.subjectName, r.from, e && e.name, e && e.job, (r.workflow || []).map(w => w.note)); };
+A_.printReq = d => { const r = DB.requests.find(x => x.id === d.id); if (r) printHTML(withLang(reqLang(r), () => (r.type === 'notice' ? noticeFormHTML(r) : reqFormHTML(r)))); };
 
 /* ---------- maintenance order form ---------- */
 function maintFormHTML(m) {
@@ -2374,7 +2382,7 @@ function maintFormHTML(m) {
     ${sigBoxes([t('print.reporter'), t('wf.fleet'), t('wf.ops'), t('wf.ceo')])}`;
   return docHTML({ title: t('print.mntForm'), ref: m.id, sub: m.issue.slice(0, 80), body });
 }
-A_.printMaint = d => { const m = maintOf(d.id); if (m) printHTML(maintFormHTML(m)); };
+A_.printMaint = d => { const m = maintOf(d.id); if (m) printHTML(withLang(textLang(m.issue, m.note, m.by, m.technician, m.assignedName, (veh(m.vehicleId) || {}).type), () => maintFormHTML(m))); };
 
 /* ---------- reports as PDF ---------- */
 const PDF_EXTRA = {
