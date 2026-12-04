@@ -694,6 +694,15 @@ body.srv:not(.authed) :is(.app,#cmdRoot){display:none}
 #pvov .pvhint{color:#dbe8f5;font-size:13px;padding:0 4px}
 #pvov .pvfr{flex:1;width:min(920px,100%);align-self:center;border:0;border-radius:10px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.4)}
 
+
+/* ===== light version: same colours, same look; nothing moves, nothing blurs =====
+   - the background bubbles are gone (the background colour and grid stay)
+   - no glass blur (the same see-through colours stay)
+   - every animation jumps straight to its end, so nothing keeps moving and nothing is left hidden
+   - no mouse-follow light on cards */
+.bg i{display:none!important}
+*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important}
+.spot::before{display:none!important}
 </style>
 </head>
 <body>
@@ -724,6 +733,6 @@ body.srv:not(.authed) :is(.app,#cmdRoot){display:none}
   </div>
 </div>
 <div id="loginRoot"></div><div id="modalRoot"></div><div id="cmdRoot"></div><div class="toasts" id="toasts"></div>
-<script src="/app/dashbord/app.js?v=cd2c8cdd86"></script>
+<script src="/app/dashbord/app.js?v=7b46ea3bc1"></script>
 </body>
 </html>

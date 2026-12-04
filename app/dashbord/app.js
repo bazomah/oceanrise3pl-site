@@ -3843,9 +3843,7 @@ function go(p) {
 function countUp() {
   $$('#view :is(div,span)[data-count]').forEach(el => {
     const target = Number(el.dataset.count); if (!isFinite(target) || target <= 0) return;
-    const t0 = performance.now(), dur = 1300;
-    const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 4); el.textContent = nf(Math.round(target * e)); if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
+    el.textContent = nf(target);   /* light version: the number is shown at once, no counting up */
   });
 }
 
@@ -3916,10 +3914,7 @@ document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#cmdRoot').innerHTML ? closeCmdk() : openCmdk(); return; }
   if (e.key === 'Escape') { if ($('#cmdRoot').innerHTML) closeCmdk(); else if (MODAL && !MODAL.locked) closeModal(); else $('#rail').classList.remove('open'); }
 });
-document.addEventListener('pointermove', e => {
-  const s = e.target.closest && e.target.closest('.spot'); if (!s) return;
-  const r = s.getBoundingClientRect(); s.style.setProperty('--mx', (e.clientX - r.left) + 'px'); s.style.setProperty('--my', (e.clientY - r.top) + 'px');
-});
+/* light version: no mouse-follow light on cards (it repainted the card on every mouse move) */
 ['dragover', 'dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => {
   const fp = e.target.closest && e.target.closest('.filepick');
   if (fp) { e.preventDefault(); fp.classList.toggle('over', ev === 'dragover'); if (ev === 'drop') addFiles(fp.id.replace('f-', ''), [...e.dataTransfer.files]); return; }
