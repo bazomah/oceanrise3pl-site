@@ -145,7 +145,7 @@ function openNotification(nid) {
   if (location.hash !== '#/inbox') location.hash = '#/inbox';
   Inbox.load().then(() => { softRender(); if (S.inbox.items.some(i => i.id === nid)) Inbox.open(nid); });
 }
-const NEEDS_NET = new Set(['newReq', 'ackPay', 'ackSettle', 'sfConfirm', 'pushEnable', 'ntReadAll']);
+const NEEDS_NET = new Set(['newReq', 'ackPay', 'ackSettle', 'ackReqSettle', 'clearOpen', 'sfConfirm', 'pushEnable', 'ntReadAll']);
 const ACTIONS = {
   ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions,
   logout: () => { closeSheet(true); logout(); },

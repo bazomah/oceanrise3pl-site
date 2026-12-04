@@ -83,6 +83,11 @@ const D = {
     'nf.ack': 'أقر بأنني استلمت هذا الإنذار واطلعت على ما فيه.', 'nf.ackDed': 'أقر بأنني استلمت هذا الإشعار واطلعت على ما فيه، ومنه خصم {a} من راتبي.',
     'nf.sign': 'الاسم والتوقيع', 'nf.signDate': 'التاريخ', 'nf.empSign': 'الموظف', 'nf.printed': 'طُبع في {d}',
     'wfs.done': 'تمت', 'wfs.current': 'بانتظار', 'wfs.pending': 'لاحقًا', 'wfs.rejected': 'رفض',
+    'clr.title': 'تصفية العهدة', 'clr.submit': 'تقديم تصفية العهدة', 'clr.issued': 'مبلغ العهدة', 'clr.spent': 'المبلغ اللي صرفته', 'clr.invoices': 'الفواتير والإيصالات',
+    'clr.needInv': 'أرفق فواتير المبلغ اللي صرفته.', 'clr.willReturn': 'بيتبقى عليك {n} ترجّعها للشركة.', 'clr.willGet': 'لك على الشركة {n}.', 'clr.even': 'ما فيه فرق.',
+    'clr.sent': 'أُرسلت التصفية للمالية.', 'clr.st.none': 'لم تُصفَّ بعد', 'clr.st.review': 'قيد مراجعة المالية', 'clr.st.approved': 'مُصفّاة', 'clr.st.rejected': 'مرفوضة، قدّمها من جديد',
+    'clr.toReturn': 'المتبقي عليك', 'clr.toYou': 'المستحق لك', 'clr.s.due': 'بانتظار المالية', 'clr.s.sent': 'بانتظار تأكيدك', 'clr.s.settled': 'تمت التسوية',
+    'err.closed': 'الشهر المالي مقفل. راجع المالية.',
     'pay.sent': 'تم تحويل المبلغ، يُرجى تأكيد الاستلام', 'pay.confirm': 'تأكيد الاستلام', 'pay.confirmD': 'أكِّد أنك استلمت مبلغ {a} ريال.', 'pay.done': 'تم تأكيد الاستلام.',
 
     'nt.title': 'الإشعارات', 'nt.sub': 'رسائل الإدارة إليك. اضغط على الإشعار لقراءته.', 'nt.unread': '{n} غير مقروء', 'nt.allRead': 'جميعها مقروءة', 'nt.readAll': 'تحديد الكل كمقروء',
@@ -181,6 +186,11 @@ const D = {
     'nf.ack': 'I acknowledge that I have received and read this warning notice.', 'nf.ackDed': 'I acknowledge that I have received and read this notice, including a deduction of {a} from my salary.',
     'nf.sign': 'Name and signature', 'nf.signDate': 'Date', 'nf.empSign': 'Employee', 'nf.printed': 'Printed {d}',
     'wfs.done': 'Done', 'wfs.current': 'Waiting', 'wfs.pending': 'Later', 'wfs.rejected': 'Rejected',
+    'clr.title': 'Custody clearance', 'clr.submit': 'Clear this custody', 'clr.issued': 'Custody amount', 'clr.spent': 'Amount you spent', 'clr.invoices': 'Invoices and receipts',
+    'clr.needInv': 'Attach the invoices for what you spent.', 'clr.willReturn': 'You will return {n} to the company.', 'clr.willGet': 'The company owes you {n}.', 'clr.even': 'Nothing left over.',
+    'clr.sent': 'Clearance sent to Finance.', 'clr.st.none': 'Not cleared yet', 'clr.st.review': 'Under Finance review', 'clr.st.approved': 'Cleared', 'clr.st.rejected': 'Returned, submit again',
+    'clr.toReturn': 'Left with you', 'clr.toYou': 'Owed to you', 'clr.s.due': 'Waiting for Finance', 'clr.s.sent': 'Waiting for your confirmation', 'clr.s.settled': 'Settled',
+    'err.closed': 'The finance month is closed. Contact Finance.',
     'pay.sent': 'The money was sent. Confirm you received it', 'pay.confirm': 'Confirm receipt', 'pay.confirmD': 'Confirm that you received SAR {a}.', 'pay.done': 'Receipt confirmed.',
 
     'nt.title': 'Notifications', 'nt.sub': 'Messages from management. Tap one to read it.', 'nt.unread': '{n} unread', 'nt.allRead': 'All read', 'nt.readAll': 'Mark all as read',

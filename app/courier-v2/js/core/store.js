@@ -67,6 +67,10 @@ export const payToConfirm = () => S.requests.filter(r => FIN_TYPES.includes(r.ty
 const mySettle = m => m.settle && ((S.emp && m.settle.empId === S.emp.id) || m.settle.userId === S.me.uid);
 export const settleToConfirm = () => S.maint.filter(m => mySettle(m) && m.settle.status === 'sent');
 export const settleDue = () => S.maint.filter(m => mySettle(m) && m.settle.status === 'due' && m.settle.dir === 'return');
+/* general custody: after receiving it the holder submits a clearance; any difference is then settled */
+const mine = r => S.emp && r.empId === S.emp.id;
+export const custodyToClear = () => S.requests.filter(r => mine(r) && r.type === 'custody' && r.status === 'approved' && r.pay && r.pay.status === 'done' && !r.settle && !(r.clear && ['review', 'approved'].includes(r.clear.status)));
+export const reqSettleToConfirm = () => S.requests.filter(r => mine(r) && r.settle && r.settle.status === 'sent');
 
 /* documents and the vehicle: expired or due within 60 days */
 export function docAlerts() {
@@ -84,4 +88,4 @@ export function requestUpdates() {
   return myRequests().filter(r => ['approved', 'rejected'].includes(r.status)).map(r => ({ r, d: r.decidedAt || (r.workflow || []).map(w => w.at).filter(Boolean).sort().pop() }))
     .filter(x => x.d && String(x.d).slice(0, 10) >= cut).sort((a, b) => (a.d < b.d ? 1 : -1));
 }
-export const alertCount = () => docAlerts().filter(a => a.days <= 30).length + payToConfirm().length + settleToConfirm().length;
+export const alertCount = () => docAlerts().filter(a => a.days <= 30).length + payToConfirm().length + settleToConfirm().length + reqSettleToConfirm().length + custodyToClear().length;

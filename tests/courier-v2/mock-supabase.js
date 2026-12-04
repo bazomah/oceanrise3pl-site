@@ -11,6 +11,7 @@
       { id: 'REQ-0002', created_at: '2026-11-20', data: { id: 'REQ-0002', type: 'advance', status: 'approved', amount: 500, empId: 'TEST-01', date: '2026-11-20', details: 'سلفة', pay: { status: 'sent', method: 'transfer' }, workflow: [{ role: 'ceo', status: 'done', at: '2026-11-21' }, { role: 'fim', status: 'done', at: '2026-11-22' }] } },
       ...(cfg.notice ? [{ id: 'REQ-0007', created_at: '2026-12-01', data: { id: 'REQ-0007', type: 'notice', status: 'approved', noticeKind: 'deduction', deduct: 300, empId: 'TEST-01', subjectName: 'مندوب تجريبي', from: 'مدير الموارد البشرية', date: '2026-12-01', details: 'غياب متكرر', ded: { status: 'due', amount: 300, at: '2026-12-02' },
         workflow: [{ role: 'hrx', status: 'done', by: 'مدير الموارد البشرية', at: '2026-12-01' }, { role: 'ceo', status: 'done', by: 'المدير التنفيذي', at: '2026-12-02' }] } }] : []),
+      ...(cfg.custody ? [{ id: 'REQ-0009', created_at: '2026-12-03', data: { id: 'REQ-0009', type: 'custody', status: 'approved', amount: 400, empId: 'TEST-01', date: '2026-12-03', details: 'عهدة مشتريات', pay: { status: 'done', method: 'cash', amount: 400, voucher: { no: 'RV-00003', status: 'issued' } }, workflow: [{ role: 'ceo', status: 'done' }, { role: 'fim', status: 'done' }] } }] : []),
     ],
     maint: [],
     notification_recipients: [
@@ -29,7 +30,7 @@
     const st = { table, op: 'select', filters: [], row: null, single: false };
     const q = {
       select() { return q; }, eq(k, v) { st.filters.push([k, v]); return q; }, in() { return q; }, order() { return q; }, limit() { return q; }, range() { return q; },
-      single() { st.single = true; return q; },
+      single() { st.single = true; return q; }, maybeSingle() { st.single = true; return q; },
       insert(row) { st.op = 'insert'; st.row = row; return q; },
       update(row) { st.op = 'update'; st.row = row; return q; },
       then(res, rej) { return Promise.resolve(run()).then(res, rej); }
@@ -51,6 +52,7 @@
       let rows = db[table] || [];
       if (table === 'profiles') { rows = rows.filter(r => !st.filters.length || r.id === st.filters[0][1]); return st.single ? ok(rows[0]) : ok(rows); }
       if (table === 'employees') rows = rows.filter(r => st.filters.every(([k, v]) => r[k] === v));
+      if (st.single) { const id = (st.filters.find(f => f[0] === 'id') || [])[1]; return ok(rows.find(r => r.id === id) || null); }
       return ok(rows);
     }
     return q;
@@ -69,6 +71,9 @@
       if (name === 'hs_summary') return ok({ riders: cfg.noPerf ? [] : [{ rider: '9', completed: 412, notified: 430, accepted: 418, declined: 12, actual_h: 186.5, lost_h: 4 }] });
       if (name === 'notif_mark_read') { db.notification_recipients.forEach(r => { if (args.p_ids.includes(r.notifications.id)) r.read_at = new Date().toISOString(); }); return ok(args.p_ids.length); }
       if (name === 'push_subscribe' || name === 'push_unsubscribe') return ok(true);
+      /* finance functions (v22): the server does the change */
+      if (name === 'fin_ack') { const r = db.requests.find(x => x.id === args.p_id); r.data.pay = { ...r.data.pay, status: 'done', voucher: { no: 'RV-00009', status: 'issued' } }; if (r.data.type === 'advance') r.data.ded = { status: 'due', amount: r.data.amount, kind: 'advance' }; return ok(r.data.pay); }
+      if (name === 'fin_clear_submit') { const r = db.requests.find(x => x.id === args.p_id); r.data.clear = { status: 'review', spent: args.p_spent, files: args.p_files }; return ok(r.data.clear); }
       if (!cfg.backendReady && name.startsWith('courier_')) return notFound();
       if (name === 'courier_shift_current') return ok(shift.current);
       if (name === 'courier_shift_start') {

@@ -1,5 +1,5 @@
 /* التنبيهات: الوثائق والمركبة، المبالغ اللي تنتظر تأكيد الاستلام، وتحديثات الطلبات */
-import { docAlerts, payToConfirm, settleToConfirm, settleDue, requestUpdates } from '../core/store.js';
+import { docAlerts, payToConfirm, settleToConfirm, settleDue, requestUpdates, custodyToClear, reqSettleToConfirm } from '../core/store.js';
 import { t, fmtDate, sar } from '../core/i18n.js';
 import { esc } from '../core/util.js';
 import { ic, chip, empty } from '../core/ui.js';
@@ -17,6 +17,8 @@ export function render() {
   const acts = [
     ...payToConfirm().map(r => `<button type="button" class="item" data-act="reqDetail" data-id="${esc(r.id)}"><span class="item-ic y">${ic('wallet')}</span><span class="grow"><b class="t14">${esc(t('pay.confirm'))} · ${esc(sar(r.amount))}</b><span class="mut t12">${esc(t('rtype.' + r.type))} · ${esc(r.id)}</span></span>${ic('chevron', 'flip')}</button>`),
     ...settleToConfirm().map(m => `<button type="button" class="item" data-act="maintDetail" data-id="${esc(m.id)}"><span class="item-ic y">${ic('wallet')}</span><span class="grow"><b class="t14">${esc(t('pay.confirm'))} · ${esc(sar(m.settle.amount))}</b><span class="mut t12">${esc(m.id)}</span></span>${ic('chevron', 'flip')}</button>`),
+    ...reqSettleToConfirm().map(r => `<button type="button" class="item" data-act="reqDetail" data-id="${esc(r.id)}"><span class="item-ic y">${ic('wallet')}</span><span class="grow"><b class="t14">${esc(t('pay.confirm'))} · ${esc(sar(r.settle.amount))}</b><span class="mut t12">${esc(t('clr.title'))} · ${esc(r.id)}</span></span>${ic('chevron', 'flip')}</button>`),
+    ...custodyToClear().map(r => `<button type="button" class="item" data-act="reqDetail" data-id="${esc(r.id)}"><span class="item-ic y">${ic('receipt')}</span><span class="grow"><b class="t14">${esc(t('clr.submit'))} · ${esc(sar((r.pay && r.pay.amount) || r.amount))}</b><span class="mut t12">${esc(t('rtype.custody'))} · ${esc(r.id)}</span></span>${ic('chevron', 'flip')}</button>`),
     ...settleDue().map(m => `<button type="button" class="item" data-act="maintDetail" data-id="${esc(m.id)}"><span class="item-ic">${ic('wallet')}</span><span class="grow"><b class="t14">${esc(sar(m.settle.amount))}</b><span class="mut t12">${esc(m.id)} · ${esc(m.issue || '')}</span></span></button>`)
   ];
   const ups = requestUpdates().map(({ r, d }) => `<button type="button" class="item" data-act="reqDetail" data-id="${esc(r.id)}"><span class="item-ic">${ic('file')}</span><span class="grow"><b class="t14">${esc(t('rtype.' + r.type))} · ${esc(r.id)}</b><span class="mut t12">${esc(fmtDate(d))}</span></span>${chip(t('st.' + r.status), r.status === 'approved' ? 'ok' : 'bad')}</button>`);
