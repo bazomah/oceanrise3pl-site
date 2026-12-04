@@ -60,7 +60,7 @@ function t(key, vars) {
 }
 
 /* ---------- state ---------- */
-const PAGES = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'alerts', 'portal', 'users', 'settings'];
+const PAGES = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'attendance', 'alerts', 'portal', 'users', 'settings'];
 const ROLES = ['ceo', 'hr_manager', 'hr_officer', 'gov_relations', 'ops_manager', 'ops_supervisor', 'fleet_manager', 'fleet_supervisor', 'finance_manager', 'accountant', 'cashier', 'employee', 'courier'];
 const FIELD_ROLES = ['employee', 'courier'];
 const isField = u => FIELD_ROLES.includes((u || {}).role);
@@ -77,19 +77,19 @@ const seedUsers = () => [
 ];
 /* the permission matrix of the permissions document (k=full a=approve t=edit e=view) */
 const seedPerms = () => ({
-  ceo: { overview: 'full', people: 'full', fleet: 'full', ops: 'full', licenses: 'full', approvals: 'full', finance: 'full', reports: 'full', alerts: 'full', portal: 'edit', users: 'full', settings: 'full' },
-  hr_manager: { overview: 'view', people: 'full', fleet: 'none', ops: 'none', licenses: 'view', approvals: 'approve', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  hr_officer: { overview: 'none', people: 'edit', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  gov_relations: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  ops_manager: { overview: 'view', people: 'none', fleet: 'view', ops: 'full', licenses: 'none', approvals: 'approve', finance: 'none', reports: 'full', alerts: 'edit', portal: 'edit', users: 'none', settings: 'none' },
-  ops_supervisor: { overview: 'none', people: 'none', fleet: 'none', ops: 'view', licenses: 'none', approvals: 'none', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  fleet_manager: { overview: 'none', people: 'none', fleet: 'full', ops: 'none', licenses: 'none', approvals: 'approve', finance: 'none', reports: 'full', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  fleet_supervisor: { overview: 'none', people: 'none', fleet: 'edit', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  finance_manager: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'approve', finance: 'full', reports: 'full', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  accountant: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'edit', reports: 'edit', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  cashier: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'edit', reports: 'view', alerts: 'none', portal: 'edit', users: 'none', settings: 'none' },
-  employee: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'edit', finance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  courier: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' }
+  ceo: { overview: 'full', people: 'full', fleet: 'full', ops: 'full', licenses: 'full', approvals: 'full', finance: 'full', attendance: 'full', reports: 'full', alerts: 'full', portal: 'edit', users: 'full', settings: 'full' },
+  hr_manager: { overview: 'view', people: 'full', fleet: 'none', ops: 'none', licenses: 'view', approvals: 'approve', finance: 'none', attendance: 'full', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  hr_officer: { overview: 'none', people: 'edit', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'none', attendance: 'edit', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  gov_relations: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', attendance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  ops_manager: { overview: 'view', people: 'none', fleet: 'view', ops: 'full', licenses: 'none', approvals: 'approve', finance: 'none', attendance: 'none', reports: 'full', alerts: 'edit', portal: 'edit', users: 'none', settings: 'none' },
+  ops_supervisor: { overview: 'none', people: 'none', fleet: 'none', ops: 'view', licenses: 'none', approvals: 'none', finance: 'none', attendance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  fleet_manager: { overview: 'none', people: 'none', fleet: 'full', ops: 'none', licenses: 'none', approvals: 'approve', finance: 'none', attendance: 'none', reports: 'full', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  fleet_supervisor: { overview: 'none', people: 'none', fleet: 'edit', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', attendance: 'none', reports: 'view', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  finance_manager: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'approve', finance: 'full', attendance: 'none', reports: 'full', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  accountant: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'edit', attendance: 'none', reports: 'edit', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  cashier: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'edit', attendance: 'none', reports: 'view', alerts: 'none', portal: 'edit', users: 'none', settings: 'none' },
+  employee: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'edit', finance: 'none', attendance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  courier: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', attendance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' }
 });
 const defaults = () => ({
   employees: [], vehicles: [], licenses: [], requests: [], maint: [], ops: null, target: 300, rates: { order: 8, km: 1.15, vat: 15 },
@@ -121,7 +121,7 @@ const lvl = p => { const td = today(); return (DB.grants || []).filter(g => g.us
 const COURIER_PAGES = ['portal', 'inbox', 'alerts'];
 /* a courier is an account whose role is "courier"; office staff with the "employee" role are not couriers */
 const isCourier = u => (u || {}).role === 'courier';
-const canView = p => (p === 'corr' ? canCorr() : COURIER ? COURIER_PAGES.includes(p) && (p === 'inbox' ? isCourier(user()) : lvl(p) !== 'none') : lvl(p) !== 'none');
+const canView = p => (p === 'corr' ? canCorr() : p === 'attendance' ? canAtt() : COURIER ? COURIER_PAGES.includes(p) && (p === 'inbox' ? isCourier(user()) : lvl(p) !== 'none') : lvl(p) !== 'none');
 const canEdit = p => RANK[lvl(p)] >= 2;
 const canApprove = p => RANK[lvl(p)] >= 3;
 const canFull = p => lvl(p) === 'full';
@@ -440,7 +440,7 @@ function closeCmdk() { $('#cmdRoot').innerHTML = ''; }
 /* ================= pages & actions ================= */
 const UI = { page: 'overview', tab: {}, q: {}, flt: {}, dr: {} };
 const A_ = {};
-const PAGE_ICON = { overview: 'layout', people: 'users', fleet: 'truck', ops: 'activity', licenses: 'shield', approvals: 'circle-check', reports: 'chart', alerts: 'bell', portal: 'user-circle', users: 'user-cog', settings: 'settings' };
+const PAGE_ICON = { overview: 'layout', people: 'users', fleet: 'truck', ops: 'activity', licenses: 'shield', approvals: 'circle-check', reports: 'chart', attendance: 'clock', alerts: 'bell', portal: 'user-circle', users: 'user-cog', settings: 'settings' };
 const TYPE_TONE = { iqama_renew: ['shield', 't-cy'], license_renew: ['shield', 't-vi'], hire_courier: ['user', 't-gr'], expense: ['receipt', 't-co'], notice: ['bell', 't-co'], leave: ['calendar', 't-cy'], advance: ['receipt', 't-sa'], general: ['file', 't-bl'], task: ['clipboard', 't-vi'], balance: ['calendar-plus', 't-cy'], custody: ['briefcase', 't-vi'], parts: ['package', 't-sa'], custody_maint: ['wallet', 't-co'] };
 /* approval routes of the permissions document (the server builds the same route) */
 const WF = { leave: ['hrm'], balance: ['hrm', 'ceo'], iqama_renew: ['hrm', 'ceo'], license_renew: ['flm'], parts: ['ceo', 'fim'], hire_courier: ['hr', 'ceo'], expense: ['ceo', 'fim'], advance: ['ceo', 'fim'], custody: ['ceo', 'fim'], custody_maint: ['ceo', 'fim'], notice: ['hrx', 'ceo'], general: ['ceo'] };
@@ -3746,7 +3746,7 @@ auth.preview|This is a preview and cannot connect. Download oceanrise.html and o
 
 /* ================= main: shell · render · events ================= */
 ICONS.globe = '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>';
-const MAIN_NAV = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'corr', 'alerts', 'portal'];
+const MAIN_NAV = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'corr', 'attendance', 'alerts', 'portal'];
 const SYS_NAV = ['users', 'settings'];
 /* live tracking board (separate page in this folder, same sign-in): ops or fleet viewers only; the database checks again */
 ICONS.radar = '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>';
@@ -5214,6 +5214,664 @@ document.addEventListener('selectionchange', () => {
 });
 window.addEventListener('beforeunload', e => { if (coDirty() && CED.ver > 0) { e.preventDefault(); e.returnValue = ''; } });
 
+
+/* ======================================================================
+   Attendance (الحضور والانصراف) — office staff
+   The time of every check-in and check-out is taken by the server, never by the device.
+   Original records are never changed: HR corrections are separate entries with a reason.
+   ====================================================================== */
+defineI18n(`
+page.attendance|Attendance|الحضور والانصراف
+at.desc|Check-in and check-out of office staff, schedules, holidays and corrections|حضور وانصراف موظفي الإدارة، الجداول، الإجازات الرسمية والتصحيحات
+at.tab.me|My attendance|حضوري
+at.tab.today|Daily board|لوحة اليوم
+at.tab.records|Records|السجلات
+at.tab.sched|Schedules|الجداول
+at.tab.setup|Calendar & settings|التقويم والإعدادات
+at.loading|Loading…|جارٍ التحميل…
+at.loadFail|Could not load the data.|تعذّر تحميل البيانات.
+at.retry|Try again|إعادة المحاولة
+at.refresh|Refresh|تحديث
+at.serverTime|Time is taken from the server, Riyadh time|الوقت يؤخذ من الخادم بتوقيت الرياض
+at.in|Check in|تسجيل الحضور
+at.out|Check out|تسجيل الانصراف
+at.wait|Recording…|جارٍ التسجيل…
+at.inDone|Check-in recorded at {t}|تم تسجيل حضورك الساعة {t}
+at.outDone|Check-out recorded at {t}|تم تسجيل انصرافك الساعة {t}
+at.outQ|Record your check-out now?|تسجيل الانصراف الآن؟
+at.outQD|The server time will be recorded. If you check out by mistake, ask HR to correct it.|سيُسجَّل وقت الخادم. إذا سجّلت بالخطأ اطلب من الموارد البشرية التصحيح.
+at.todaySched|Today's schedule|دوام اليوم
+at.noSched|No schedule assigned yet. Ask HR to assign one.|لم يُحدَّد لك جدول دوام بعد. اطلب من الموارد البشرية تحديده.
+at.restDay|Day off|يوم راحة
+at.firstIn|In|الحضور
+at.lastOut|Out|الانصراف
+at.worked|Worked|ساعات العمل
+at.expected|Expected|المطلوب
+at.late|Late|التأخير
+at.early|Left early|الانصراف المبكر
+at.ot|Overtime (calculated)|الإضافي (محسوب)
+at.otShort|Overtime|إضافي
+at.openNow|Checked in since {t}|داخل الدوام منذ {t}
+at.myMonth|My month|شهري
+at.date|Date|التاريخ
+at.day|Day|اليوم
+at.status|Status|الحالة
+at.sched|Schedule|الجدول
+at.notes|Notes|ملاحظات
+at.emp|Employee|الموظف
+at.noDays|No days to show.|لا توجد أيام لعرضها.
+at.locAsk|Your location is requested with each check-in and check-out. If you refuse, the record is still saved and marked "location not available".|يُطلب موقعك عند كل تسجيل. إذا رفضت يُحفظ التسجيل مع ملاحظة «الموقع غير متاح».
+at.notLinked|Your account is not linked to an employee record yet. HR links it from the users page.|حسابك غير مربوط بسجل موظف بعد. تربطه الموارد البشرية من صفحة المستخدمين.
+at.s.pending|Not yet|لم يسجّل بعد
+at.s.present|Present|حاضر
+at.s.absent|Absent|غائب
+at.s.leave|On leave|إجازة
+at.s.holiday|Holiday|عطلة رسمية
+at.s.rest|Day off|راحة
+at.s.unscheduled|No schedule|بلا جدول
+at.s.excused|Excused|غياب بعذر
+at.s.mission|Work mission|مهمة عمل
+at.f.late|Late {m}|تأخير {m}
+at.f.early|Early {m}|انصراف مبكر {m}
+at.f.missing|No check-out|بلا انصراف
+at.f.open|Inside|داخل الدوام
+at.f.ot|Overtime {m}|إضافي {m}
+at.f.adjusted|Corrected|معدّل
+at.k.present|Present|حاضرون
+at.k.late|Late|متأخرون
+at.k.absent|Absent|غائبون
+at.k.off|Leave / holiday|إجازة / عطلة
+at.k.pending|Not checked in yet|لم يسجّلوا بعد
+at.k.of|of {n}|من {n}
+at.boardEmpty|No employees in the attendance system yet. Office accounts appear here once each is linked to an employee record.|لا يوجد موظفون في نظام الحضور بعد. يظهر هنا كل حساب إداري بعد ربطه بسجل موظف.
+at.pickEmp|Choose an employee|اختر موظفاً
+at.sum.days|Working days|أيام العمل
+at.sum.present|Present|حضور
+at.sum.absent|Absences|غياب
+at.sum.late|Total late|مجموع التأخير
+at.sum.worked|Total worked|مجموع العمل
+at.sum.ot|Overtime (calculated)|الإضافي (محسوب)
+at.dayT|{n} — {d}|{n} — {d}
+at.punches|Records from the device|التسجيلات الأصلية
+at.noPunches|No check-in or check-out on this day.|لا يوجد تسجيل حضور أو انصراف في هذا اليوم.
+at.pk.in|In|حضور
+at.pk.out|Out|انصراف
+at.ip|Network address|عنوان الشبكة
+at.device|Device|الجهاز
+at.loc|Location|الموقع
+at.loc.off|Not requested|غير مطلوب
+at.loc.ok|Recorded (±{m} m)|مسجّل (±{m} م)
+at.loc.denied|Refused by the employee|رفض الموظف
+at.loc.unavailable|Not available|غير متاح
+at.loc.timeout|Not available (timed out)|غير متاح (انتهت المهلة)
+at.loc.unsupported|Not supported by the device|غير مدعوم في الجهاز
+at.skew|The device clock differed by {m}|ساعة الجهاز مختلفة بمقدار {m}
+at.adjT|Corrections|التصحيحات
+at.noAdj|No corrections.|لا توجد تصحيحات.
+at.adj.set_in|Check-in set to {t}|تعديل الحضور إلى {t}
+at.adj.set_out|Check-out set to {t}|تعديل الانصراف إلى {t}
+at.adj.status|Status set to: {s}|تعديل الحالة إلى: {s}
+at.adj.clear|Status set back to automatic|إرجاع الحالة للحساب التلقائي
+at.adj.void|Cancelled correction #{n}|إلغاء التصحيح رقم {n}
+at.adj.voided|Cancelled|ملغى
+at.adj.by|{n} · {t}|{n} · {t}
+at.fixIn|Correct check-in|تصحيح الحضور
+at.fixOut|Correct check-out|تصحيح الانصراف
+at.fixStatus|Change status|تغيير الحالة
+at.voidBtn|Cancel|إلغاء
+at.voidT|Cancel this correction|إلغاء هذا التصحيح
+at.voidD|The correction stays in the record marked as cancelled, and the day is recalculated without it.|يبقى التصحيح في السجل مع علامة «ملغى»، ويُعاد حساب اليوم بدونه.
+at.reason|Reason|السبب
+at.reasonH|Required. Kept with the record and in the audit log.|مطلوب، ويُحفظ مع السجل وفي سجل التدقيق.
+at.time|Time (Riyadh)|الوقت (بتوقيت الرياض)
+at.outNext|If the check-out time is earlier than the check-in time, it is counted on the next day.|إذا كان وقت الانصراف أقبل من وقت الحضور يُحسب في اليوم التالي.
+at.newStatus|New status|الحالة الجديدة
+at.st.clear|Automatic (from records)|تلقائي (حسب التسجيلات)
+at.fixDone|Correction saved|تم حفظ التصحيح
+at.ownNote|You cannot correct your own record.|لا يمكنك تصحيح سجلك الشخصي.
+at.origNote|Original records are never changed or deleted. Corrections are added as separate entries.|التسجيلات الأصلية لا تُعدّل ولا تُحذف، والتصحيح يُضاف كسجل مستقل.
+at.newSched|New schedule|جدول جديد
+at.editSched|Edit|تعديل
+at.schedName|Schedule name|اسم الجدول
+at.schedKind|Type|النوع
+at.kind.normal|Regular|عادي
+at.kind.ramadan|Ramadan|رمضان
+at.validFrom|Applies from|يسري من تاريخ
+at.validFromH|Days before this date keep the rules they had.|الأيام قبل هذا التاريخ تبقى على قواعدها السابقة.
+at.grace|Grace period (minutes)|فترة السماح (دقيقة)
+at.earlyGrace|Early leave allowance (minutes)|السماح بالانصراف المبكر (دقيقة)
+at.break|Break (minutes)|الاستراحة (دقيقة)
+at.breakPaid|Break is paid|الاستراحة مدفوعة
+at.breakH|An unpaid break is taken off days of five hours or more.|الاستراحة غير المدفوعة تُخصم من الأيام التي يبلغ فيها العمل خمس ساعات أو أكثر.
+at.workDay|Working day|يوم عمل
+at.from|From|من
+at.to|To|إلى
+at.ruleFrom|Rules since {d}|القواعد منذ {d}
+at.ruleNext|Changes on {d}|يتغير في {d}
+at.graceShort|Grace {n} min|سماح {n} د
+at.breakShort|Break {n} min|استراحة {n} د
+at.paid|paid|مدفوعة
+at.inactive|Inactive|غير مفعّل
+at.active|Active|مفعّل
+at.schedSaved|Schedule saved|تم حفظ الجدول
+at.peopleT|Employees|الموظفون
+at.peopleD|Office staff only. Couriers have their shifts in the courier app.|موظفو الإدارة فقط. المناديب لهم ورديات في تطبيق المندوب.
+at.linked|Linked to an account|مربوط بحساب
+at.unlinked|Not linked to an account|غير مربوط بحساب
+at.tracked|In the system|ضمن النظام
+at.untracked|Excluded|مستثنى
+at.noAssign|No schedule|بلا جدول
+at.since|since {d}|منذ {d}
+at.assign|Assign schedule|تعيين جدول
+at.assignT|Assign a schedule — {n}|تعيين جدول — {n}
+at.ramSched|Ramadan schedule|جدول رمضان
+at.ramDefault|The general Ramadan schedule|جدول رمضان العام
+at.assignDone|Schedule assigned|تم تعيين الجدول
+at.ramadanOn|Ramadan hours: yes|دوام رمضان: نعم
+at.ramadanOff|Ramadan hours: no|دوام رمضان: لا
+at.trackOff|Exclude|استثناء
+at.trackOn|Include|إدراج
+at.flagsDone|Saved|تم الحفظ
+at.calT|Official holidays and Ramadan|الإجازات الرسمية ورمضان
+at.calD|A holiday is not counted as absence. In a Ramadan period the Ramadan schedule applies.|العطلة الرسمية لا تُحسب غياباً، وفي فترة رمضان يُطبّق جدول رمضان.
+at.calAdd|Add|إضافة
+at.calKind|Type|النوع
+at.cal.holiday|Official holiday|إجازة رسمية
+at.cal.ramadan|Ramadan period|فترة رمضان
+at.calName|Name|الاسم
+at.calEmpty|Nothing added yet.|لم يُضف شيء بعد.
+at.calCancel|Cancel|إلغاء
+at.calCancelled|Cancelled|ملغاة
+at.calCancelT|Cancel this period|إلغاء هذه الفترة
+at.calDone|Saved and the days recalculated|تم الحفظ وأُعيد حساب الأيام
+at.setT|Settings|الإعدادات
+at.set.location|Location with check-in|الموقع عند التسجيل
+at.set.locOff|Not requested (work is online)|غير مطلوب (الدوام أونلاين)
+at.set.locAsk|Ask the device for it|يُطلب من الجهاز
+at.set.locH|The network address and the device type are always recorded.|عنوان الشبكة ونوع الجهاز يُسجّلان دائماً.
+at.set.ot|Minimum overtime counted (minutes)|أقل إضافي يُحتسب (دقيقة)
+at.set.absent|Mark absent after the end of the schedule by (minutes)|يُسجَّل الغياب بعد نهاية الدوام بـ (دقيقة)
+at.set.ram|General Ramadan schedule|جدول رمضان العام
+at.set.none|None|لا يوجد
+at.save|Save|حفظ
+at.auditT|Audit log|سجل التدقيق
+at.auditD|Every correction and settings change, with who and when. Lines are chained, so a change made outside the system shows up.|كل تصحيح وتغيير إعدادات مع من نفّذه ومتى. الأسطر مترابطة، فأي تعديل من خارج النظام يظهر عند الفحص.
+at.auditCheck|Check the log|فحص السجل
+at.auditOk|The audit log is intact|سجل التدقيق سليم
+at.auditBad|The audit log is broken at line {n}|سجل التدقيق مكسور عند السطر {n}
+at.auditEmpty|No entries yet.|لا توجد إدخالات بعد.
+at.ac.adjust|Correction|تصحيح
+at.ac.void|Correction cancelled|إلغاء تصحيح
+at.ac.assign|Schedule assigned|تعيين جدول
+at.ac.schedule_new|New schedule|جدول جديد
+at.ac.schedule_change|Schedule changed|تعديل جدول
+at.ac.calendar_add|Calendar period added|إضافة فترة للتقويم
+at.ac.calendar_cancel|Calendar period cancelled|إلغاء فترة من التقويم
+at.ac.employee_flags|Employee settings|إعدادات موظف
+at.ac.setting|Setting changed|تغيير إعداد
+at.err.open|You are already checked in.|لديك حضور مسجّل بالفعل.
+at.err.notOpen|There is no open check-in to close.|لا يوجد حضور مفتوح لتسجيل الانصراف.
+at.err.tooSoon|Please wait a minute before recording again.|انتظر دقيقة قبل التسجيل مرة أخرى.
+at.err.stale|Your last check-in was more than 16 hours ago. Check in again, and ask HR to correct the missing check-out.|آخر حضور لك مضى عليه أكثر من 16 ساعة. سجّل حضوراً جديداً واطلب من الموارد البشرية تصحيح الانصراف الناقص.
+at.err.noEmp|Your account is not linked to an employee record.|حسابك غير مربوط بسجل موظف.
+at.err.notTracked|You are not included in the attendance system.|أنت غير مُدرج في نظام الحضور.
+at.err.reason|Write the reason (at least 3 characters).|اكتب السبب (3 أحرف على الأقل).
+at.err.time|The time is not valid for this day.|الوقت غير صالح لهذا اليوم.
+at.err.date|The date is not valid.|التاريخ غير صالح.
+at.err.status|Choose a status.|اختر الحالة.
+at.err.past|A rule already in force in the past cannot be rewritten. Choose today or a later date.|لا يمكن تعديل قاعدة سارية في الماضي. اختر تاريخ اليوم أو بعده.
+at.err.days|Check the working days and times.|راجع أيام العمل والأوقات.
+at.err.dates|Check the dates (60 days at most).|راجع التواريخ (60 يوماً كحد أقصى).
+at.err.name|Write a name.|اكتب اسماً.
+at.err.schedule|Choose an active schedule.|اختر جدولاً مفعّلاً.
+at.err.employee|This employee is not in the attendance system.|هذا الموظف غير مُدرج في نظام الحضور.
+at.err.already|This correction is already cancelled.|هذا التصحيح ملغى بالفعل.
+at.err.value|The value is not valid.|القيمة غير صالحة.
+at.err.own|You cannot correct your own record.|لا يمكنك تصحيح سجلك الشخصي.
+at.err.fail|Something went wrong. Try again.|حدث خطأ، حاول مرة أخرى.
+at.err.net|No connection. Nothing was recorded; try again.|لا يوجد اتصال، لم يُسجَّل شيء. حاول مرة أخرى.
+`);
+
+/* ---------- state and loading ---------- */
+const ATT = { me: null, meBusy: false, meTry: 0, meAt: 0, who: null, skew: 0, L: {}, month: '', recEmp: '', recMonth: '', boardD: '', punching: false };
+const ATT_TZ = 'Asia/Riyadh';
+function attReset() { Object.assign(ATT, { me: null, meBusy: false, meTry: 0, meAt: 0, L: {}, month: '', recEmp: '', recMonth: '', boardD: '', punching: false }); ATT.who = CUR; delete UI.tab.attendance; }
+const attLvl = l => RANK[lvl('attendance')] >= RANK[l];
+const attMine = () => !!(ATT.me && ATT.me.tracked);
+function canAtt() {
+  if (COURIER || !SRV.on) return false;
+  if (ATT.who !== CUR) attReset();
+  if (!ATT.me && SRV.me && !SRV.me.must && !ATT.meBusy && Date.now() - (ATT.meTry || 0) > 30000) { ATT.meTry = Date.now(); setTimeout(attMeLoad, 0); }
+  return attLvl('view') || attMine();
+}
+async function attMeLoad() {
+  if (!SRV.on || COURIER || !sb || ATT.meBusy) return;
+  ATT.meBusy = true;
+  try {
+    const r = await sb.rpc('att_me');
+    if (!r.error && r.data) {
+      const was = canView('attendance');
+      ATT.me = r.data; ATT.meAt = Date.now();
+      if (r.data.now) ATT.skew = Date.parse(r.data.now) - Date.now();
+      ATT.meBusy = false;
+      if (was !== canView('attendance')) applyShell();
+      if (UI.page === 'attendance') render();
+      return;
+    }
+  } catch (e) {}
+  ATT.meBusy = false;
+}
+/* one loader per key: a key is fetched once, kept, and dropped when its data changes */
+function attNeed(key, fn) {
+  const s = ATT.L[key]; if (s) return s;
+  const o = ATT.L[key] = { busy: true };
+  fn().then(data => { if (ATT.L[key] === o) ATT.L[key] = { data, at: Date.now() }; if (UI.page === 'attendance') render(); },
+    () => { if (ATT.L[key] === o) ATT.L[key] = { err: true, at: Date.now() }; if (UI.page === 'attendance') render(); });
+  return o;
+}
+const attDrop = (...pre) => Object.keys(ATT.L).forEach(k => { if (pre.some(p => k.startsWith(p))) delete ATT.L[k]; });
+async function attQ(fn, args) { const r = await sb.rpc(fn, args); if (r.error) throw r.error; return r.data; }
+async function attSel(q) { const r = await q; if (r.error) throw r.error; return r.data || []; }
+function attErr(e) {
+  const m = String((e && e.message) || '');
+  if (m === 'own record') return t('at.err.own');
+  if (e && e.code === '42501') return t('err.noaccess');
+  const k = { open: 'open', not_open: 'notOpen', too_soon: 'tooSoon', stale: 'stale', no_employee: 'noEmp', not_tracked: 'notTracked', reason: 'reason', time: 'time', date: 'date', status: 'status',
+    past: 'past', days: 'days', dates: 'dates', name: 'name', schedule: 'schedule', employee: 'employee', already: 'already', value: 'value', kind: 'fail', 'not found': 'fail' }[m];
+  return t('at.err.' + (k || 'fail'));
+}
+/* a call that changes something: a refused call shows its reason; a lost connection returns 'net' */
+async function attDo(fn, args) {
+  try { const r = await sb.rpc(fn, args); if (r.error) { toast(attErr(r.error), 'bad'); return null; } return { data: r.data }; }
+  catch (e) { return 'net'; }
+}
+
+/* ---------- formatting (always Riyadh time) ---------- */
+const attTime = ts => (ts ? new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ATT_TZ }).format(new Date(ts)) : '—');
+const attStamp = ts => (ts ? new Intl.DateTimeFormat(locale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ATT_TZ }).format(new Date(ts)) : '—');
+const attMin = m => { m = Math.max(0, Math.round(Number(m) || 0)); const h = Math.floor(m / 60), r = m % 60; return LANG === 'ar' ? (h ? `${h}:${pad(r)} س` : `${r} د`) : (h ? `${h}h ${pad(r)}m` : `${r}m`); };
+const attDow = d => new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(pdate(d));
+const attWeekday = i => attDow(iso(new Date(2026, 10, 29 + i)));   /* 29 Nov 2026 is a Sunday */
+const attMonthName = m => new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(pdate(m + '-01'));
+const attMonthAdd = (m, k) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + k, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+const attToday = () => (ATT.me && ATT.me.today) || new Intl.DateTimeFormat('en-CA', { timeZone: ATT_TZ }).format(new Date());
+const attRiyadhHM = ts => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ATT_TZ }).format(new Date(ts));
+const ATT_TONE = { present: 'ok', absent: 'bad', pending: 'warn', leave: 'info', holiday: 'info', excused: 'info', mission: 'info', rest: '', unscheduled: '' };
+const attStChip = s => chip(t('at.s.' + s), ATT_TONE[s] || '');
+function attSchedText(s) { if (!s) return t('at.s.unscheduled'); if (!s.work) return t('at.restDay'); return `${s.start}–${s.end}`; }
+function attFlags(d) {
+  if (!d) return '';
+  return [d.late_min ? chip(t('at.f.late', { m: attMin(d.late_min) }), 'warn') : '', d.early_min ? chip(t('at.f.early', { m: attMin(d.early_min) }), 'warn') : '',
+    d.missing_out ? chip(t('at.f.missing'), 'bad') : '', d.open ? chip(t('at.f.open'), 'ok') : '', d.ot_min ? chip(t('at.f.ot', { m: attMin(d.ot_min) }), 'info') : '',
+    d.adjusted ? chip(t('at.f.adjusted'), '') : ''].join('');
+}
+function attUA(ua) {
+  if (!ua) return '—';
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return [br, os].filter(Boolean).join(' · ') || ua.slice(0, 40);
+}
+const attCanFix = empId => attLvl('edit') && (!(ATT.me && ATT.me.emp && ATT.me.emp.id === empId) || user().role === 'ceo');
+const attLoading = () => card(`<p class="mut" style="padding:14px 4px">${esc(t('at.loading'))}</p>`);
+const attFailed = key => `<div class="note warn">${ic('alert')}<div>${esc(t('at.loadFail'))} ${btn('attRetry', t('at.retry'), { cls: 'sm', icon: 'refresh', data: { k: key } })}</div></div>`;
+A_.attRetry = d => { attDrop(d.k); render(); };
+
+/* ---------- the page ---------- */
+function attTabs() {
+  const tabs = [];
+  if (attMine()) tabs.push(['me', t('at.tab.me')]);
+  if (attLvl('view')) tabs.push(['today', t('at.tab.today')], ['records', t('at.tab.records')]);
+  if (attLvl('full')) tabs.push(['sched', t('at.tab.sched')]);
+  if (attLvl('view')) tabs.push(['setup', t('at.tab.setup')]);
+  return tabs;
+}
+function pgAttendance() {
+  if (ATT.who !== CUR) attReset();
+  if (!ATT.me) { if (!ATT.meBusy) setTimeout(attMeLoad, 0); return `<div class="pg">${phead(t('page.attendance'), t('at.desc'))}${attLoading()}</div>`; }
+  const tabs = attTabs();
+  if (!tabs.length) return `<div class="pg">${phead(t('page.attendance'), t('at.desc'))}<div class="note info">${ic('info')}<div>${esc(t('at.notLinked'))}</div></div></div>`;
+  let tab = UI.tab.attendance; if (!tabs.some(x => x[0] === tab)) tab = UI.tab.attendance = tabs[0][0];
+  const body = tab === 'me' ? attMeHTML() : tab === 'today' ? attBoardHTML() : tab === 'records' ? attRecHTML() : tab === 'sched' ? attSchedHTML() : attSetupHTML();
+  return `<div class="pg">${phead(t('page.attendance'), t('at.desc'), btn('attRefresh', t('at.refresh'), { icon: 'refresh' }))}${tabs.length > 1 ? tabsBar('attendance', tabs) : ''}${body}</div>`;
+}
+VIEWS.attendance = pgAttendance;
+A_.attRefresh = () => { ATT.L = {}; ATT.me = null; attMeLoad(); render(); };
+
+/* ---------- my attendance ---------- */
+function attMeHTML() {
+  const m = ATT.me, d = m.day || {}, rule = m.rule, open = m.open;
+  const now = Date.now() + ATT.skew;
+  const sched = !rule ? `<span class="mut">${esc(t('at.noSched'))}</span>` : `<b class="attt">${esc(attSchedText(rule))}</b> <span class="mut sm">${esc(rule.name || '')}</span>`;
+  const big = ATT.punching ? `<button type="button" class="btn pri attbig" disabled>${esc(t('at.wait'))}</button>`
+    : open ? btn('attPunch', t('at.out'), { cls: 'bad attbig', icon: 'arrow-left', data: { k: 'out' } }) : btn('attPunch', t('at.in'), { cls: 'pri attbig', icon: 'arrow-right', data: { k: 'in' } });
+  const top = card(`<div class="attme">
+    <div class="attclock"><b id="attClock" class="attt">${esc(attTime(now))}</b><span>${esc(new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(pdate(m.today)))}</span><small>${esc(t('at.serverTime'))}</small></div>
+    <div class="attinfo">
+      <div class="row"><span class="mut">${esc(t('at.todaySched'))}:</span> ${sched}</div>
+      <div class="row">${d.status ? attStChip(d.status) : ''}${attFlags(Object.assign({}, d, { open: false }))}${open ? chip(t('at.openNow', { t: attTime(open.at) }), 'ok') : ''}</div>
+      <div class="row attnums"><span>${esc(t('at.firstIn'))} <b class="attt">${esc(attTime(d.first_in))}</b></span><span>${esc(t('at.lastOut'))} <b class="attt">${esc(open ? '—' : attTime(d.last_out))}</b></span><span>${esc(t('at.worked'))} <b>${esc(attMin(d.worked_min))}</b></span></div>
+    </div>
+    <div class="attbtnw">${big}</div>
+  </div>${m.location === 'ask' ? `<div class="note info" style="margin-top:14px">${ic('info')}<div>${esc(t('at.locAsk'))}</div></div>` : ''}`);
+  if (!ATT.month) ATT.month = m.today.slice(0, 7);
+  const key = 'my:' + ATT.month, s = attNeed(key, () => attQ('att_month', { p_emp: null, p_month: ATT.month + '-01' }));
+  const head = chead(t('at.myMonth'), '', attMonthNav('my', ATT.month));
+  const list = s.busy ? `<p class="mut">${esc(t('at.loading'))}</p>` : s.err ? attFailed(key) : attDaysTable(s.data, m.emp.id);
+  return top + `<div class="mt">${card(head + list)}</div>`;
+}
+function attMonthNav(which, mo) {
+  const max = attToday().slice(0, 7);
+  return `<div class="attmonth">${btn('attMonth', '', { cls: 'sm', icon: LANG === 'ar' ? 'arrow-right' : 'arrow-left', data: { w: which, s: -1 }, title: '' })}<b>${esc(attMonthName(mo))}</b>${mo < max ? btn('attMonth', '', { cls: 'sm', icon: LANG === 'ar' ? 'arrow-left' : 'arrow-right', data: { w: which, s: 1 } }) : ''}</div>`;
+}
+A_.attMonth = d => { const k = d.w === 'my' ? 'month' : 'recMonth'; ATT[k] = attMonthAdd(ATT[k], Number(d.s)); render(); };
+function attDaysTable(data, empId) {
+  const days = ((data && data.days) || []).slice().reverse();
+  if (!days.length) return `<p class="mut" style="padding:14px 4px">${esc(t('at.noDays'))}</p>`;
+  return `<div class="tw"><table class="atttbl"><thead><tr><th>${esc(t('at.date'))}</th><th>${esc(t('at.sched'))}</th><th>${esc(t('at.status'))}</th><th>${esc(t('at.firstIn'))}</th><th>${esc(t('at.lastOut'))}</th><th>${esc(t('at.worked'))}</th><th>${esc(t('at.notes'))}</th></tr></thead><tbody>${days.map(d => `<tr class="attrow" data-act="attDay" data-e="${esc(empId)}" data-d="${esc(d.d)}"><td><b>${esc(attDow(d.d))}</b> <span class="mut">${esc(fmtDate(d.d))}</span></td><td class="attt">${esc(attSchedText(d.sched))}</td><td>${attStChip(d.status)}</td><td class="attt">${esc(attTime(d.first_in))}</td><td class="attt">${esc(d.open ? '—' : attTime(d.last_out))}</td><td>${esc(d.worked_min ? attMin(d.worked_min) : '—')}</td><td><div class="attchips">${attFlags(d)}</div></td></tr>`).join('')}</tbody></table></div>`;
+}
+function attKey() { try { return crypto.randomUUID(); } catch (e) { return Date.now().toString(36) + Math.random().toString(36).slice(2); } }
+function attDev() { try { let v = localStorage.getItem('or_att_dev'); if (!v) { v = attKey(); localStorage.setItem('or_att_dev', v); } return v; } catch (e) { return ''; } }
+function attGeo() {
+  return new Promise(res => {
+    if (!navigator.geolocation) { res({ loc: 'unsupported' }); return; }
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    setTimeout(() => fin({ loc: 'timeout' }), 10000);
+    try { navigator.geolocation.getCurrentPosition(p => fin({ loc: 'ok', lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+      e => fin({ loc: e && e.code === 1 ? 'denied' : e && e.code === 3 ? 'timeout' : 'unavailable' }), { enableHighAccuracy: false, timeout: 9000, maximumAge: 60000 }); }
+    catch (e) { fin({ loc: 'unavailable' }); }
+  });
+}
+A_.attPunch = d => {
+  if (d.k === 'out') { confirmBox({ title: t('at.outQ'), text: t('at.outQD'), ok: t('at.out'), danger: false, onOk: () => attPunch('out') }); return; }
+  attPunch('in');
+};
+async function attPunch(kind) {
+  if (ATT.punching) return;
+  ATT.punching = true; render();
+  const p = { idem: attKey(), client_at: new Date().toISOString(), device: attDev() };
+  if (ATT.me && ATT.me.location === 'ask') Object.assign(p, await attGeo());
+  let r = await attDo('att_punch', { p_kind: kind, p });
+  if (r === 'net') { await new Promise(z => setTimeout(z, 1500)); r = await attDo('att_punch', { p_kind: kind, p }); }   /* same key: never recorded twice */
+  ATT.punching = false;
+  if (r === 'net') toast(t('at.err.net'), 'bad');
+  else if (r) { toast(t(kind === 'in' ? 'at.inDone' : 'at.outDone', { t: attTime(r.data.punch.at) })); attDrop('my:', 'board:', 'rec:'); }
+  ATT.me = null; await attMeLoad(); render();
+}
+setInterval(() => {
+  const el = document.getElementById('attClock'); if (el) el.textContent = attTime(Date.now() + ATT.skew);
+  if (UI.page === 'attendance' && SRV.on && ATT.me && !ATT.meBusy && !ATT.punching && !document.hidden && Date.now() - ATT.meAt > 120000) attMeLoad();
+}, 10000);
+
+/* ---------- the daily board ---------- */
+function attBoardHTML() {
+  if (!ATT.boardD) ATT.boardD = attToday();
+  const key = 'board:' + ATT.boardD, s = attNeed(key, () => attQ('att_board', { p_d: ATT.boardD }));
+  const pick = `<div class="attbar"><label class="attdate"><span class="mut">${esc(t('at.date'))}</span><input type="date" class="in" data-attf="boardD" value="${esc(ATT.boardD)}" max="${esc(attToday())}"></label></div>`;
+  if (s.busy) return pick + attLoading();
+  if (s.err) return pick + attFailed(key);
+  const rows = s.data.rows || [];
+  if (!rows.length) return pick + card(emptyState(t('page.attendance'), t('at.boardEmpty')));
+  const st = r => (r.day || {}).status;
+  const n = { present: rows.filter(r => st(r) === 'present').length, late: rows.filter(r => (r.day || {}).late_min > 0).length, absent: rows.filter(r => st(r) === 'absent').length,
+    off: rows.filter(r => ['leave', 'holiday', 'excused', 'mission'].includes(st(r))).length, pending: rows.filter(r => st(r) === 'pending').length };
+  const tiles = [['t-ok', 'circle-check', 'at.k.present', n.present], ['t-warn', 'clock', 'at.k.late', n.late], ['t-bad', 'alert', 'at.k.absent', n.absent], ['t-info', 'calendar', 'at.k.off', n.off]];
+  const kpis = `<div class="grid g4 stag">${tiles.map(([tone, i, k, v]) => `<div class="card glass spot kpi ${tone}"><div class="top"><span>${esc(t(k))}</span><span class="orb">${ic(i)}</span></div><div class="num">${esc(String(v))}</div><div class="foot">${esc(t('at.k.of', { n: rows.length }))}</div></div>`).join('')}</div>`;
+  const table = `<div class="tw"><table class="atttbl"><thead><tr><th>${esc(t('at.emp'))}</th><th>${esc(t('at.sched'))}</th><th>${esc(t('at.status'))}</th><th>${esc(t('at.firstIn'))}</th><th>${esc(t('at.lastOut'))}</th><th>${esc(t('at.worked'))}</th><th>${esc(t('at.notes'))}</th></tr></thead><tbody>${rows.map(r => { const d = r.day || {}; return `<tr class="attrow" data-act="attDay" data-e="${esc(r.emp_id)}" data-d="${esc(ATT.boardD)}"><td><div class="person">${avatar(r.name || r.emp_id)}<div><b>${esc(r.name || r.emp_id)}</b><small>${esc([r.job, r.dept].filter(Boolean).join(' · '))}</small></div></div></td><td class="attt">${esc(attSchedText(d.sched))}</td><td>${d.status ? attStChip(d.status) : '—'}</td><td class="attt">${esc(attTime(d.first_in))}</td><td class="attt">${esc(d.open ? '—' : attTime(d.last_out))}</td><td>${esc(d.worked_min ? attMin(d.worked_min) : '—')}</td><td><div class="attchips">${attFlags(d)}</div></td></tr>`; }).join('')}</tbody></table></div>`;
+  return pick + kpis + (n.pending ? `<div class="note warn mt">${ic('clock')}<div>${esc(t('at.k.pending'))}: <b>${n.pending}</b></div></div>` : '') + `<div class="mt">${card(table)}</div>`;
+}
+
+/* ---------- records: one employee, one month ---------- */
+function attPeople() { return attNeed('people', () => attQ('att_people')); }
+function attRecHTML() {
+  const ps = attPeople();
+  if (ps.busy) return attLoading();
+  if (ps.err) return attFailed('people');
+  const list = (ps.data || []).filter(p => p.linked || p.assign);
+  if (!ATT.recMonth) ATT.recMonth = attToday().slice(0, 7);
+  if (!list.some(p => p.emp_id === ATT.recEmp)) ATT.recEmp = (list[0] || {}).emp_id || '';
+  const sel = `<div class="attbar"><label class="attdate"><span class="mut">${esc(t('at.emp'))}</span><select class="in" data-attf="recEmp">${list.length ? list.map(p => `<option value="${esc(p.emp_id)}" ${p.emp_id === ATT.recEmp ? 'selected' : ''}>${esc(p.name || p.emp_id)}${p.dept ? ' — ' + esc(p.dept) : ''}</option>`).join('') : `<option value="">${esc(t('at.pickEmp'))}</option>`}</select></label>${attMonthNav('rec', ATT.recMonth)}</div>`;
+  if (!ATT.recEmp) return sel + card(emptyState(t('page.attendance'), t('at.boardEmpty')));
+  const key = 'rec:' + ATT.recEmp + ':' + ATT.recMonth, s = attNeed(key, () => attQ('att_month', { p_emp: ATT.recEmp, p_month: ATT.recMonth + '-01' }));
+  if (s.busy) return sel + attLoading();
+  if (s.err) return sel + attFailed(key);
+  const days = s.data.days || [], sum = (f, k) => days.filter(f).reduce((a, d) => a + (k ? d[k] || 0 : 1), 0);
+  const tiles = [['at.sum.days', sum(d => d.expected_min > 0 && !['leave', 'holiday'].includes(d.status))], ['at.sum.present', sum(d => d.status === 'present')], ['at.sum.absent', sum(d => d.status === 'absent')],
+    ['at.sum.late', attMin(sum(() => true, 'late_min'))], ['at.sum.worked', attMin(sum(() => true, 'worked_min'))], ['at.sum.ot', attMin(sum(() => true, 'ot_min'))]];
+  const sums = `<div class="attsums">${tiles.map(([k, v]) => `<div><span>${esc(t(k))}</span><b>${esc(String(v))}</b></div>`).join('')}</div>`;
+  return sel + card(sums + attDaysTable(s.data, ATT.recEmp));
+}
+document.addEventListener('change', e => {
+  const el = e.target.closest && e.target.closest('[data-attf]'); if (!el) return;
+  const k = el.dataset.attf;
+  if (k === 'boardD') { if (el.value && el.value <= attToday()) { ATT.boardD = el.value; render(); } }
+  else if (k === 'recEmp') { ATT.recEmp = el.value; render(); }
+});
+
+/* ---------- one day in detail, with corrections ---------- */
+A_.attDay = d => attDayOpen(d.e, d.d);
+async function attDayOpen(empId, day) {
+  let x; try { x = await attQ('att_day', { p_emp: empId, p_d: day }); } catch (e) { toast(attErr(e), 'bad'); return; }
+  const dy = x.day || {}, emp = x.emp || {}, fix = attCanFix(empId);
+  const voided = new Set((x.adjust || []).filter(a => a.kind === 'void').map(a => Number(a.value.id)));
+  const punches = (x.punches || []).length ? `<div class="attlist">${x.punches.map(p => {
+    const loc = p.loc === 'ok' ? t('at.loc.ok', { m: nf(p.acc || 0) }) : t('at.loc.' + (p.loc || 'off'));
+    const skew = p.skew_s !== null && p.skew_s !== undefined && Math.abs(p.skew_s) >= 120 ? chip(t('at.skew', { m: attMin(Math.abs(p.skew_s) / 60) }), 'warn') : '';
+    return `<div><div class="attli">${chip(t('at.pk.' + p.kind), p.kind === 'in' ? 'ok' : '')}<b class="attt">${esc(attStamp(p.at))}</b>${skew}</div><small class="mut">${esc(t('at.ip'))}: <span class="attt">${esc(p.ip || '—')}</span> · ${esc(t('at.device'))}: ${esc(attUA(p.ua))} · ${esc(t('at.loc'))}: ${esc(loc)}</small></div>`;
+  }).join('')}</div>` : `<p class="mut">${esc(t('at.noPunches'))}</p>`;
+  const adjText = a => a.kind === 'set_in' ? t('at.adj.set_in', { t: attStamp(a.value.at) }) : a.kind === 'set_out' ? t('at.adj.set_out', { t: attStamp(a.value.at) })
+    : a.kind === 'status' ? (a.value.status === 'clear' ? t('at.adj.clear') : t('at.adj.status', { s: t('at.s.' + a.value.status) })) : t('at.adj.void', { n: a.value.id });
+  const adjs = (x.adjust || []).length ? `<div class="attlist">${x.adjust.map(a => `<div><div class="attli"><span class="mut">#${esc(a.id)}</span><b>${esc(adjText(a))}</b>${voided.has(Number(a.id)) ? chip(t('at.adj.voided'), '') : ''}${fix && a.kind !== 'void' && !voided.has(Number(a.id)) ? btn('attVoid', t('at.voidBtn'), { cls: 'sm', data: { id: a.id, e: empId, d: day } }) : ''}</div><small class="mut">${esc(a.reason)} — ${esc(t('at.adj.by', { n: a.by_name || '—', t: attStamp(a.at) }))}</small></div>`).join('')}</div>` : `<p class="mut">${esc(t('at.noAdj'))}</p>`;
+  const sumRow = `<div class="attsums">${[['at.status', null], ['at.firstIn', attTime(dy.first_in)], ['at.lastOut', dy.open ? '—' : attTime(dy.last_out)], ['at.worked', attMin(dy.worked_min)], ['at.expected', attMin(dy.expected_min)], ['at.sched', attSchedText(dy.sched)]]
+    .map(([k, v]) => `<div><span>${esc(t(k))}</span>${v === null ? (dy.status ? attStChip(dy.status) : '—') : `<b class="attt">${esc(v)}</b>`}</div>`).join('')}</div><div class="attchips" style="margin:8px 0 4px">${attFlags(dy)}</div>`;
+  const acts = fix ? `<div class="attacts">${btn('attFix', t('at.fixIn'), { cls: 'sm', icon: 'edit', data: { k: 'set_in', e: empId, d: day } })}${btn('attFix', t('at.fixOut'), { cls: 'sm', icon: 'edit', data: { k: 'set_out', e: empId, d: day } })}${btn('attFix', t('at.fixStatus'), { cls: 'sm', icon: 'edit', data: { k: 'status', e: empId, d: day } })}</div>`
+    : attLvl('edit') && x.own ? `<div class="note info">${ic('info')}<div>${esc(t('at.ownNote'))}</div></div>` : '';
+  openModal({ title: t('at.dayT', { n: emp.name || empId, d: `${attDow(day)} ${fmtDate(day)}` }), desc: [emp.job, emp.dept].filter(Boolean).join(' · '), size: 'lg', cancel: t('act.close'),
+    body: `${sumRow}${acts}<h4 class="atth">${esc(t('at.punches'))}</h4>${punches}<h4 class="atth">${esc(t('at.adjT'))}</h4>${adjs}<p class="mut sm" style="margin-top:14px">${esc(t('at.origNote'))}</p>` });
+  ATT.dayCtx = { empId, day, first: dy.first_in };
+}
+A_.attFix = d => {
+  const ctx = ATT.dayCtx || {}, k = d.k;
+  const fields = k === 'status'
+    ? [{ id: 'st', label: t('at.newStatus'), type: 'select', req: true, wide: true, opts: [['absent', t('at.s.absent')], ['excused', t('at.s.excused')], ['mission', t('at.s.mission')], ['clear', t('at.st.clear')]] }]
+    : [{ id: 'tm', label: t('at.time'), type: 'time', req: true, wide: true, value: k === 'set_in' && ctx.first ? attRiyadhHM(ctx.first) : '', hint: k === 'set_out' ? t('at.outNext') : '' }];
+  fields.push({ id: 'reason', label: t('at.reason'), type: 'textarea', req: true, wide: true, max: 500, hint: t('at.reasonH') });
+  openModal({ title: t(k === 'set_in' ? 'at.fixIn' : k === 'set_out' ? 'at.fixOut' : 'at.fixStatus'), desc: `${attDow(d.d)} ${fmtDate(d.d)}`, size: 'sm', fields,
+    onSubmit: v => {
+      if (v.reason.trim().length < 3) return t('at.err.reason');
+      let value;
+      if (k === 'status') value = { status: v.st };
+      else {
+        let day = d.d;
+        if (k === 'set_out' && ctx.first && v.tm < attRiyadhHM(ctx.first)) { const n = pdate(d.d); n.setDate(n.getDate() + 1); day = iso(n); }
+        value = { at: `${day}T${v.tm}:00+03:00` };
+      }
+      (async () => { const r = await attDo('att_adjust_add', { p_emp: d.e, p_d: d.d, p_kind: k, p_value: value, p_reason: v.reason.trim() }); if (r === 'net') toast(t('at.err.fail'), 'bad');
+        if (r && r !== 'net') { toast(t('at.fixDone')); attDrop('board:', 'rec:', 'my:', 'audit'); render(); attDayOpen(d.e, d.d); } })();
+      return true;
+    } });
+};
+A_.attVoid = d => {
+  openModal({ title: t('at.voidT'), desc: t('at.voidD'), size: 'sm', danger: true, submit: t('at.voidBtn'), fields: [{ id: 'reason', label: t('at.reason'), type: 'textarea', req: true, wide: true, max: 500, hint: t('at.reasonH') }],
+    onSubmit: v => {
+      if (v.reason.trim().length < 3) return t('at.err.reason');
+      (async () => { const r = await attDo('att_adjust_void', { p_id: Number(d.id), p_reason: v.reason.trim() }); if (r === 'net') toast(t('at.err.fail'), 'bad');
+        if (r && r !== 'net') { toast(t('at.fixDone')); attDrop('board:', 'rec:', 'my:', 'audit'); render(); attDayOpen(d.e, d.d); } })();
+      return true;
+    } });
+};
+
+/* ---------- schedules and who works on which ---------- */
+function attSchedData() {
+  return attNeed('sched', async () => {
+    const [s, r] = await Promise.all([attSel(sb.from('att_schedules').select('*').order('id')), attSel(sb.from('att_rules').select('*').order('valid_from'))]);
+    return { scheds: s, rules: r };
+  });
+}
+function attRuleAt(rules, sid, d) { return rules.filter(r => r.schedule_id === sid && r.valid_from <= d).pop() || null; }
+function attSchedHTML() {
+  const s = attSchedData(), ps = attPeople();
+  if (s.busy || ps.busy) return attLoading();
+  if (s.err) return attFailed('sched');
+  if (ps.err) return attFailed('people');
+  const td = attToday(), { scheds, rules } = s.data;
+  const cards = scheds.map(sc => {
+    const r = attRuleAt(rules, sc.id, td), next = rules.find(x => x.schedule_id === sc.id && x.valid_from > td);
+    const days = r ? `<div class="attweek">${r.days.map((x, i) => `<div class="${x.work ? '' : 'off'}"><small>${esc(attWeekday(i))}</small><b class="attt">${x.work ? esc(x.start) + '<br>' + esc(x.end) : esc(t('at.restDay'))}</b></div>`).join('')}</div>` : '';
+    const meta = r ? [t('at.graceShort', { n: r.grace_min }), r.break_min ? t('at.breakShort', { n: r.break_min }) + (r.break_paid ? ' · ' + t('at.paid') : '') : ''].filter(Boolean).join(' · ') : '';
+    return card(chead(sc.name, r ? t('at.ruleFrom', { d: fmtDate(r.valid_from) }) + (meta ? ' · ' + meta : '') : '', `<div class="attchips">${chip(t('at.kind.' + sc.kind), sc.kind === 'ramadan' ? 'info' : '')}${sc.active ? '' : chip(t('at.inactive'), '')}${next ? chip(t('at.ruleNext', { d: fmtDate(next.valid_from) }), 'warn') : ''}${btn('attSchedEdit', t('at.editSched'), { cls: 'sm', icon: 'edit', data: { id: sc.id } })}</div>`) + days);
+  }).join('');
+  const schName = id => (scheds.find(x => x.id === id) || {}).name || '—';
+  const people = (ps.data || []);
+  const ptable = people.length ? `<div class="tw"><table class="atttbl"><tbody>${people.map(p => `<tr><td><div class="person">${avatar(p.name || p.emp_id)}<div><b>${esc(p.name || p.emp_id)}</b><small>${esc([p.emp_id, p.dept].filter(Boolean).join(' · '))}</small></div></div></td>
+    <td>${p.linked ? chip(t('at.linked'), 'ok') : chip(t('at.unlinked'), '')}${p.tracked ? '' : ' ' + chip(t('at.untracked'), 'warn')}</td>
+    <td>${p.assign ? `<b>${esc(schName(p.assign.schedule_id))}</b> <small class="mut">${esc(t('at.since', { d: fmtDate(p.assign.valid_from) }))}</small>` : `<span class="mut">${esc(t('at.noAssign'))}</span>`}${p.next ? `<div class="sm mut">${esc(t('at.ruleNext', { d: fmtDate(p.next.valid_from) }))}: ${esc(schName(p.next.schedule_id))}</div>` : ''}</td>
+    <td><div class="attchips">${btn('attAssign', t('at.assign'), { cls: 'sm pri', data: { e: p.emp_id } })}${btn('attFlag', p.ramadan ? t('at.ramadanOn') : t('at.ramadanOff'), { cls: 'sm', data: { e: p.emp_id, k: 'ramadan' } })}${btn('attFlag', p.tracked ? t('at.trackOff') : t('at.trackOn'), { cls: 'sm', data: { e: p.emp_id, k: 'tracked' } })}</div></td></tr>`).join('')}</tbody></table></div>` : `<p class="mut">${esc(t('at.boardEmpty'))}</p>`;
+  return `<div class="attbar">${btn('attSchedEdit', t('at.newSched'), { cls: 'pri', icon: 'plus' })}</div><div class="grid g2 attsch">${cards}</div><div class="mt">${card(chead(t('at.peopleT'), t('at.peopleD')) + ptable)}</div>`;
+}
+A_.attSchedEdit = d => {
+  const s = (ATT.L.sched || {}).data; if (!s) return;
+  const sc = d.id ? s.scheds.find(x => String(x.id) === String(d.id)) : null, td = attToday();
+  const r = sc ? attRuleAt(s.rules, sc.id, td) || s.rules.filter(x => x.schedule_id === sc.id).pop() : null;
+  const days = r ? r.days : [0, 1, 2, 3, 4, 5, 6].map(i => (i < 5 ? { work: true, start: '09:00', end: '17:00' } : { work: false }));
+  const rows = days.map((x, i) => `<div class="attdrow"><label class="attck"><input type="checkbox" data-attw="${i}" ${x.work ? 'checked' : ''}> <b>${esc(attWeekday(i))}</b></label><input type="time" class="in" data-atts="${i}" value="${esc(x.start || '09:00')}" aria-label="${esc(t('at.from'))}"><input type="time" class="in" data-atte="${i}" value="${esc(x.end || '17:00')}" aria-label="${esc(t('at.to'))}"></div>`).join('');
+  const body = `<div class="fg">
+    <div class="fld wide"><label for="f-asn">${esc(t('at.schedName'))}<i>*</i></label><input class="in" id="f-asn" maxlength="80" value="${esc(sc ? sc.name : '')}"></div>
+    ${sc ? '' : `<div class="fld"><label for="f-ask">${esc(t('at.schedKind'))}</label><select class="in" id="f-ask"><option value="normal">${esc(t('at.kind.normal'))}</option><option value="ramadan">${esc(t('at.kind.ramadan'))}</option></select></div>`}
+    <div class="fld"><label for="f-avf">${esc(t('at.validFrom'))}</label><input class="in" id="f-avf" type="date" value="${esc(td)}"><div class="hint">${esc(t('at.validFromH'))}</div></div>
+    <div class="fld"><label for="f-agr">${esc(t('at.grace'))}</label><input class="in" id="f-agr" type="number" min="0" max="240" value="${esc(r ? r.grace_min : 15)}"></div>
+    <div class="fld"><label for="f-aeg">${esc(t('at.earlyGrace'))}</label><input class="in" id="f-aeg" type="number" min="0" max="240" value="${esc(r ? r.early_min : 0)}"></div>
+    <div class="fld"><label for="f-abr">${esc(t('at.break'))}</label><input class="in" id="f-abr" type="number" min="0" max="240" value="${esc(r ? r.break_min : 60)}"><div class="hint">${esc(t('at.breakH'))}</div></div>
+    <div class="fld"><label class="attck" style="margin-top:30px"><input type="checkbox" id="f-abp" ${r && r.break_paid ? 'checked' : ''}> ${esc(t('at.breakPaid'))}</label></div>
+    ${sc ? `<div class="fld"><label class="attck" style="margin-top:30px"><input type="checkbox" id="f-aac" ${sc.active ? 'checked' : ''}> ${esc(t('at.active'))}</label></div>` : ''}
+    <div class="fld wide"><label>${esc(t('at.workDay'))}</label><div class="attdays">${rows}</div></div></div>`;
+  openModal({ title: sc ? sc.name : t('at.newSched'), size: 'lg', body, onSubmit: () => {
+    const v = id => ($('#' + id) || {}).value;
+    const dd = [0, 1, 2, 3, 4, 5, 6].map(i => ($(`[data-attw="${i}"]`).checked ? { work: true, start: $(`[data-atts="${i}"]`).value, end: $(`[data-atte="${i}"]`).value } : { work: false }));
+    const p = { name: (v('f-asn') || '').trim(), kind: v('f-ask') || (sc && sc.kind), valid_from: v('f-avf') || td, grace_min: Number(v('f-agr') || 0), early_min: Number(v('f-aeg') || 0), break_min: Number(v('f-abr') || 0), break_paid: $('#f-abp').checked, days: dd };
+    if (sc) p.active = $('#f-aac').checked;
+    if (p.name.length < 2) return t('at.err.name');
+    if (dd.some(x => x.work && (!x.start || !x.end || x.start === x.end))) return t('at.err.days');
+    (async () => { const r2 = await attDo('att_schedule_save', { p_id: sc ? sc.id : null, p }); if (r2 === 'net') toast(t('at.err.fail'), 'bad');
+      if (r2 && r2 !== 'net') { toast(t('at.schedSaved')); attDrop('sched', 'people', 'board:', 'rec:', 'my:', 'audit'); render(); } })();
+    return true;
+  } });
+};
+A_.attAssign = d => {
+  const s = (ATT.L.sched || {}).data, p = ((ATT.L.people || {}).data || []).find(x => x.emp_id === d.e); if (!s || !p) return;
+  const act = s.scheds.filter(x => x.active);
+  const fields = [{ id: 'sid', label: t('at.sched'), type: 'select', req: true, wide: true, value: p.assign ? p.assign.schedule_id : (act.find(x => x.kind === 'normal') || {}).id, opts: act.filter(x => x.kind === 'normal').concat(act.filter(x => x.kind !== 'normal')).map(x => [x.id, x.name]) },
+    { id: 'rid', label: t('at.ramSched'), type: 'select', wide: true, value: p.assign && p.assign.ramadan_schedule_id || '', opts: [['', t('at.ramDefault')]].concat(s.scheds.filter(x => x.kind === 'ramadan').map(x => [x.id, x.name])) },
+    { id: 'from', label: t('at.validFrom'), type: 'date', req: true, value: attToday(), hint: t('at.validFromH') },
+    { id: 'reason', label: t('at.reason'), type: 'textarea', wide: true, max: 300 }];
+  openModal({ title: t('at.assignT', { n: p.name || p.emp_id }), size: 'sm', fields, onSubmit: v => {
+    (async () => { const r = await attDo('att_assign_set', { p_emp: p.emp_id, p_schedule: Number(v.sid), p_ramadan: v.rid ? Number(v.rid) : null, p_from: v.from, p_reason: v.reason || '' }); if (r === 'net') toast(t('at.err.fail'), 'bad');
+      if (r && r !== 'net') { toast(t('at.assignDone')); attDrop('people', 'board:', 'rec:', 'my:', 'audit'); ATT.me = null; attMeLoad(); render(); } })();
+    return true;
+  } });
+};
+A_.attFlag = async d => {
+  const p = ((ATT.L.people || {}).data || []).find(x => x.emp_id === d.e); if (!p) return;
+  const r = await attDo('att_emp_set', { p_emp: p.emp_id, p_ramadan: d.k === 'ramadan' ? !p.ramadan : p.ramadan, p_tracked: d.k === 'tracked' ? !p.tracked : p.tracked });
+  if (r === 'net') toast(t('at.err.fail'), 'bad');
+  if (r && r !== 'net') { toast(t('at.flagsDone')); attDrop('people', 'board:', 'rec:', 'audit'); ATT.me = null; attMeLoad(); render(); }
+};
+
+/* ---------- calendar, settings and the audit log ---------- */
+function attSetupHTML() {
+  const full = attLvl('full'), out = [];
+  if (full) {
+    const c = attNeed('cal', () => attSel(sb.from('att_calendar').select('*').order('d_from', { ascending: false }).limit(200)));
+    const s = attNeed('sets', () => attSel(sb.from('att_settings').select('key,value')));
+    const sc = attSchedData();
+    const cal = c.busy ? `<p class="mut">${esc(t('at.loading'))}</p>` : c.err ? attFailed('cal') : (c.data || []).length ? `<div class="tw"><table class="atttbl"><tbody>${c.data.map(x => `<tr class="${x.cancelled_at ? 'attgone' : ''}"><td>${chip(t('at.cal.' + x.kind), x.kind === 'holiday' ? 'info' : '')}</td><td><b>${esc(x.name || '—')}</b></td><td class="mut">${esc(fmtDate(x.d_from))}${x.d_to !== x.d_from ? ' – ' + esc(fmtDate(x.d_to)) : ''}</td><td>${x.cancelled_at ? `${chip(t('at.calCancelled'), '')} <small class="mut">${esc(x.cancel_reason || '')}</small>` : btn('attCalCancel', t('at.calCancel'), { cls: 'sm', data: { id: x.id } })}</td></tr>`).join('')}</tbody></table></div>` : `<p class="mut">${esc(t('at.calEmpty'))}</p>`;
+    out.push(card(chead(t('at.calT'), t('at.calD'), btn('attCalAdd', t('at.calAdd'), { cls: 'sm pri', icon: 'plus' })) + cal));
+    if (s.busy || sc.busy) out.push(attLoading());
+    else if (s.err) out.push(attFailed('sets'));
+    else {
+      const val = k => { const r = (s.data || []).find(x => x.key === k); return r ? r.value : null; };
+      const rams = sc.data ? sc.data.scheds.filter(x => x.kind === 'ramadan') : [];
+      out.push(card(chead(t('at.setT')) + `<div class="fg">
+        <div class="fld"><label for="as-loc">${esc(t('at.set.location'))}</label><select class="in" id="as-loc"><option value="off" ${val('location') !== 'ask' ? 'selected' : ''}>${esc(t('at.set.locOff'))}</option><option value="ask" ${val('location') === 'ask' ? 'selected' : ''}>${esc(t('at.set.locAsk'))}</option></select><div class="hint">${esc(t('at.set.locH'))}</div></div>
+        <div class="fld"><label for="as-ram">${esc(t('at.set.ram'))}</label><select class="in" id="as-ram"><option value="">${esc(t('at.set.none'))}</option>${rams.map(x => `<option value="${x.id}" ${Number(val('ramadan_schedule')) === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+        <div class="fld"><label for="as-ot">${esc(t('at.set.ot'))}</label><input class="in" id="as-ot" type="number" min="0" max="600" value="${esc(val('ot_min') ?? 15)}"></div>
+        <div class="fld"><label for="as-ab">${esc(t('at.set.absent'))}</label><input class="in" id="as-ab" type="number" min="0" max="600" value="${esc(val('absent_after_min') ?? 60)}"></div>
+      </div><div class="attbar" style="margin-top:12px">${btn('attSetSave', t('at.save'), { cls: 'pri', icon: 'check' })}</div>`));
+    }
+  }
+  const a = attNeed('audit', () => attQ('att_audit_list', { p_limit: 60 }));
+  const aud = a.busy ? `<p class="mut">${esc(t('at.loading'))}</p>` : a.err ? attFailed('audit') : (a.data || []).length ? `<div class="attlist">${a.data.map(x => `<div><div class="attli"><b>${esc(t('at.ac.' + x.action) !== 'at.ac.' + x.action ? t('at.ac.' + x.action) : x.action)}</b>${x.emp_name || x.emp_id ? `<span>${esc(x.emp_name || x.emp_id)}</span>` : ''}${x.d ? `<span class="mut">${esc(fmtDate(x.d))}</span>` : ''}</div><small class="mut">${esc(x.actor_name || '—')} · ${esc(attStamp(x.at))}${x.reason ? ' — ' + esc(x.reason) : ''}</small></div>`).join('')}</div>` : `<p class="mut">${esc(t('at.auditEmpty'))}</p>`;
+  out.push(card(chead(t('at.auditT'), t('at.auditD'), btn('attAuditCheck', t('at.auditCheck'), { cls: 'sm', icon: 'shield' })) + aud));
+  return out.map((x, i) => (i ? `<div class="mt">${x}</div>` : x)).join('');
+}
+A_.attCalAdd = () => {
+  openModal({ title: t('at.calAdd'), size: 'sm', fields: [{ id: 'kind', label: t('at.calKind'), type: 'select', req: true, wide: true, opts: [['holiday', t('at.cal.holiday')], ['ramadan', t('at.cal.ramadan')]] },
+    { id: 'name', label: t('at.calName'), wide: true, max: 100 }, { id: 'from', label: t('at.from'), type: 'date', req: true }, { id: 'to', label: t('at.to'), type: 'date', req: true }],
+    onSubmit: v => {
+      if (v.to < v.from) return t('at.err.dates');
+      (async () => { const r = await attDo('att_calendar_add', { p_kind: v.kind, p_name: v.name, p_from: v.from, p_to: v.to }); if (r === 'net') toast(t('at.err.fail'), 'bad');
+        if (r && r !== 'net') { toast(t('at.calDone')); attDrop('cal', 'board:', 'rec:', 'my:', 'audit'); render(); } })();
+      return true;
+    } });
+};
+A_.attCalCancel = d => {
+  openModal({ title: t('at.calCancelT'), size: 'sm', danger: true, submit: t('at.calCancel'), fields: [{ id: 'reason', label: t('at.reason'), type: 'textarea', req: true, wide: true, max: 300 }],
+    onSubmit: v => {
+      if (v.reason.trim().length < 3) return t('at.err.reason');
+      (async () => { const r = await attDo('att_calendar_cancel', { p_id: Number(d.id), p_reason: v.reason.trim() }); if (r === 'net') toast(t('at.err.fail'), 'bad');
+        if (r && r !== 'net') { toast(t('at.calDone')); attDrop('cal', 'board:', 'rec:', 'my:', 'audit'); render(); } })();
+      return true;
+    } });
+};
+A_.attSetSave = async () => {
+  const s = (ATT.L.sets || {}).data || [], val = k => { const r = s.find(x => x.key === k); return r ? r.value : null; };
+  const want = { location: $('#as-loc').value, ramadan_schedule: $('#as-ram').value ? Number($('#as-ram').value) : null, ot_min: Number($('#as-ot').value), absent_after_min: Number($('#as-ab').value) };
+  let changed = 0;
+  for (const k of Object.keys(want)) {
+    if (JSON.stringify(want[k]) === JSON.stringify(val(k))) continue;
+    const r = await attDo('att_setting_set', { p_key: k, p_value: want[k] });
+    if (r === 'net') { toast(t('at.err.fail'), 'bad'); break; }
+    if (!r) break;
+    changed++;
+  }
+  if (changed) { toast(t('at.flagsDone')); attDrop('sets', 'board:', 'rec:', 'my:', 'audit'); ATT.me = null; attMeLoad(); render(); }
+};
+A_.attAuditCheck = async () => {
+  try { const n = await attQ('att_audit_check'); toast(n === null ? t('at.auditOk') : t('at.auditBad', { n }), n === null ? 'ok' : 'bad'); }
+  catch (e) { toast(attErr(e), 'bad'); }
+};
+
+(function () {
+  const s = document.createElement('style'); s.id = 'attCss';
+  s.textContent = `
+.attme{display:grid;grid-template-columns:auto 1fr auto;gap:26px;align-items:center}
+.attclock b{display:block;font:800 46px/1 var(--f-head,inherit);font-variant-numeric:tabular-nums}
+.attclock span{display:block;margin-top:8px;font-weight:700}
+.attclock small{color:var(--mut);font-size:12px}
+.attinfo{display:grid;gap:10px}.attinfo .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.attnums{gap:18px!important}.attnums span{color:var(--mut)}.attnums b{color:var(--ink);margin-inline-start:4px}
+.attbig{min-width:200px;height:64px;font-size:17px;justify-content:center;border-radius:18px}
+.attt{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.attbar{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
+.attdate{display:grid;gap:6px;font-size:13px}.attdate .in{min-width:200px}
+.attmonth{display:flex;align-items:center;gap:10px}.attmonth b{min-width:130px;text-align:center}
+.atttbl .attrow{cursor:pointer}
+.attchips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.attsums{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}
+.attsums div{padding:12px;border-radius:14px;background:var(--row);display:grid;gap:6px}.attsums span{color:var(--mut);font-size:12px}.attsums b{font-size:17px}
+.attlist{display:grid;gap:8px}.attlist>div{padding:10px 12px;border-radius:12px;background:var(--row);display:grid;gap:4px}
+.attli{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.attli .btn{margin-inline-start:auto}
+.atth{margin:18px 0 8px;font-size:14px}
+.attacts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+.attweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:10px}
+.attweek div{padding:8px 4px;border-radius:12px;background:var(--row);text-align:center;display:grid;gap:4px;font-size:12px}.attweek div.off{opacity:.5}
+.attdays{display:grid;gap:8px}
+.attdrow{display:grid;grid-template-columns:130px 1fr 1fr;gap:10px;align-items:center}
+.attck{display:flex;gap:8px;align-items:center;cursor:pointer}
+.attgone td{opacity:.55}
+@media (max-width:900px){.attme{grid-template-columns:1fr}.attbig{width:100%}.attweek{grid-template-columns:repeat(4,minmax(0,1fr))}}
+`;
+  document.head.appendChild(s);
+})();
 
 /* ---------- boot ---------- */
 (async function boot() {
