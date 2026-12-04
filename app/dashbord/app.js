@@ -121,7 +121,7 @@ const lvl = p => { const td = today(); return (DB.grants || []).filter(g => g.us
 const COURIER_PAGES = ['portal', 'inbox', 'alerts'];
 /* a courier is an account whose role is "courier"; office staff with the "employee" role are not couriers */
 const isCourier = u => (u || {}).role === 'courier';
-const canView = p => (COURIER ? COURIER_PAGES.includes(p) && (p === 'inbox' ? isCourier(user()) : lvl(p) !== 'none') : lvl(p) !== 'none');
+const canView = p => (p === 'letters' ? canLetters() : COURIER ? COURIER_PAGES.includes(p) && (p === 'inbox' ? isCourier(user()) : lvl(p) !== 'none') : lvl(p) !== 'none');
 const canEdit = p => RANK[lvl(p)] >= 2;
 const canApprove = p => RANK[lvl(p)] >= 3;
 const canFull = p => lvl(p) === 'full';
@@ -2084,7 +2084,7 @@ function voucherHTML(v) {
     <p style="font-size:11px;opacity:.7;margin-top:14px">${esc(t(issued ? 'fin.esignNote' : 'fin.draftNote'))}</p>`;
   return docHTML({ title: t('fin.voucher'), ref: v.no, sub: t(pay ? 'fin.vt.pay' : 'fin.vt.collect'), body });
 }
-A_.printVoucher = d => { const x = allVouchers().find(z => z.v.no === d.no); if (x) printHTML(voucherHTML(x.v)); };
+A_.printVoucher = d => { const x = allVouchers().find(z => z.v.no === d.no); if (x) printHTML(withLang(textLang(x.v.purpose, x.v.from, x.v.to, x.v.note, x.v.notes), () => voucherHTML(x.v))); };
 
 /* ----- finance page ----- */
 const finReqs = () => DB.requests.filter(r => isFinReq(r) && r.status === 'approved');
@@ -2357,7 +2357,15 @@ function reqFormHTML(r) {
     ${['custody', 'custody_maint'].includes(r.type) ? `<h2>${esc(t('print.custodyAck'))}</h2><div class="box">${esc(t('print.custodyText'))}</div>${sigBoxes([t('print.receiver'), t('print.issuer')])}` : ''}`;
   return docHTML({ title: t('print.reqForm'), ref: r.id, sub: t('rtype.' + r.type), body });
 }
-A_.printReq = d => { const r = DB.requests.find(x => x.id === d.id); if (r) printHTML(r.type === 'notice' ? noticeFormHTML(r) : reqFormHTML(r)); };
+/* a printed form follows the language of what is written in it (Arabic text -> Arabic form, English text -> English form);
+   only when nothing written decides it does the dashboard language apply. Record numbers (REQ-, E-, LTR-) do not count. */
+function textLang(...vals) {
+  const s = vals.flat().filter(v => v !== undefined && v !== null).join(' ').replace(/\b[A-Z]{1,4}-\d+\b/g, '');
+  const ar = (s.match(/[\u0600-\u06FF]/g) || []).length, la = (s.match(/[A-Za-z]/g) || []).length;
+  return ar || la ? (ar >= la ? 'ar' : 'en') : LANG;
+}
+const reqLang = r => { const e = emp(r.empId); return textLang(r.details, r.title, r.items, r.note, r.vendor, r.holderName, r.assignee, r.subjectName, r.from, e && e.name, e && e.job, (r.workflow || []).map(w => w.note)); };
+A_.printReq = d => { const r = DB.requests.find(x => x.id === d.id); if (r) printHTML(withLang(reqLang(r), () => (r.type === 'notice' ? noticeFormHTML(r) : reqFormHTML(r)))); };
 
 /* ---------- maintenance order form ---------- */
 function maintFormHTML(m) {
@@ -2374,7 +2382,7 @@ function maintFormHTML(m) {
     ${sigBoxes([t('print.reporter'), t('wf.fleet'), t('wf.ops'), t('wf.ceo')])}`;
   return docHTML({ title: t('print.mntForm'), ref: m.id, sub: m.issue.slice(0, 80), body });
 }
-A_.printMaint = d => { const m = maintOf(d.id); if (m) printHTML(maintFormHTML(m)); };
+A_.printMaint = d => { const m = maintOf(d.id); if (m) printHTML(withLang(textLang(m.issue, m.note, m.by, m.technician, m.assignedName, (veh(m.vehicleId) || {}).type), () => maintFormHTML(m))); };
 
 /* ---------- reports as PDF ---------- */
 const PDF_EXTRA = {
@@ -3738,7 +3746,7 @@ auth.preview|This is a preview and cannot connect. Download oceanrise.html and o
 
 /* ================= main: shell · render · events ================= */
 ICONS.globe = '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>';
-const MAIN_NAV = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'alerts', 'portal'];
+const MAIN_NAV = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'letters', 'alerts', 'portal'];
 const SYS_NAV = ['users', 'settings'];
 /* live tracking board (separate page in this folder, same sign-in): ops or fleet viewers only; the database checks again */
 ICONS.radar = '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>';
@@ -4177,6 +4185,525 @@ async function pushDetach() {
   inboxReset();
 }
 function inboxReset() { INBOX.items = []; INBOX.loaded = false; try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {} }
+
+/* ================= letters (المطبوعات): free-form official letters on the company letterhead =================
+   who: every office role (not couriers or office employees); the server checks again (is_staff)
+   reading: the writer sees their own letters; the CEO sees all of them (row level security)
+   numbers (LTR-0001 ...), the writer's name and role are set by the database when the letter is first saved */
+const CR_NO = '7055157536';
+function canLetters() { return !COURIER && !isField(user()); }
+ICONS.letter = '<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="m22 6-10 7L2 6"/>';
+ICONS.bold = '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>';
+ICONS.italic = '<path d="M19 4h-9M14 20H5M15 4 9 20"/>';
+ICONS.underline = '<path d="M6 4v6a6 6 0 0 0 12 0V4M4 20h16"/>';
+ICONS['al-left'] = '<path d="M21 6H3M15 12H3M17 18H3"/>';
+ICONS['al-center'] = '<path d="M21 6H3M17 12H7M19 18H5"/>';
+ICONS['al-right'] = '<path d="M21 6H3M21 12H9M21 18H7"/>';
+ICONS['al-justify'] = '<path d="M3 6h18M3 12h18M3 18h18"/>';
+ICONS.ul = '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>';
+ICONS.ol = '<path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>';
+ICONS.table = '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>';
+ICONS['row-add'] = '<rect x="3" y="3" width="18" height="12" rx="2"/><path d="M3 9h18M12 17v5M9.5 19.5h5"/>';
+ICONS['row-del'] = '<rect x="3" y="3" width="18" height="12" rx="2"/><path d="M3 9h18M9.5 19.5h5"/>';
+ICONS.eraser = '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21M22 21H7M5 11l9 9"/>';
+ICONS.undo = '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>';
+ICONS.redo = '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/>';
+ICONS.copy = '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
+ICONS.save = '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>';
+PAGE_ICON.letters = 'letter';
+
+defineI18n(`
+page.letters|Letters|المطبوعات
+ltr.desc|Official letters on the company letterhead, to insurers, government bodies and private companies|خطابات رسمية على ورق الشركة الرسمي، موجّهة إلى شركات التأمين والجهات الحكومية والشركات الخاصة
+ltr.new|New letter|مطبوعة جديدة
+ltr.list|Letters|الخطابات
+ltr.subMine|Letters you wrote|الخطابات التي حرّرتها
+ltr.subAll|All letters (visible to the CEO)|جميع الخطابات (تظهر للمدير التنفيذي)
+ltr.search|Search by number, subject, recipient or writer|ابحث بالرقم أو الموضوع أو الجهة أو المحرّر
+ltr.no|No.|الرقم
+ltr.subject|Subject|الموضوع
+ltr.to|To|إلى
+ltr.by|Written by|المحرّر
+ltr.date|Date|التاريخ
+ltr.lang|Language|اللغة
+ltr.open|Open|فتح
+ltr.print|Print|طباعة
+ltr.dup|Copy as new|نسخة جديدة
+ltr.del|Delete|حذف
+ltr.emptyT|No letters yet|لا توجد خطابات بعد
+ltr.emptyD|Write your first letter. It is printed on the company letterhead with the commercial registration number and the writer's name.|اكتب أول خطاب، وسيُطبع على ورق الشركة الرسمي مع رقم السجل التجاري واسم المحرّر.
+ltr.noMatch|No letters match your search|لا توجد خطابات مطابقة للبحث
+ltr.loading|Loading letters…|جارٍ تحميل الخطابات…
+ltr.loadFail|The letters could not be loaded.|تعذّر تحميل الخطابات.
+ltr.retry|Try again|إعادة المحاولة
+ltr.back|Back to letters|العودة إلى الخطابات
+ltr.draft|New letter (not saved yet)|خطاب جديد (لم يُحفظ بعد)
+ltr.saved|Saved|محفوظ
+ltr.unsaved|Unsaved changes|تغييرات غير محفوظة
+ltr.saving|Saving…|جارٍ الحفظ…
+ltr.save|Save|حفظ
+ltr.paperLang|Letter language|لغة الخطاب
+ltr.savedToast|Letter {id} saved|تم حفظ الخطاب {id}
+ltr.delQ|Delete letter {id}? This cannot be undone.|هل تريد حذف الخطاب {id}؟ لا يمكن التراجع عن الحذف.
+ltr.deleted|Letter deleted|تم حذف الخطاب
+ltr.emptyErr|Write the subject or the text of the letter first|اكتب الموضوع أو نص الخطاب أولاً
+ltr.tooLong|The letter is longer than allowed|الخطاب أطول من الحد المسموح
+ltr.leaveQ|Leave without saving?|الخروج دون حفظ؟
+ltr.leaveD|Your latest changes to this letter have not been saved.|آخر التعديلات على هذا الخطاب لم تُحفظ.
+ltr.leave|Leave without saving|خروج دون حفظ
+ltr.saveFail|The letter was not saved. Check your connection and try again.|لم يُحفظ الخطاب. تحقّق من الاتصال وحاول مرة أخرى.
+ltr.tbRows|Rows|عدد الصفوف
+ltr.tbCols|Columns|عدد الأعمدة
+ltr.tbInsert|Insert|إدراج
+ltr.t.bold|Bold|عريض
+ltr.t.italic|Italic|مائل
+ltr.t.underline|Underline|تسطير
+ltr.t.right|Align right|محاذاة لليمين
+ltr.t.center|Center|توسيط
+ltr.t.left|Align left|محاذاة لليسار
+ltr.t.justify|Justify|ضبط النص
+ltr.t.ul|Bulleted list|قائمة نقطية
+ltr.t.ol|Numbered list|قائمة مرقّمة
+ltr.t.size|Text size|حجم الخط
+ltr.t.s2|Small|صغير
+ltr.t.s3|Normal|عادي
+ltr.t.s4|Large|كبير
+ltr.t.s5|Larger|أكبر
+ltr.t.table|Insert table|إدراج جدول
+ltr.t.rowAdd|Add row below|إضافة صف أسفل
+ltr.t.rowDel|Delete row|حذف الصف
+ltr.t.clear|Clear formatting|إزالة التنسيق
+ltr.t.undo|Undo|تراجع
+ltr.t.redo|Redo|إعادة
+`);
+
+/* the words printed on the letter follow the letter's own language, not the screen language */
+const LTP = {
+  ar: { no: 'الرقم', date: 'التاريخ', hijri: 'الموافق', to: 'إلى', subject: 'الموضوع', toPh: 'السادة / ............................ المحترمين', subjPh: 'موضوع الخطاب', bodyPh: 'اكتب نص الخطاب هنا…', cr: 'السجل التجاري', by: 'حرّرها', sign: 'التوقيع', stamp: 'ختم الشركة', pending: 'يُعطى عند الحفظ', ad: 'م' },
+  en: { no: 'Ref. No.', date: 'Date', hijri: '', to: 'To', subject: 'Subject', toPh: 'Messrs. ............................', subjPh: 'Subject of the letter', bodyPh: 'Write the letter here…', cr: 'C.R. No.', by: 'Prepared by', sign: 'Signature', stamp: 'Company stamp', pending: 'given on saving', ad: '' }
+};
+const LT_TPL = {
+  ar: '<p>السلام عليكم ورحمة الله وبركاته، وبعد:</p><p><br></p><p><br></p><p>وتفضلوا بقبول فائق الاحترام والتقدير،،،</p>',
+  en: '<p>Dear Sir/Madam,</p><p><br></p><p><br></p><p>Yours faithfully,</p>'
+};
+const ltTplText = l => { const d = document.createElement('div'); d.innerHTML = LT_TPL[l]; return d.textContent.trim(); };
+function ltrDates(s, l) {
+  const p = String(s || today()).split('-').map(Number), d = new Date(p[0], (p[1] || 1) - 1, p[2] || 1, 12);
+  try {
+    const g = new Intl.DateTimeFormat(l === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(d) + (l === 'ar' ? ' م' : '');
+    const h = new Intl.DateTimeFormat(l === 'ar' ? 'ar-SA-u-ca-islamic-umalqura-nu-latn' : 'en-GB-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    return { g, h };
+  } catch (e) { return { g: s, h: '' }; }
+}
+const ltRole = (r, l) => (r ? withLang(l, () => t('role.' + r)) : '');
+
+/* ---------- the letter's text: only plain formatting is kept (no scripts, links, pictures or styles) ---------- */
+const LT_KEEP = new Set(['P', 'DIV', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'H2', 'H3', 'SPAN', 'FONT', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'HR']);
+const LT_DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'TITLE', 'HEAD', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT', 'IMG', 'PICTURE', 'VIDEO', 'AUDIO', 'SOURCE', 'CANVAS', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'FORM', 'BASE', 'XML']);
+function ltrClean(html) {
+  const doc = new DOMParser().parseFromString('<!doctype html><html><body>' + String(html || '') + '</body></html>', 'text/html');
+  const walk = node => {
+    for (const ch of [...node.childNodes]) {
+      if (ch.nodeType === 3) continue;
+      if (ch.nodeType !== 1) { ch.remove(); continue; }
+      const tag = ch.tagName.toUpperCase();
+      if (LT_DROP.has(tag)) { ch.remove(); continue; }
+      walk(ch);
+      const align = String((ch.style && ch.style.textAlign) || ch.getAttribute('align') || '').toLowerCase();
+      const dir = String(ch.getAttribute('dir') || '').toLowerCase(), size = tag === 'FONT' ? String(ch.getAttribute('size') || '') : '';
+      const bold = tag === 'SPAN' && ch.style && (ch.style.fontWeight === 'bold' || Number(ch.style.fontWeight) >= 600);
+      const keep = LT_KEEP.has(tag) && !((tag === 'SPAN' && !bold && !/^(rtl|ltr)$/.test(dir)) || (tag === 'FONT' && !/^[1-7]$/.test(size)));
+      if (!keep) { ch.replaceWith(...ch.childNodes); continue; }
+      for (const a of [...ch.attributes]) ch.removeAttribute(a.name);
+      if (/^(left|right|center|justify|start|end)$/.test(align) && !['BR', 'HR', 'SPAN', 'FONT', 'B', 'STRONG', 'I', 'EM', 'U'].includes(tag)) ch.setAttribute('style', 'text-align:' + align);
+      if (/^(rtl|ltr)$/.test(dir)) ch.setAttribute('dir', dir);
+      if (size) ch.setAttribute('size', size);
+      if (bold) ch.setAttribute('style', 'font-weight:700');
+    }
+  };
+  walk(doc.body);
+  return doc.body.innerHTML;
+}
+const ltrIsEmpty = (html, l) => { const d = document.createElement('div'); d.innerHTML = html; const x = d.textContent.trim(); return (!x || x === ltTplText(l === 'en' ? 'en' : 'ar')) && !d.querySelector('table,hr'); };
+
+/* ---------- storage: the server when signed in, this browser otherwise (preview / tests) ---------- */
+const LTR = { items: [], loaded: false, busy: false, err: false, who: null, at: 0 };
+const LT_LOCAL = 'or-letters-v1';
+const ltLocalGet = () => { try { const j = JSON.parse(localStorage.getItem(LT_LOCAL) || 'null'); return j && Array.isArray(j.items) ? j : { seq: 0, items: [] }; } catch (e) { return { seq: 0, items: [] }; } };
+const ltLocalPut = j => { try { localStorage.setItem(LT_LOCAL, JSON.stringify(j)); return true; } catch (e) { return false; } };
+async function ltrLoad() {
+  if (LTR.busy) return;
+  LTR.busy = true; LTR.err = false; LTR.who = CUR;
+  try {
+    if (SRV.on) {
+      const r = await sb.from('letters').select('id,created_by,data,created_at,updated_at').order('created_at', { ascending: false }).limit(1000);
+      if (r.error) throw r.error;
+      LTR.items = r.data || [];
+    } else LTR.items = ltLocalGet().items.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    LTR.loaded = true; LTR.at = Date.now();
+  } catch (e) { LTR.err = true; LTR.loaded = true; LTR.at = Date.now(); }
+  LTR.busy = false;
+  if (UI.page === 'letters') render();
+}
+async function ltrPut(rec) {
+  if (SRV.on) {
+    const r = await sb.rpc('letter_save', { p_id: rec.id || null, p_to: rec.to, p_subject: rec.subject, p_body: rec.body, p_lang: rec.lang, p_date: rec.date });
+    if (r.error) return { error: r.error.code === '22023' ? 'long' : r.error.code === '42501' ? 'denied' : 'net' };
+    return { row: r.data };
+  }
+  const j = ltLocalGet(), now = new Date().toISOString(), u = user();
+  let row = rec.id ? j.items.find(x => x.id === rec.id) : null;
+  const data = { to: rec.to, subject: rec.subject, body: rec.body, lang: rec.lang, date: rec.date };
+  if (row) { row.data = { ...row.data, ...data }; row.updated_at = now; }
+  else { j.seq = (j.seq || 0) + 1; row = { id: 'LTR-' + String(j.seq).padStart(4, '0'), created_by: u.id, created_at: now, updated_at: now, data: { ...data, author: userName(u), authorRole: u.role } }; j.items.push(row); }
+  if (!ltLocalPut(j)) return { error: 'net' };
+  return { row: JSON.parse(JSON.stringify(row)) };
+}
+async function ltrRemove(id) {
+  if (SRV.on) { const r = await sb.rpc('letter_delete', { p_id: id }); return !r.error && r.data === true; }
+  const j = ltLocalGet(), n = j.items.length; j.items = j.items.filter(x => x.id !== id); return j.items.length < n && ltLocalPut(j);
+}
+const ltrKeep = row => { const i = LTR.items.findIndex(x => x.id === row.id); if (i >= 0) LTR.items[i] = row; else LTR.items.unshift(row); };
+
+/* ---------- the list page ---------- */
+function pgLetters() {
+  if (LTR.who !== CUR) { LTR.items = []; LTR.loaded = false; }
+  if ((!LTR.loaded || (!LTR.err && Date.now() - LTR.at > 60000)) && !LTR.busy && !ED) setTimeout(ltrLoad, 0);
+  const all = user().role === 'ceo';
+  const q = String(UI.q.letters || '').trim(), num = s => Number(String(s).replace(/\D/g, ''));
+  const rows = LTR.items.filter(x => { const d = x.data || {}; return /^\d+$/.test(q) ? num(x.id) === Number(q) || String(d.date || '').includes(q) && q.length >= 4 : matchQ('letters', x.id, d.subject, d.to, d.author, d.date); });
+  const head = phead(t('page.letters'), t('ltr.desc'), btn('ltrNew', t('ltr.new'), { cls: 'pri', icon: 'plus' }));
+  let body;
+  if (!LTR.loaded) body = `<p class="mut" style="padding:18px 4px">${esc(t('ltr.loading'))}</p>`;
+  else if (LTR.err) body = `<div class="note warn">${ic('alert')}<div>${esc(t('ltr.loadFail'))} ${btn('ltrReload', t('ltr.retry'), { cls: 'sm', icon: 'refresh' })}</div></div>`;
+  else if (!LTR.items.length) body = emptyState(t('ltr.emptyT'), t('ltr.emptyD'), btn('ltrNew', t('ltr.new'), { cls: 'pri', icon: 'plus' }));
+  else if (!rows.length) body = `<p class="mut" style="padding:18px 4px">${esc(t('ltr.noMatch'))}</p>`;
+  else body = `<div class="tw"><table class="ltlist"><thead><tr><th>${esc(t('ltr.no'))}</th><th>${esc(t('ltr.subject'))}</th><th>${esc(t('ltr.to'))}</th><th>${esc(t('ltr.by'))}</th><th>${esc(t('ltr.date'))}</th><th>${esc(t('ltr.lang'))}</th><th></th></tr></thead><tbody>${rows.map(x => {
+    const d = x.data || {}, one = s => String(s || '').split('\n')[0];
+    return `<tr><td><b class="ltid" data-act="ltrOpen" data-id="${esc(x.id)}">${esc(x.id)}</b></td><td class="ltcut"><b>${esc(one(d.subject) || '—')}</b></td><td class="ltcut mut">${esc(one(d.to) || '—')}</td><td><div class="person">${avatar(d.author || '?')}<div><b>${esc(d.author || '—')}</b><small>${esc(d.authorRole ? t('role.' + d.authorRole) : '')}</small></div></div></td><td>${esc(fmtDate(d.date))}</td><td>${chip(d.lang === 'en' ? 'English' : 'عربي', 'info')}</td><td><div class="ltacts">${btn('ltrOpen', '', { cls: 'sm', icon: 'edit', data: { id: x.id }, title: t('ltr.open') })}${btn('ltrPrint', '', { cls: 'sm', icon: 'printer', data: { id: x.id }, title: t('ltr.print') })}${btn('ltrDup', '', { cls: 'sm', icon: 'copy', data: { id: x.id }, title: t('ltr.dup') })}${btn('ltrDel', '', { cls: 'sm bad', icon: 'trash', data: { id: x.id }, title: t('ltr.del') })}</div></td></tr>`;
+  }).join('')}</tbody></table></div>`;
+  return `<div class="pg">${head}${card(chead(t('ltr.list'), all ? t('ltr.subAll') : t('ltr.subMine'), LTR.items.length ? searchBox('letters', t('ltr.search')) : '') + body)}</div>`;
+}
+VIEWS.letters = pgLetters;
+const ltrFind = id => LTR.items.find(x => x.id === id);
+A_.ltrNew = () => ltrOpen(null);
+A_.ltrOpen = d => { const r = ltrFind(d.id); if (r) ltrOpen(r); };
+A_.ltrDup = d => { const r = ltrFind(d.id); if (r) ltrOpen(r, { dup: true }); };
+A_.ltrPrint = d => { const r = ltrFind(d.id); if (r) printHTML(ltrPrintHTML(r)); };
+A_.ltrReload = () => { LTR.loaded = false; render(); ltrLoad(); };
+A_.ltrDel = d => {
+  const r = ltrFind(d.id); if (!r) return;
+  confirmBox({ title: t('ltr.del'), text: t('ltr.delQ', { id: r.id }), ok: t('ltr.del'), onOk: async () => {
+    if (!(await ltrRemove(r.id))) { toast(t('sync.denied'), 'bad'); return; }
+    LTR.items = LTR.items.filter(x => x.id !== r.id); toast(t('ltr.deleted')); render();
+  } });
+};
+
+/* ---------- the shared paper: letterhead, number and date, writer ---------- */
+const ltHead = l => `<div class="plh"><img alt="oceanrise" src="${LOGO_SRC}"><div class="pwm"><b>ocean<em>rise</em></b><small>3PL LOGISTICS</small></div><div class="pcr"><span>${esc(LTP[l].cr)}</span><b>${CR_NO}</b></div></div>`;
+const ltDateLine = (date, l) => { const x = ltrDates(date, l); return l === 'ar' ? `${esc(x.g)}${x.h ? ` <span class="ph">${esc(LTP.ar.hijri)} ${esc(x.h)}</span>` : ''}` : `${esc(x.g)}${x.h ? ` <span class="ph">(${esc(x.h)})</span>` : ''}`; };
+const ltSig = (author, role, l) => `<div class="psig"><div class="pby"><small>${esc(LTP[l].by)}</small><b>${esc(author || '—')}</b>${role ? `<span>${esc(role)}</span>` : ''}</div><div class="psg"><small>${esc(LTP[l].sign)}</small><i></i></div><div class="pst">${esc(LTP[l].stamp)}</div></div>`;
+const ltFoot = (id, author, l) => `<span>oceanrise · 3PL Logistics · ${esc(LTP[l].cr)} <b dir="ltr">${CR_NO}</b></span><span>${id ? `<b dir="ltr">${esc(id)}</b> · ` : ''}${esc(LTP[l].by)}: ${esc(author || '—')}</span>`;
+const LT_PAPER_CSS = `
+.lp{color:#0a2038;font:12pt/1.75 "Readex Pro","Segoe UI",Tahoma,Arial,sans-serif}
+.lp[lang="en"]{font-family:"Plus Jakarta Sans","Segoe UI",Arial,sans-serif;line-height:1.6}
+.lp .plh{display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:3px solid #1c8fd8;position:relative}
+.lp .plh::after{content:"";position:absolute;inset-inline:0;bottom:-7px;height:1px;background:#9ed0f0}
+.lp .plh img{width:72px;height:72px;object-fit:contain}
+.lp .pwm b{display:block;font:800 25px/1 "Sora","Plus Jakarta Sans",Arial,sans-serif;letter-spacing:-.01em;direction:ltr;text-align:start;color:#0a2038}
+.lp .pwm b em{font-style:normal;color:#1c8fd8}
+.lp .pwm small{display:block;margin-top:4px;font:600 8.5px/1 "Plus Jakarta Sans",Arial,sans-serif;letter-spacing:.28em;color:#6b7c93;direction:ltr;text-align:start}
+.lp .pcr{margin-inline-start:auto;text-align:end;font-size:9.5pt;line-height:1.35;color:#516479}
+.lp .pcr span,.lp .pcr b{display:block}.lp .pcr b{font:700 13pt/1.3 "Sora","Plus Jakarta Sans",Arial,sans-serif;color:#0a2038;direction:ltr;letter-spacing:.04em}
+.lp .pmeta{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 18px;flex-wrap:wrap;margin:16px 0 18px;font-size:10.5pt;color:#334a63}
+.lp .pmeta b{color:#0a2038}.lp .pmeta .ph{color:#516479;white-space:nowrap}
+.lp .pmeta .num{direction:ltr;unicode-bidi:isolate;font-family:"Sora","Plus Jakarta Sans",Arial,sans-serif;font-weight:700;color:#0d5c94}
+.lp .pfld{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}
+.lp .pfld .lb{font-weight:700;min-width:62px;flex-shrink:0}
+.lp .pfld .v{flex:1;white-space:pre-line}
+.lp .psubj .v{font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.lp .pbody{margin-top:16px;overflow-wrap:anywhere}
+.lp .pbody p,.lp .pbody div{margin:0}
+.lp .pbody h2{font-size:1.25em;margin:.4em 0}.lp .pbody h3{font-size:1.1em;margin:.4em 0}
+.lp .pbody ul,.lp .pbody ol{margin:.3em 0;padding-inline-start:1.6em}
+.lp .pbody table{width:100%;border-collapse:collapse;border-spacing:0;margin:8px 0;white-space:normal;font-size:.95em}
+.lp .pbody td,.lp .pbody th{border:1px solid #9fb6cc;padding:4px 8px;vertical-align:top;background:transparent;border-radius:0;text-transform:none;letter-spacing:0;color:inherit;font-weight:inherit;min-width:24px}
+.lp .pbody th{background:#eef5fb;font-weight:700}
+.lp .pbody font[size="1"]{font-size:.7em}.lp .pbody font[size="2"]{font-size:.85em}.lp .pbody font[size="3"]{font-size:1em}.lp .pbody font[size="4"]{font-size:1.2em}.lp .pbody font[size="5"]{font-size:1.45em}.lp .pbody font[size="6"]{font-size:1.8em}.lp .pbody font[size="7"]{font-size:2.2em}
+.lp .psig{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-top:26px;break-inside:avoid}
+.lp .psig small{display:block;color:#6b7c93;font-size:9pt}
+.lp .pby b{display:block;font-size:11pt}.lp .pby span{display:block;color:#516479;font-size:9.5pt}
+.lp .psg{flex:1;max-width:62mm}.lp .psg i{display:block;border-top:1px solid #8aa0b5;margin-top:14mm}
+.lp .pst{width:30mm;height:30mm;border:1.5px dashed #b9cde0;border-radius:50%;display:grid;place-items:center;text-align:center;color:#9aaec2;font-size:8.5pt;flex-shrink:0}
+.lp .pfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d6e4f0;font-size:8pt;line-height:1.5;color:#6b7c93}
+`;
+function ltrPrintHTML(row) {
+  const d = row.data || {}, l = d.lang === 'en' ? 'en' : 'ar', P = LTP[l];
+  const body = ltrClean(d.body || '');
+  return `<!doctype html><html lang="${l}" dir="${l === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(row.id || '')} ${esc(String(d.subject || '').split('\n')[0])}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700&family=Readex+Pro:wght@400;600;700&display=swap"><style>
+@page{size:A4 portrait;margin:11mm 16mm 9mm}
+*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}
+body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+${LT_PAPER_CSS}
+.pgt{width:100%;border-collapse:collapse}.pgt>thead>tr>td,.pgt>tfoot>tr>td,.pgt>tbody>tr>td{padding:0}
+.pgt>thead .plh{margin-bottom:12px}
+.fsp{height:13mm}
+.pfx{position:fixed;bottom:0;inset-inline:0;background:#fff}
+@media screen{body{padding:12mm 16mm;max-width:210mm;margin:0 auto}.fsp{display:none}.pfx{position:static;margin-top:16px}}
+</style></head><body class="lp" lang="${l}">
+<table class="pgt"><thead><tr><td>${ltHead(l)}</td></tr></thead><tfoot><tr><td><div class="fsp"></div></td></tr></tfoot><tbody><tr><td>
+<div class="pmeta"><div>${esc(P.no)}: <span class="num">${esc(row.id || '—')}</span></div><div>${esc(P.date)}: <b>${ltDateLine(d.date, l)}</b></div></div>
+${String(d.to || '').trim() ? `<div class="pfld"><span class="lb">${esc(P.to)}:</span><div class="v">${esc(d.to)}</div></div>` : ''}
+${String(d.subject || '').trim() ? `<div class="pfld psubj"><span class="lb">${esc(P.subject)}:</span><div class="v">${esc(d.subject)}</div></div>` : ''}
+<div class="pbody">${body}</div>
+${ltSig(d.author, ltRole(d.authorRole, l), l)}
+</td></tr></tbody></table>
+<div class="pfoot pfx">${ltFoot(row.id, d.author, l)}</div>
+</body></html>`;
+}
+
+/* ---------- the editor: a full-screen white page above the dashboard (the dashboard keeps refreshing underneath) ---------- */
+let ED = null;
+const LT_ED_CSS = `
+#ltrov{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:var(--bg0)}
+#ltrov .ltbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--gb);background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#ltrov .ltbar h3{margin:0;font:800 16px/1.2 var(--f-head);direction:ltr;unicode-bidi:isolate}
+html[lang="ar"] #ltrov .ltbar h3.dr{direction:rtl;font-family:var(--f-ar)}
+#ltrov .ltbar .sp{flex:1}
+#ltrov .ltst{font-size:12.5px;font-weight:700;color:var(--mut);display:inline-flex;align-items:center;gap:6px}
+#ltrov .ltst::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok)}
+#ltrov .ltst.dirty::before{background:var(--warn)}#ltrov .ltst.busy::before{background:var(--info);animation:ltpulse 1s infinite}
+@keyframes ltpulse{50%{opacity:.3}}
+#ltrov .ltlang{display:inline-flex;border:1px solid var(--gb2);border-radius:12px;overflow:hidden}
+#ltrov .ltlang button{border:0;background:transparent;color:var(--ink2);font-weight:700;font-size:12.5px;padding:0 12px;height:34px;cursor:pointer}
+#ltrov .ltlang button.on{background:var(--grad-btn);color:#fff}
+#ltrov .lttools{display:flex;gap:5px;flex-wrap:wrap;align-items:center;padding:8px 16px;border-bottom:1px solid var(--gb);background:var(--glass2)}
+#ltrov .ltb{width:34px;height:34px;border-radius:10px;border:1px solid var(--gb);background:var(--field);color:var(--ink);display:inline-grid;place-items:center;cursor:pointer;padding:0}
+#ltrov .ltb:hover{border-color:var(--gb2);background:var(--rowh)}#ltrov .ltb.on{border-color:var(--cy);color:var(--cy)}
+#ltrov .ltb .ic{font-size:17px}
+#ltrov .ltsel{height:34px;border-radius:10px;border:1px solid var(--gb);background:var(--field);color:var(--ink);padding:0 8px;font:inherit;font-size:12.5px}
+#ltrov .ltsel option{color:#0a2038}
+#ltrov .ltsep{width:1px;height:22px;background:var(--gb2);margin:0 3px}
+#ltrov .lttb{position:relative}
+#ltrov .lttbp{position:absolute;top:40px;inset-inline-start:0;z-index:5;display:flex;gap:8px;align-items:end;padding:10px;border-radius:12px;background:var(--bg1);border:1px solid var(--gb2);box-shadow:var(--sh)}
+#ltrov .lttbp label{display:grid;gap:4px;font-size:11.5px;color:var(--mut);font-weight:700}
+#ltrov .lttbp input{width:64px;height:34px;border-radius:9px;border:1px solid var(--gb2);background:var(--field);color:var(--ink);padding:0 8px;font:inherit}
+#ltrov .ltscroll{flex:1;overflow:auto;padding:26px 12px 70px}
+#ltrov .ltpage{width:210mm;max-width:100%;min-height:297mm;margin:0 auto;background:#fff;box-shadow:0 24px 70px -18px rgba(0,0,0,.55);border-radius:3px;padding:12mm 16mm 10mm;display:flex;flex-direction:column}
+${LT_PAPER_CSS.replace(/\.lp/g, '#ltrov .lp')}
+#ltrov .lp textarea,#ltrov .lp input{flex:1;min-width:0;border:0;border-bottom:1px dashed #b9cde0;background:transparent;font:inherit;color:inherit;padding:2px 4px;resize:none;outline:0;border-radius:4px 4px 0 0}
+#ltrov .lp textarea{overflow:hidden;line-height:1.6;min-height:1.9em}
+#ltrov .lp textarea:focus,#ltrov .lp input:focus{border-bottom-color:#1c8fd8;background:#f3f9fe}
+#ltrov .lp textarea::placeholder,#ltrov .lp input::placeholder{color:#a8b9ca;font-weight:400;text-decoration:none}
+#ltrov .lp .psubj input{font-weight:700}
+#ltrov .lp .pmeta input[type=date]{flex:none;width:auto;font-weight:700;font-size:10.5pt;color:#0a2038;border-bottom:1px dashed #b9cde0}
+#ltrov .lp .pbody{flex:1;min-height:110mm;outline:0;padding:6px 4px;border-radius:6px;transition:background .2s}
+#ltrov .lp .pbody:focus{background:#fbfdff;box-shadow:inset 0 0 0 1px #e2eef8}
+#ltrov .lp .pfoot{margin-top:16px}
+#ltrov .lp .pend{color:#9aaec2;font-weight:400;font-size:9pt}
+@media (max-width:820px){#ltrov .ltpage{padding:8mm 6mm;min-height:0}#ltrov .lp .plh img{width:52px;height:52px}#ltrov .lp .pwm b{font-size:19px}#ltrov .ltbar h3{font-size:14px}}
+.ltlist .ltid{cursor:pointer;color:var(--cy);direction:ltr;unicode-bidi:isolate;font-family:var(--f-head)}
+.ltlist .ltcut{max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.ltlist .ltacts{display:flex;gap:6px;justify-content:flex-end}
+.ltlist .ltacts .btn{padding:0 10px}
+`;
+(function () { const s = document.createElement('style'); s.id = 'ltrCss'; s.textContent = LT_ED_CSS; document.head.appendChild(s); })();
+
+function ltrOpen(row, opts = {}) {
+  if (!canLetters()) { toast(t('err.noaccess'), 'warn'); return; }
+  const d = row ? JSON.parse(JSON.stringify(row.data || {})) : {}, dup = !!opts.dup, l = row ? (d.lang === 'en' ? 'en' : 'ar') : (LANG === 'en' ? 'en' : 'ar');
+  const u = user();
+  ED = { id: row && !dup ? row.id : null, lang: l, to: d.to || '', subject: d.subject || '', date: row && !dup ? d.date || today() : today(),
+    body: row ? ltrClean(d.body || '') : LT_TPL[l],
+    author: row && !dup ? d.author : userName(u), authorRole: row && !dup ? d.authorRole : u.role,
+    ver: dup ? 1 : 0, savedVer: 0, saving: null, range: null };
+  const old = document.getElementById('ltrov'); if (old) old.remove();
+  const ov = document.createElement('div'); ov.id = 'ltrov';
+  document.body.appendChild(ov);
+  ltrMount();
+  ltrWire(ov);
+  setTimeout(() => { const f = row ? $('#ltBody') : $('#ltTo'); if (f) f.focus(); }, 60);
+}
+const TOOLS = () => [
+  ['bold', 'bold', 'ltr.t.bold'], ['italic', 'italic', 'ltr.t.italic'], ['underline', 'underline', 'ltr.t.underline'], '|',
+  ['justifyRight', 'al-right', 'ltr.t.right'], ['justifyCenter', 'al-center', 'ltr.t.center'], ['justifyLeft', 'al-left', 'ltr.t.left'], ['justifyFull', 'al-justify', 'ltr.t.justify'], '|',
+  ['insertUnorderedList', 'ul', 'ltr.t.ul'], ['insertOrderedList', 'ol', 'ltr.t.ol'], 'size', '|',
+  ['table', 'table', 'ltr.t.table'], ['rowAdd', 'row-add', 'ltr.t.rowAdd'], ['rowDel', 'row-del', 'ltr.t.rowDel'], '|',
+  ['removeFormat', 'eraser', 'ltr.t.clear'], ['undo', 'undo', 'ltr.t.undo'], ['redo', 'redo', 'ltr.t.redo']
+];
+function ltrBarHTML() {
+  const back = LANG === 'ar' ? 'arrow-right' : 'arrow-left';
+  return `<div class="ltbar"><button type="button" class="btn sm" data-lt="back">${ic(back)}<span>${esc(t('ltr.back'))}</span></button>
+    <h3 id="ltTitle" class="${ED.id ? '' : 'dr'}">${esc(ED.id || t('ltr.draft'))}</h3><span class="ltst" id="ltSt"></span><span class="sp"></span>
+    <span class="mut sm">${esc(t('ltr.paperLang'))}</span><span class="ltlang"><button type="button" data-lt="lang" data-l="ar" class="${ED.lang === 'ar' ? 'on' : ''}">عربي</button><button type="button" data-lt="lang" data-l="en" class="${ED.lang === 'en' ? 'on' : ''}">English</button></span>
+    <button type="button" class="btn sm" data-lt="print">${ic('printer')}<span>${esc(t('ltr.print'))}</span></button>
+    <button type="button" class="btn sm pri" data-lt="save">${ic('save')}<span>${esc(t('ltr.save'))}</span></button></div>
+  <div class="lttools">${TOOLS().map(x => x === '|' ? '<span class="ltsep"></span>' : x === 'size'
+    ? `<select class="ltsel" id="ltSize" title="${esc(t('ltr.t.size'))}"><option value="">${esc(t('ltr.t.size'))}</option>${[2, 3, 4, 5].map(n => `<option value="${n}">${esc(t('ltr.t.s' + n))}</option>`).join('')}</select>`
+    : x[0] === 'table' ? `<span class="lttb"><button type="button" class="ltb" data-lt="tablePop" title="${esc(t(x[2]))}" aria-label="${esc(t(x[2]))}">${ic(x[1])}</button><span class="lttbp" id="ltTbp" hidden><label>${esc(t('ltr.tbRows'))}<input type="number" id="ltTbR" min="1" max="40" value="3"></label><label>${esc(t('ltr.tbCols'))}<input type="number" id="ltTbC" min="1" max="8" value="3"></label><button type="button" class="btn sm pri" data-lt="table">${esc(t('ltr.tbInsert'))}</button></span></span>`
+    : `<button type="button" class="ltb" data-lt="cmd" data-c="${x[0]}" title="${esc(t(x[2]))}" aria-label="${esc(t(x[2]))}">${ic(x[1])}</button>`).join('')}</div>`;
+}
+function ltrPageHTML() {
+  const l = ED.lang, P = LTP[l];
+  return `<div class="ltpage lp" id="ltPage" lang="${l}" dir="${l === 'ar' ? 'rtl' : 'ltr'}">${ltHead(l)}
+    <div class="pmeta"><div>${esc(P.no)}: ${ED.id ? `<span class="num">${esc(ED.id)}</span>` : `<span class="pend">— ${esc(P.pending)}</span>`}</div><div>${esc(P.date)}: <input type="date" id="ltDate" value="${esc(ED.date)}" required> <span id="ltDates">${ltDateLine(ED.date, l)}</span></div></div>
+    <div class="pfld"><span class="lb">${esc(P.to)}:</span><textarea id="ltTo" rows="1" maxlength="500" placeholder="${esc(P.toPh)}">${esc(ED.to)}</textarea></div>
+    <div class="pfld psubj"><span class="lb">${esc(P.subject)}:</span><input id="ltSubj" maxlength="500" placeholder="${esc(P.subjPh)}" value="${esc(ED.subject)}"></div>
+    <div class="pbody" id="ltBody" contenteditable="true" spellcheck="true" data-ph="${esc(P.bodyPh)}">${ED.body}</div>
+    ${ltSig(ED.author, ltRole(ED.authorRole, l), l)}
+    <div class="pfoot">${ltFoot(ED.id, ED.author, l)}</div></div>`;
+}
+function ltrMount() {
+  const ov = $('#ltrov'); if (!ov || !ED) return;
+  ov.setAttribute('dir', LANG === 'ar' ? 'rtl' : 'ltr');
+  ov.innerHTML = ltrBarHTML() + `<div class="ltscroll">${ltrPageHTML()}</div>`;
+  ltrGrow(); ltrStatus();
+}
+/* only the paper is redrawn when the language changes; the bar and toolbar stay */
+function ltrRepaper() { const s = $('#ltrov .ltscroll'); if (s) s.innerHTML = ltrPageHTML(); $$('#ltrov [data-lt="lang"]').forEach(b => b.classList.toggle('on', b.dataset.l === ED.lang)); ltrGrow(); }
+function ltrGrow() { const a = $('#ltTo'); if (a) { a.style.height = 'auto'; a.style.height = a.scrollHeight + 'px'; } }
+function ltrCollect() {
+  if (!ED) return;
+  const g = id => document.getElementById(id);
+  if (g('ltTo')) ED.to = g('ltTo').value; if (g('ltSubj')) ED.subject = g('ltSubj').value; if (g('ltDate')) ED.date = g('ltDate').value || today(); if (g('ltBody')) ED.body = g('ltBody').innerHTML;
+}
+const ltrDirty = () => !!ED && ED.ver !== ED.savedVer;
+function ltrStatus() {
+  const s = $('#ltSt'); if (!s || !ED) return;
+  const k = ED.saving ? 'busy' : ltrDirty() || !ED.id ? 'dirty' : '';
+  s.className = 'ltst ' + k; s.textContent = ED.saving ? t('ltr.saving') : ltrDirty() || !ED.id ? t('ltr.unsaved') : t('ltr.saved');
+  const h = $('#ltTitle'); if (h) { h.textContent = ED.id || t('ltr.draft'); h.classList.toggle('dr', !ED.id); }
+}
+const ltrTouch = () => { if (!ED) return; ED.ver++; ltrStatus(); };
+async function ltrSave(quiet) {
+  if (!ED) return false;
+  if (ED.saving) return ED.saving;
+  ltrCollect();
+  const body = ltrClean(ED.body), rec = { id: ED.id, to: ED.to.trim(), subject: ED.subject.trim(), body, lang: ED.lang, date: ED.date || today() };
+  if (!rec.subject && ltrIsEmpty(body, rec.lang)) { toast(t('ltr.emptyErr'), 'warn'); return false; }
+  if (rec.to.length > 500 || rec.subject.length > 500 || body.length > 300000) { toast(t('ltr.tooLong'), 'bad'); return false; }
+  const ver = ED.ver, ed = ED;
+  ed.saving = (async () => {
+    let res; try { res = await ltrPut(rec); } catch (e) { res = { error: 'net' }; }
+    ed.saving = null;
+    if (res.error) { if (ED === ed) ltrStatus(); toast(res.error === 'long' ? t('ltr.tooLong') : res.error === 'denied' ? t('sync.denied') : t('ltr.saveFail'), 'bad'); return false; }
+    const row = res.row, wasNew = !ed.id; ltrKeep(row);
+    ed.id = row.id; ed.author = row.data.author; ed.authorRole = row.data.authorRole; ed.savedVer = ver;
+    if (ED === ed) {
+      if (wasNew) { ltrCollect(); const keep = ltrKeepSel(); ltrRepaper(); ltrRestoreSel(keep); }
+      ltrStatus();
+    }
+    if (!quiet) toast(t('ltr.savedToast', { id: row.id }));
+    if (UI.page === 'letters') render();
+    return true;
+  })();
+  ltrStatus();
+  return ed.saving;
+}
+/* keep the caret where it was when the paper is redrawn after the first save */
+function ltrKeepSel() { const a = document.activeElement; return a && a.id ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null; }
+function ltrRestoreSel(k) { if (!k) return; const el = document.getElementById(k.id); if (!el) return; el.focus(); if (k.s !== undefined && k.s !== null) { try { el.setSelectionRange(k.s, k.e); } catch (e) {} } }
+async function ltrPrintCur() {
+  if (!ED) return;
+  if (!ED.id || ltrDirty()) { if (!(await ltrSave(true))) return; }
+  const row = ltrFind(ED.id); if (row) printHTML(ltrPrintHTML(row));
+}
+function ltrClose(force) {
+  if (!ED) return;
+  if (!force && ltrDirty()) { confirmBox({ title: t('ltr.leaveQ'), text: t('ltr.leaveD'), ok: t('ltr.leave'), onOk: () => ltrClose(true) }); return; }
+  const ov = $('#ltrov'); if (ov) ov.remove(); ED = null;
+  if (UI.page !== 'letters' && canView('letters')) UI.page = 'letters';
+  render();
+}
+/* the body's last caret position, so toolbar buttons and the table box act where the writer was typing */
+function ltrInBody(n) { const b = $('#ltBody'); return b && n && b.contains(n.nodeType === 1 ? n : n.parentNode); }
+function ltrSelRestore() {
+  const b = $('#ltBody'); if (!b) return;
+  const s = window.getSelection();
+  if (s.rangeCount && ltrInBody(s.anchorNode)) return;
+  b.focus();
+  if (ED.range && ltrInBody(ED.range.startContainer)) { s.removeAllRanges(); s.addRange(ED.range); }
+}
+function ltrRow() { const s = window.getSelection(); const n = s.rangeCount ? s.anchorNode : ED.range && ED.range.startContainer; if (!n || !ltrInBody(n)) return null; return (n.nodeType === 1 ? n : n.parentNode).closest('tr'); }
+function ltrCmd(c, v) {
+  ltrSelRestore();
+  try { document.execCommand('styleWithCSS', false, false); } catch (e) {}
+  if (c === 'rowAdd' || c === 'rowDel') {
+    const tr = ltrRow(); if (!tr) return;
+    if (c === 'rowAdd') { const n = tr.cloneNode(true); $$('td,th', n).forEach(td => { td.innerHTML = '<br>'; }); tr.after(n); }
+    else { const tb = tr.closest('table'); tr.remove(); if (tb && !tb.querySelector('tr')) tb.remove(); }
+  } else document.execCommand(c, false, v ?? null);
+  ltrTouch(); ltrToolState();
+}
+/* pasted text goes in as is (after cleaning): the browser's own paste would add its colours and sizes */
+function ltrInsert(html) {
+  ltrSelRestore();
+  const s = window.getSelection(); if (!s.rangeCount) return;
+  const r = s.getRangeAt(0); r.deleteContents();
+  const frag = r.createContextualFragment(html), last = frag.lastChild;
+  r.insertNode(frag);
+  if (last) { const nr = document.createRange(); nr.setStartAfter(last); nr.collapse(true); s.removeAllRanges(); s.addRange(nr); }
+  ltrTouch();
+}
+function ltrToolState() {
+  $$('#ltrov .ltb[data-c]').forEach(b => { let on = false; try { on = ['bold', 'italic', 'underline', 'insertUnorderedList', 'insertOrderedList', 'justifyRight', 'justifyCenter', 'justifyLeft', 'justifyFull'].includes(b.dataset.c) && document.queryCommandState(b.dataset.c); } catch (e) {} b.classList.toggle('on', !!on); });
+}
+function ltrWire(ov) {
+  ov.addEventListener('mousedown', e => { if (e.target.closest('.ltb')) e.preventDefault(); });
+  ov.addEventListener('click', async e => {
+    const b = e.target.closest('[data-lt]'); if (!b || !ED) return;
+    const k = b.dataset.lt;
+    if (k === 'back') ltrClose();
+    else if (k === 'save') ltrSave();
+    else if (k === 'print') ltrPrintCur();
+    else if (k === 'cmd') ltrCmd(b.dataset.c);
+    else if (k === 'tablePop') { const p = $('#ltTbp'); p.hidden = !p.hidden; }
+    else if (k === 'table') {
+      const r = Math.max(1, Math.min(40, Number($('#ltTbR').value) || 3)), c = Math.max(1, Math.min(8, Number($('#ltTbC').value) || 3));
+      $('#ltTbp').hidden = true;
+      const cells = n => Array.from({ length: c }, () => `<${n}><br></${n}>`).join('');
+      ltrCmd('insertHTML', `<table><tbody><tr>${cells('th')}</tr>${Array.from({ length: r - 1 }, () => `<tr>${cells('td')}</tr>`).join('')}</tbody></table><p><br></p>`);
+    }
+    else if (k === 'lang') {
+      const nl = b.dataset.l === 'en' ? 'en' : 'ar'; if (nl === ED.lang) return;
+      ltrCollect();
+      const d = document.createElement('div'); d.innerHTML = ED.body; const txt = d.textContent.trim();
+      if (!txt || txt === ltTplText(ED.lang)) ED.body = LT_TPL[nl];
+      ED.lang = nl; ltrRepaper(); ltrTouch();
+    }
+  });
+  ov.addEventListener('change', e => {
+    if (e.target.id === 'ltSize' && e.target.value) { const v = e.target.value; e.target.value = ''; ltrCmd('fontSize', v); }
+    if (e.target.id === 'ltDate') { ED.date = e.target.value || today(); const s = $('#ltDates'); if (s) s.innerHTML = ltDateLine(ED.date, ED.lang); ltrTouch(); }
+  });
+  ov.addEventListener('input', e => {
+    if (e.target.id === 'ltTo') ltrGrow();
+    if (['ltTo', 'ltSubj', 'ltBody'].includes(e.target.id) || e.target.closest('#ltBody')) ltrTouch();
+  });
+  ov.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); ltrSave(); }
+    else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); ltrPrintCur(); }
+    else if (e.key === 'Enter' && e.target.id === 'ltSubj') { e.preventDefault(); const bd = $('#ltBody'); if (bd) bd.focus(); }
+  });
+  /* pasted text keeps bold, lists and tables only; anything else (scripts, pictures, links, colours) is removed */
+  ov.addEventListener('paste', e => {
+    if (!e.target.closest || !e.target.closest('#ltBody')) return;
+    const cd = e.clipboardData; if (!cd) return;
+    e.preventDefault();
+    const html = cd.getData('text/html');
+    if (html) ltrInsert(ltrClean(html));
+    else ltrCmd('insertText', cd.getData('text/plain'));
+  });
+  ov.addEventListener('drop', e => { if (e.target.closest && e.target.closest('#ltBody')) e.preventDefault(); });
+}
+document.addEventListener('selectionchange', () => {
+  if (!ED) return;
+  const s = window.getSelection(); if (!s.rangeCount || !ltrInBody(s.anchorNode)) return;
+  ED.range = s.getRangeAt(0).cloneRange(); ltrToolState();
+});
+window.addEventListener('beforeunload', e => { if (ltrDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
 
 /* ---------- boot ---------- */
 (async function boot() {
