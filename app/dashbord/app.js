@@ -145,7 +145,7 @@ function collectAlerts() {
   const out = [];
   const push = (page, who, docKey, date, ref) => { const d = daysUntil(date); if (d !== null && d <= 60) out.push({ page, who, doc: docKey, date, days: d, ref }); };
   (couriersOnly() ? courierEmps() : DB.employees).forEach(e => {
-    push('people', e.name, 'doc.iqama', e.iqamaExpiry, e.id);
+    if (!isSaudi(e)) push('people', e.name, 'doc.iqama', e.iqamaExpiry, e.id);
     if (e.ajeerExpiry) push('people', e.name, 'doc.ajeer', e.ajeerExpiry, e.id);
     if (e.driverExpiry) push('people', e.name, 'doc.driver', e.driverExpiry, e.id);
   });
@@ -163,7 +163,7 @@ function stats() {
   const couriers = emps.filter(e => e.dept === 'operations').length;
   const ready = vehs.filter(v => v.status === 'ready').length;
   const dates = [];
-  emps.forEach(e => { dates.push(e.iqamaExpiry); if (e.ajeerExpiry) dates.push(e.ajeerExpiry); if (e.driverExpiry) dates.push(e.driverExpiry); });
+  emps.forEach(e => { if (!isSaudi(e)) dates.push(e.iqamaExpiry); if (e.ajeerExpiry) dates.push(e.ajeerExpiry); if (e.driverExpiry) dates.push(e.driverExpiry); });
   vehs.forEach(v => { dates.push(v.registrationExpiry, v.inspectionExpiry); if (v.opCardExpiry) dates.push(v.opCardExpiry); });
   DB.licenses.forEach(l => dates.push(l.expiry));
   const tracked = dates.filter(Boolean);
@@ -750,20 +750,35 @@ A_.goOps = () => go('ops');
 A_.goFleetMaint = () => { UI.tab.fleet = 'maint'; go('fleet'); };
 
 /* ================= PEOPLE ================= */
+defineI18n(`
+emp.nat|Nationality|الجنسية
+emp.nat.sa|Saudi|سعودي
+emp.nat.non|Non-Saudi|غير سعودي
+emp.kind|Employee type|نوع الموظف
+emp.kind.courier|Courier — number starts with C|مندوب — رقمه يبدأ بـ C
+emp.kind.staff|Office employee — number starts with E|موظف إداري — رقمه يبدأ بـ E
+emp.kindH|The employee number is also the sign-in username.|رقم الموظف هو نفسه اسم المستخدم لتسجيل الدخول.
+`);
+/* courier or office employee: couriers' numbers (and sign-in usernames) start with C, office staff with E */
+const empKind = e => (e.kind || (/^C-/i.test(e.id || '') || DB.users.some(u => u.empId === e.id && u.role === 'courier') ? 'courier' : 'staff'));
+const isSaudi = e => (e || {}).nationality === 'sa';
 function empForm(id) {
   const e = id ? emp(id) : {};
   const f = [
     { section: t('emp.secPersonal'), desc: t('emp.secPersonalD'), icon: 'user', tone: 't-cy' },
     { id: 'name', label: t('emp.name'), req: true, value: e.name, wide: true },
+    { id: 'nationality', label: t('emp.nat'), type: 'select', req: true, opts: [['non', t('emp.nat.non')], ['sa', t('emp.nat.sa')]], value: e.nationality || 'non' },
+    ...(id ? [] : [{ id: 'kind', label: t('emp.kind'), type: 'select', req: true, opts: [['courier', t('emp.kind.courier')], ['staff', t('emp.kind.staff')]], value: 'courier', hint: t('emp.kindH') }]),
     { id: 'phone', label: t('emp.phone'), type: 'tel', value: e.phone, ph: '05XXXXXXXX' }, { id: 'email', label: t('emp.email'), type: 'email', value: e.email },
     { section: t('emp.secWork'), desc: t('emp.secWorkD'), icon: 'clipboard', tone: 't-bl' },
     { id: 'job', label: t('emp.job'), value: e.job }, { id: 'dept', label: t('emp.dept'), type: 'select', opts: opts(DEPTS, 'dept.'), value: e.dept || 'operations' },
     { id: 'joined', label: t('emp.joined'), type: 'date', value: e.joined || today() }, { id: 'annual', label: t('emp.annual'), type: 'number', min: 0, value: e.annual ?? 21 },
     { id: 'rider', label: t('emp.rider'), value: e.rider, wide: true },
-    { section: t('doc.iqama'), desc: t('emp.secIqamaD'), icon: 'shield', tone: 't-gr' },
-    { id: 'iqamaNo', label: t('emp.iqamaNo'), req: true, value: e.iqamaNo, ph: '2XXXXXXXXX' }, { id: 'iqamaExpiry', label: t('emp.iqamaExp'), type: 'date', req: true, value: e.iqamaExpiry },
-    { section: t('doc.ajeer'), desc: t('emp.secAjeerD'), icon: 'file', tone: 't-vi' },
-    { id: 'ajeerNo', label: t('emp.ajeerNo'), value: e.ajeerNo }, { id: 'ajeerExpiry', label: t('emp.ajeerExp'), type: 'date', value: e.ajeerExpiry },
+    /* residency and Ajeer are for non-Saudis only: hidden (and not required) for a Saudi employee */
+    { section: t('doc.iqama'), desc: t('emp.secIqamaD'), icon: 'shield', tone: 't-gr', for: ['non'] },
+    { id: 'iqamaNo', label: t('emp.iqamaNo'), req: true, value: e.iqamaNo, ph: '2XXXXXXXXX', for: ['non'] }, { id: 'iqamaExpiry', label: t('emp.iqamaExp'), type: 'date', req: true, value: e.iqamaExpiry, for: ['non'] },
+    { section: t('doc.ajeer'), desc: t('emp.secAjeerD'), icon: 'file', tone: 't-vi', for: ['non'] },
+    { id: 'ajeerNo', label: t('emp.ajeerNo'), value: e.ajeerNo, for: ['non'] }, { id: 'ajeerExpiry', label: t('emp.ajeerExp'), type: 'date', value: e.ajeerExpiry, for: ['non'] },
     { section: t('doc.driver'), desc: t('emp.secDriverD'), icon: 'truck', tone: 't-sa' },
     { id: 'driverNo', label: t('emp.driverNo'), value: e.driverNo }, { id: 'driverExpiry', label: t('emp.driverExp'), type: 'date', value: e.driverExpiry }
   ];
@@ -774,12 +789,21 @@ function empForm(id) {
     onOpen: () => {
       const upd = () => { const n = $('#f-name').value.trim(), j = $('#f-job').value.trim(); $('#prevAv').textContent = n ? initials(n) : '+'; $('#prevAv').style.cssText = avatarStyle(n || 'new'); $('#prevName').textContent = n || t('emp.newPrev'); $('#prevJob').textContent = j || t('emp.newPrevD'); };
       $('#f-name').addEventListener('input', upd); $('#f-job').addEventListener('input', upd);
+      bindFor($('#modalRoot'), 'nationality');
+      /* the HungerStation rider ID is for couriers only */
+      const kindNow = () => ($('#f-kind') ? $('#f-kind').value : empKind(e));
+      const riderRow = $('#f-rider').closest('.fld');
+      const kindApply = () => { riderRow.hidden = kindNow() !== 'courier'; };
+      if ($('#f-kind')) $('#f-kind').addEventListener('change', () => { if ($('#f-kind').value === 'courier') $('#f-dept').value = 'operations'; kindApply(); });
+      kindApply();
     },
     onSubmit: v => {
       if ((v.ajeerNo && !v.ajeerExpiry) || (!v.ajeerNo && v.ajeerExpiry) || (v.driverNo && !v.driverExpiry) || (!v.driverNo && v.driverExpiry)) return t('err.pair');
       if (DB.employees.some(x => x.id !== id && x.iqamaNo && x.iqamaNo === v.iqamaNo)) return t('err.dupIqama');
-      if (id) Object.assign(e, v, { annual: Number(v.annual || 21) });
-      else { var ne = { id: nextId('emp', 'E-'), ...v, annual: Number(v.annual || 21), vehicleId: '' }; DB.employees.push(ne); }
+      const kind = id ? empKind(e) : v.kind;
+      if (kind !== 'courier') v.rider = '';
+      if (id) Object.assign(e, v, { kind, annual: Number(v.annual || 21) });
+      else { var ne = { ...v, id: kind === 'courier' ? nextId('empc', 'C-') : nextId('emp', 'E-'), kind, annual: Number(v.annual || 21), vehicleId: '' }; DB.employees.push(ne); }
       save(); toast(t(id ? 'toast.saved' : 'toast.added')); render();
       if (!id && SRV.on) provisionEmployee(ne);
     }
@@ -822,8 +846,8 @@ function pgPeople() {
     body = `<div class="toolbar">${searchBox('people', t('emp.search'))}</div>` + (list.length ? `<div class="grid gcards stag">${list.map(e => {
       const d = daysUntil(e.iqamaExpiry);
       return `<div class="card glass spot pcard" data-act="empProfile" data-id="${e.id}"><div class="pc-top">${avatar(e.name)}<div><b>${esc(e.name)}</b><small>${esc(e.job || '—')} · ${esc(e.id)}</small></div></div>
-        <div class="pc-chips">${chip(t('dept.' + e.dept), 'info nodot')}${expChip(e.iqamaExpiry)}</div>
-        <div class="pc-meta"><div><b>${leaveBalance(e)}</b>${esc(t('leave.balance'))}</div><div><b>${esc(fmtDate(e.iqamaExpiry))}</b>${esc(t('doc.iqama'))}</div></div></div>`;
+        <div class="pc-chips">${chip(t('dept.' + e.dept), 'info nodot')}${isSaudi(e) ? chip(t('emp.nat.sa'), 'ok nodot') : expChip(e.iqamaExpiry)}</div>
+        <div class="pc-meta"><div><b>${leaveBalance(e)}</b>${esc(t('leave.balance'))}</div>${isSaudi(e) ? `<div><b>${esc(t('emp.nat.sa'))}</b>${esc(t('emp.nat'))}</div>` : `<div><b>${esc(fmtDate(e.iqamaExpiry))}</b>${esc(t('doc.iqama'))}</div>`}</div></div>`;
     }).join('')}</div>` : card(emptyState(emps.length ? t('empty.noMatch') : t('emp.emptyT'), emps.length ? '' : t('emp.emptyD'), canEdit('people') && !emps.length ? btn('addEmp', t('emp.add'), { cls: 'pri', icon: 'plus' }) : '')));
   } else if (tab === 'documents') {
     const rows = [];
@@ -2478,13 +2502,19 @@ function adopt(db) { DB = db; SRV.dirty = false; snapshot(); }
 /* new record numbers are chosen in the browser; when two people save at once,
    take the next free number from the server and update every reference to it */
 const ID_FMT = { employees: ['emp', 'E-', 3], vehicles: ['veh', 'V-', 3], licenses: ['lic', 'L-', 3], requests: ['req', 'REQ-', 4], maint: ['mnt', 'M-', 3] };
+const ID_ALT = { employees: { 'C-': 'empc' } };   /* couriers: C-001, C-002 … with their own counter */
 async function reId(k, rows) {
   const f = ID_FMT[k]; if (!f) return false;
   const r = await sb.from(k).select('id').range(0, 99999); if (r.error) return false;
   const taken = new Set(r.data.map(x => x.id));
-  DB.seq[f[0]] = Math.max(DB.seq[f[0]] || 0, r.data.reduce((m, x) => Math.max(m, parseInt(String(x.id).replace(/\D/g, ''), 10) || 0), 0));
+  const fmtOf = id => { const p = (String(id).match(/^[A-Za-z]+-/) || [''])[0]; const alt = (ID_ALT[k] || {})[p]; return alt ? [alt, p, f[2]] : f; };
+  const num = x => parseInt(String(x.id).replace(/\D/g, ''), 10) || 0;
+  [f, ...Object.entries(ID_ALT[k] || {}).map(([p, kind]) => [kind, p, f[2]])].forEach(([kind, p]) => {
+    const same = r.data.filter(x => (kind === f[0] ? fmtOf(x.id)[0] === f[0] : String(x.id).startsWith(p)));
+    DB.seq[kind] = Math.max(DB.seq[kind] || 0, same.reduce((m, x) => Math.max(m, num(x)), 0));
+  });
   const map = {};
-  rows.forEach(row => { if (taken.has(row.id)) { let n; do { n = nextId(f[0], f[1], f[2]); } while (taken.has(n)); map[row.id] = n; } });
+  rows.forEach(row => { if (taken.has(row.id)) { const g = fmtOf(row.id); let n; do { n = nextId(g[0], g[1], g[2]); } while (taken.has(n)); map[row.id] = n; } });
   if (!Object.keys(map).length) return false;
   let s = JSON.stringify(DB);
   for (const [a, b] of Object.entries(map)) s = s.split(JSON.stringify(a)).join(JSON.stringify(b));
@@ -2672,7 +2702,7 @@ async function provisionEmployee(e) {
   save(); await flush();
   const ex = DB.users.find(x => x.empId === e.id);
   if (ex) return resetPassword(ex, `${e.name} · ${e.id}`);
-  await createAccount({ empId: e.id, name: e.name, email: e.email || '', role: 'employee' }, `${e.name} · ${e.id}`);
+  await createAccount({ empId: e.id, name: e.name, email: e.email || '', role: empKind(e) === 'courier' ? 'courier' : 'employee' }, `${e.name} · ${e.id}`);
 }
 async function resetPassword(u, who) {
   await flush();
