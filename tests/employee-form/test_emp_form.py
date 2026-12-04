@@ -21,7 +21,9 @@ with sync_playwright() as p:
     def fill(**kw):
         for k, v in kw.items():
             sel = f'#f-{k}'
-            if pg.evaluate(f"() => document.querySelector('{sel}').tagName") == 'SELECT': pg.select_option(sel, v)
+            kind = pg.evaluate(f"() => {{ const e = document.querySelector('{sel}'); return e.tagName === 'SELECT' ? 'select' : e.readOnly ? 'date' : 'text'; }}")
+            if kind == 'select': pg.select_option(sel, v)
+            elif kind == 'date': pg.evaluate("([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }", [sel, v])
             else: pg.fill(sel, v)
     vis = lambda sel: pg.evaluate(f"() => {{ const el = document.querySelector('{sel}'); return !!el && !el.closest('[hidden]'); }}")
     pg.evaluate("() => A_.addEmp()"); pg.wait_for_timeout(400)
