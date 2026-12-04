@@ -1,14 +1,14 @@
 /* Ocean Rise courier app (v2) · service worker (scope /app/courier-v2/)
    App files: network first (a new release shows up at once), cached copy only when offline.
    Supabase (sessions, records, files) is never cached. */
-const VERSION = 'v2-6';
+const VERSION = 'v2-7';
 const SHELL = 'or-cv2-shell-' + VERSION;
 const STATIC = 'or-cv2-static-v1';
 const BASE = '/app/courier-v2/';
 const SHELL_FILES = [
   BASE, BASE + 'manifest.webmanifest',
-  BASE + 'css/base.css?v=6', BASE + 'css/components.css?v=6', BASE + 'css/pages.css?v=6',
-  BASE + 'js/app.js?v=6', BASE + 'js/config.js',
+  BASE + 'css/base.css?v=7', BASE + 'css/components.css?v=7', BASE + 'css/pages.css?v=7',
+  BASE + 'js/app.js?v=7', BASE + 'js/config.js',
   BASE + 'js/core/api.js', BASE + 'js/core/i18n.js', BASE + 'js/core/location.js', BASE + 'js/core/print.js', BASE + 'js/core/push.js', BASE + 'js/core/store.js', BASE + 'js/core/ui.js', BASE + 'js/core/util.js',
   BASE + 'js/pages/alerts.js', BASE + 'js/pages/home.js', BASE + 'js/pages/inbox.js', BASE + 'js/pages/login.js', BASE + 'js/pages/requests.js', BASE + 'js/pages/shift.js', BASE + 'js/pages/top3.js',
   BASE + 'icons/icon-192.png', BASE + 'icons/maskable-192.png', BASE + 'icons/badge-96.png', BASE + 'icons/favicon-32.png', BASE + 'icons/apple-touch-icon.png'
