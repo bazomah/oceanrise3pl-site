@@ -87,7 +87,7 @@ const D = {
 
     'nt.title': 'الإشعارات', 'nt.sub': 'رسائل الإدارة إليك. اضغط على الإشعار لقراءته.', 'nt.unread': '{n} غير مقروء', 'nt.allRead': 'جميعها مقروءة', 'nt.readAll': 'تحديد الكل كمقروء',
     'nt.empty': 'لم تصلك إشعارات حتى الآن.', 'nt.loading': 'جارٍ التحميل…', 'nt.from': 'من', 'nt.now': 'الآن', 'nt.min': 'قبل {n} دقيقة', 'nt.hour': 'قبل {n} ساعة', 'nt.day': 'قبل {n} يوم',
-    'nk.circular': 'تعميم', 'nk.admin': 'إداري', 'nk.general': 'عام', 'nk.task_new': 'مهمة جديدة', 'nk.task_update': 'تحديث مهمة', 'nk.schedule': 'جدول',
+    'nk.circular': 'تعميم', 'nk.admin': 'إداري', 'nk.general': 'عام', 'nk.task_new': 'مهمة جديدة', 'nk.task_update': 'تحديث مهمة', 'nk.schedule': 'جدول', 'nk.loc_stale': 'تنبيه الموقع',
 
     'al.title': 'التنبيهات', 'al.sub': 'مواعيد الوثائق والمركبة والأمور التي تحتاج إلى انتباهك.', 'al.expired': 'منتهي أو عاجل', 'al.soon': 'ينتهي قريبًا', 'al.empty': 'لا توجد تنبيهات حاليًا. كل شيء سليم.',
     'al.expiredOn': 'انتهت في {d}', 'al.expiresOn': 'تنتهي في {d}', 'al.inDays': 'بعد {n} يوم', 'al.today': 'اليوم', 'al.ago': 'منتهية',
@@ -185,7 +185,7 @@ const D = {
 
     'nt.title': 'Notifications', 'nt.sub': 'Messages from management. Tap one to read it.', 'nt.unread': '{n} unread', 'nt.allRead': 'All read', 'nt.readAll': 'Mark all as read',
     'nt.empty': 'No notifications yet.', 'nt.loading': 'Loading…', 'nt.from': 'From', 'nt.now': 'now', 'nt.min': '{n} min ago', 'nt.hour': '{n} h ago', 'nt.day': '{n} days ago',
-    'nk.circular': 'Circular', 'nk.admin': 'Admin', 'nk.general': 'General', 'nk.task_new': 'New task', 'nk.task_update': 'Task update', 'nk.schedule': 'Schedule',
+    'nk.circular': 'Circular', 'nk.admin': 'Admin', 'nk.general': 'General', 'nk.task_new': 'New task', 'nk.task_update': 'Task update', 'nk.schedule': 'Schedule', 'nk.loc_stale': 'Location reminder',
 
     'al.title': 'Alerts', 'al.sub': 'Document and vehicle dates, and things that need you.', 'al.expired': 'Expired or urgent', 'al.soon': 'Expiring soon', 'al.empty': 'No alerts right now. All good.',
     'al.expiredOn': 'Expired on {d}', 'al.expiresOn': 'Expires on {d}', 'al.inDays': 'in {n} days', 'al.today': 'today', 'al.ago': 'expired',

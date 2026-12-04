@@ -2771,6 +2771,7 @@ nk.general|General notice|إشعار عام للمناديب
 nk.task_new|New task|مهمة جديدة
 nk.task_update|Task update|تحديث مهمة
 nk.schedule|Schedule change|تغيير موعد
+nk.loc_stale|Location reminder|تنبيه الموقع
 push.askT|Turn on notifications.|فعّل الإشعارات.
 push.askD|Get management messages on your phone even when the app is closed.|توصلك رسائل الإدارة على جوالك حتى والتطبيق مقفل.
 push.enable|Turn on|تفعيل

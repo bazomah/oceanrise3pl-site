@@ -41,6 +41,8 @@ img { max-width: 100%; }
 .mut { color: var(--muted); }
 .center { text-align: center; justify-content: center; }
 .pre { white-space: pre-line; line-height: 1.8; }
+.nbody p { margin: 0; white-space: pre-wrap; line-height: 1.8; text-align: start; unicode-bidi: plaintext; }
+.nbody p.gap { height: .9em; }
 .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .err { color: var(--bad); font-size: 13px; min-height: 1em; }
 .err:empty { display: none; }

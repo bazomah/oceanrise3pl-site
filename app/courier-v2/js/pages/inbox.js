@@ -31,7 +31,7 @@ export function render() {
   const list = !S.inbox.loaded ? `<div class="mut">${esc(t('nt.loading'))}</div>`
     : items.length ? `<section class="list">${items.map(n => `<button type="button" class="item nt ${n.read_at ? '' : 'unread'}" data-act="ntOpen" data-id="${esc(n.id)}">
         <span class="item-ic">${ic('inbox')}</span>
-        <span class="grow"><b class="t14">${esc(n.title)}</b><span class="t13 clamp2">${esc(n.body)}</span><span class="mut t12">${esc([t('nk.' + n.kind), n.sender_name, ago(n.created_at)].filter(Boolean).join(' · '))}</span></span>
+        <span class="grow"><b class="t14" dir="auto">${esc(n.title)}</b><span class="t13 clamp2" dir="auto">${esc(n.body)}</span><span class="mut t12">${esc([t('nk.' + n.kind), n.sender_name, ago(n.created_at)].filter(Boolean).join(' · '))}</span></span>
         ${n.read_at ? '' : '<i class="udot" aria-hidden="true"></i>'}
       </button>`).join('')}</section>`
     : empty(t('nt.empty'), '', 'inbox');
@@ -43,12 +43,15 @@ export function render() {
   </div>`;
 }
 
+const bodyLines = txt => String(txt || '').replace(/\r\n?/g, '\n').split('\n').map(l => (l.trim() ? `<p dir="auto">${esc(l)}</p>` : '<p class="gap" aria-hidden="true"></p>')).join('');
+
 export function open(id) {
   const n = S.inbox.items.find(x => x.id === id); if (!n) return;
   openSheet({
     title: n.title,
     desc: `${t('nk.' + n.kind)} · ${fmtDate(n.created_at)} · ${fmtTime(n.created_at)}`,
-    body: `<p class="t15 pre">${esc(n.body)}</p>${n.sender_name ? `<p class="mut t13">${esc(t('nt.from'))}: ${esc(n.sender_name)}</p>` : ''}`
+    /* each line takes its own direction: Arabic lines right to left, English lines left to right */
+    body: `<div class="t15 nbody">${bodyLines(n.body)}</div>${n.sender_name ? `<p class="mut t13" dir="auto">${esc(t('nt.from'))}: ${esc(n.sender_name)}</p>` : ''}`
   });
   mark([n.id]);
 }
