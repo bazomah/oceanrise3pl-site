@@ -126,7 +126,7 @@ with sync_playwright() as p:
     check('employees list: linked / not linked, assign buttons', 'مربوط بحساب' in v and 'غير مربوط بحساب' in v and pg.locator('#view [data-act="attAssign"]').count() == 3)
     pg.screenshot(path=os.path.join(OUT, '6-schedules.png'))
     pg.click('#view [data-act="attSchedEdit"][data-id="1"]'); pg.wait_for_timeout(400)
-    pg.fill('#modalRoot [data-atte="4"]', '16:00'); pg.fill('#f-avf', '2026-12-06'); pg.click('#modalRoot [type=submit]'); pg.wait_for_timeout(1000)
+    pg.fill('#modalRoot [data-atte="4"]', '16:00'); pg.evaluate("([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }", ['#f-avf', '2026-12-06']); pg.click('#modalRoot [type=submit]'); pg.wait_for_timeout(1000)
     a = pg.evaluate("() => __AS.args.filter(x => x[0] === 'att_schedule_save').pop()[1]")
     check('schedule change sent from a date, Thursday ends 16:00, other days unchanged', a['p_id'] == 1 and a['p']['valid_from'] == '2026-12-06' and a['p']['days'][4]['end'] == '16:00' and a['p']['days'][0]['end'] == '17:00' and a['p']['days'][5]['work'] is False, str(a))
     check('the upcoming change is shown on the card', 'يتغير في' in view())
@@ -143,7 +143,7 @@ with sync_playwright() as p:
     # calendar, settings, audit
     tab('setup')
     pg.click('#view [data-act="attCalAdd"]'); pg.wait_for_timeout(300)
-    pg.fill('#f-name', 'اليوم الوطني'); pg.fill('#f-from', '2026-09-23'); pg.fill('#f-to', '2026-09-23'); pg.click('#modalRoot [type=submit]'); pg.wait_for_timeout(900)
+    pg.fill('#f-name', 'اليوم الوطني'); pg.evaluate("([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }", ['#f-from', '2026-09-23']); pg.evaluate("([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }", ['#f-to', '2026-09-23']); pg.click('#modalRoot [type=submit]'); pg.wait_for_timeout(900)
     check('official holiday added', 'اليوم الوطني' in view() and pg.evaluate("() => __AS.cal.length === 1 && __AS.cal[0].kind === 'holiday'"))
     pg.click('#view [data-act="attCalCancel"]'); pg.wait_for_timeout(300); pg.fill('#f-reason', 'أضيف بالخطأ'); pg.click('#modalRoot [type=submit]'); pg.wait_for_timeout(900)
     check('a period is cancelled with a reason, not deleted', 'ملغاة' in view() and pg.evaluate("() => __AS.cal.length === 1 && !!__AS.cal[0].cancelled_at"))
