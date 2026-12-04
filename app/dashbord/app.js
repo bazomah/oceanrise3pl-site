@@ -121,7 +121,7 @@ const lvl = p => { const td = today(); return (DB.grants || []).filter(g => g.us
 const COURIER_PAGES = ['portal', 'inbox', 'alerts'];
 /* a courier is an account whose role is "courier"; office staff with the "employee" role are not couriers */
 const isCourier = u => (u || {}).role === 'courier';
-const canView = p => (p === 'letters' ? canLetters() : COURIER ? COURIER_PAGES.includes(p) && (p === 'inbox' ? isCourier(user()) : lvl(p) !== 'none') : lvl(p) !== 'none');
+const canView = p => (p === 'corr' ? canCorr() : COURIER ? COURIER_PAGES.includes(p) && (p === 'inbox' ? isCourier(user()) : lvl(p) !== 'none') : lvl(p) !== 'none');
 const canEdit = p => RANK[lvl(p)] >= 2;
 const canApprove = p => RANK[lvl(p)] >= 3;
 const canFull = p => lvl(p) === 'full';
@@ -3746,7 +3746,7 @@ auth.preview|This is a preview and cannot connect. Download oceanrise.html and o
 
 /* ================= main: shell · render · events ================= */
 ICONS.globe = '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>';
-const MAIN_NAV = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'letters', 'alerts', 'portal'];
+const MAIN_NAV = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'corr', 'alerts', 'portal'];
 const SYS_NAV = ['users', 'settings'];
 /* live tracking board (separate page in this folder, same sign-in): ops or fleet viewers only; the database checks again */
 ICONS.radar = '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>';
@@ -3770,7 +3770,7 @@ function applyShell() {
   const meta = $('meta[name="theme-color"]'); if (meta) meta.content = THEME === 'dark' ? '#030b16' : '#e8f1f8';
   const s = stats();
   const mkNav = list => list.filter(canView).map(p => {
-    const n = p === 'approvals' ? s.pending : p === 'alerts' ? s.alerts + s.notices : p === 'fleet' && canEdit('fleet') ? s.maintReq : p === 'finance' ? finBadge() : 0;
+    const n = p === 'approvals' ? s.pending : p === 'alerts' ? s.alerts + s.notices : p === 'fleet' && canEdit('fleet') ? s.maintReq : p === 'finance' ? finBadge() : p === 'corr' ? coCount() : 0;
     return `<button class="${UI.page === p ? 'on' : ''}" data-act="go" data-p="${p}" title="${esc(t('page.' + p))}">${ic(PAGE_ICON[p])}<span class="lbl">${esc(t('page.' + p))}</span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
   }).join('');
   const nav = $('#nav'); $$('button', nav).forEach(b => b.remove()); nav.insertAdjacentHTML('beforeend', mkNav(MAIN_NAV) + (canTrack() ? trackBtn() : ''));
@@ -4186,12 +4186,12 @@ async function pushDetach() {
 }
 function inboxReset() { INBOX.items = []; INBOX.loaded = false; try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {} }
 
-/* ================= letters (المطبوعات): free-form official letters on the company letterhead =================
-   who: every office role (not couriers or office employees); the server checks again (is_staff)
-   reading: the writer sees their own letters; the CEO sees all of them (row level security)
-   numbers (LTR-0001 ...), the writer's name and role are set by the database when the letter is first saved */
+/* ================= correspondence (المراسلات): outgoing letters and internal memos =================
+   Its own permission layer (database v18): one person per department chosen by the CEO, delegation for a period,
+   the receiving department of an internal memo, people a memo was referred to, and the CEO who sees everything.
+   Every write goes through the database functions corr_*; this page only shows what the database lets this account read.
+   The white letter page, the letterhead and the text tools are shared with the letter editor below. */
 const CR_NO = '7055157536';
-function canLetters() { return !COURIER && !isField(user()); }
 ICONS.letter = '<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="m22 6-10 7L2 6"/>';
 ICONS.bold = '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>';
 ICONS.italic = '<path d="M19 4h-9M14 20H5M15 4 9 20"/>';
@@ -4210,51 +4210,207 @@ ICONS.undo = '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L
 ICONS.redo = '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/>';
 ICONS.copy = '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
 ICONS.save = '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>';
-PAGE_ICON.letters = 'letter';
+ICONS.inbox = '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>';
+ICONS.send = ICONS.send || '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>';
+ICONS.archive = '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>';
+ICONS.reply = '<path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>';
+ICONS.forward = '<path d="m15 17 5-5-5-5"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/>';
+ICONS.history = '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>';
+ICONS.layers = '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>';
+PAGE_ICON.corr = 'letter';
 
 defineI18n(`
-page.letters|Letters|المطبوعات
-ltr.desc|Official letters on the company letterhead, to insurers, government bodies and private companies|خطابات رسمية على ورق الشركة الرسمي، موجّهة إلى شركات التأمين والجهات الحكومية والشركات الخاصة
-ltr.new|New letter|مطبوعة جديدة
-ltr.list|Letters|الخطابات
-ltr.subMine|Letters you wrote|الخطابات التي حرّرتها
-ltr.subAll|All letters (visible to the CEO)|جميع الخطابات (تظهر للمدير التنفيذي)
-ltr.search|Search by number, subject, recipient or writer|ابحث بالرقم أو الموضوع أو الجهة أو المحرّر
-ltr.no|No.|الرقم
-ltr.subject|Subject|الموضوع
-ltr.to|To|إلى
-ltr.by|Written by|المحرّر
-ltr.date|Date|التاريخ
-ltr.lang|Language|اللغة
-ltr.open|Open|فتح
-ltr.print|Print|طباعة
-ltr.dup|Copy as new|نسخة جديدة
-ltr.del|Delete|حذف
-ltr.emptyT|No letters yet|لا توجد خطابات بعد
-ltr.emptyD|Write your first letter. It is printed on the company letterhead with the commercial registration number and the writer's name.|اكتب أول خطاب، وسيُطبع على ورق الشركة الرسمي مع رقم السجل التجاري واسم المحرّر.
-ltr.noMatch|No letters match your search|لا توجد خطابات مطابقة للبحث
-ltr.loading|Loading letters…|جارٍ تحميل الخطابات…
-ltr.loadFail|The letters could not be loaded.|تعذّر تحميل الخطابات.
-ltr.retry|Try again|إعادة المحاولة
-ltr.back|Back to letters|العودة إلى الخطابات
-ltr.draft|New letter (not saved yet)|خطاب جديد (لم يُحفظ بعد)
-ltr.saved|Saved|محفوظ
-ltr.unsaved|Unsaved changes|تغييرات غير محفوظة
-ltr.saving|Saving…|جارٍ الحفظ…
-ltr.save|Save|حفظ
-ltr.paperLang|Letter language|لغة الخطاب
-ltr.savedToast|Letter {id} saved|تم حفظ الخطاب {id}
-ltr.delQ|Delete letter {id}? This cannot be undone.|هل تريد حذف الخطاب {id}؟ لا يمكن التراجع عن الحذف.
-ltr.deleted|Letter deleted|تم حذف الخطاب
-ltr.emptyErr|Write the subject or the text of the letter first|اكتب الموضوع أو نص الخطاب أولاً
-ltr.tooLong|The letter is longer than allowed|الخطاب أطول من الحد المسموح
-ltr.leaveQ|Leave without saving?|الخروج دون حفظ؟
-ltr.leaveD|Your latest changes to this letter have not been saved.|آخر التعديلات على هذا الخطاب لم تُحفظ.
-ltr.leave|Leave without saving|خروج دون حفظ
-ltr.saveFail|The letter was not saved. Check your connection and try again.|لم يُحفظ الخطاب. تحقّق من الاتصال وحاول مرة أخرى.
-ltr.tbRows|Rows|عدد الصفوف
-ltr.tbCols|Columns|عدد الأعمدة
-ltr.tbInsert|Insert|إدراج
+page.corr|Correspondence|المراسلات
+co.desc|Outgoing letters and internal memos between departments, with numbering, approval and archive|الخطابات الصادرة والمذكرات الداخلية بين الإدارات، مع الترقيم والاعتماد والأرشيف
+co.newOut|New outgoing letter|خطاب صادر جديد
+co.newInt|New internal memo|مذكرة داخلية جديدة
+co.tab.inbox|Inbox|الوارد
+co.tab.mine|Department|مراسلات الإدارة
+co.tab.all|Search & archive|البحث والأرشيف
+co.tab.report|Monthly report|التقرير الشهري
+co.tab.settings|Settings|الإعدادات
+co.k.out|Outgoing|صادر
+co.k.int|Internal|داخلي
+co.k.circ|Circular|تعميم
+co.s.draft|Draft|مسودة
+co.s.pending|Awaiting approval|بانتظار الاعتماد
+co.s.approved|Approved|معتمد
+co.s.sent|Sent|مُرسل
+co.s.archived|Archived|مؤرشف
+co.p.normal|Normal|عادي
+co.p.urgent|Urgent|عاجل
+co.no|No.|الرقم
+co.kind|Type|النوع
+co.subject|Subject|الموضوع
+co.fromTo|From → To|من ← إلى
+co.date|Date|التاريخ
+co.status|Status|الحالة
+co.dept|Department|الإدارة
+co.to|To|إلى
+co.toExt|Recipient (outside body)|الجهة المرسل لها
+co.toDepts|Departments|الإدارات المرسل لها
+co.circular|Circular to all departments|تعميم لجميع الإدارات
+co.allDepts|All departments|جميع الإدارات
+co.priority|Priority|الأهمية
+co.due|Reply by|مهلة الرد
+co.dueNone|No deadline|بدون مهلة
+co.replyTo|In reply to letter no.|ردّاً على خطاب رقم
+co.replyToPh|e.g. ع/1448/0012|مثال: ع/1448/0012
+co.replyToNone|Not found among the letters you can see|غير موجود ضمن الخطابات المتاحة لك
+co.writer|Written by|المحرّر
+co.approver|Approved by|اعتمده
+co.version|Version {n}|النسخة {n}
+co.older|Older version|نسخة أقدم
+co.overdue|Overdue|متأخر
+co.dueOn|Reply by {d}|الرد قبل {d}
+co.replied|Replied|تم الرد
+co.newIn|New|جديد
+co.received|Received|تم الاستلام
+co.draftNo|Given on approval|يُعطى عند الاعتماد
+co.loading|Loading correspondence…|جارٍ تحميل المراسلات…
+co.loadFail|The correspondence could not be loaded.|تعذّر تحميل المراسلات.
+co.retry|Try again|إعادة المحاولة
+co.none|Nothing here yet|لا توجد مراسلات هنا بعد
+co.noneD|New letters and memos appear here.|ستظهر الخطابات والمذكرات هنا.
+co.noMatch|No correspondence matches the filters|لا توجد مراسلات مطابقة
+co.search|Search by number, subject, recipient or writer|ابحث بالرقم أو الموضوع أو الجهة أو المحرّر
+co.fKind|All types|كل الأنواع
+co.fDept|All departments|كل الإدارات
+co.fStatus|All statuses|كل الحالات
+co.fOverdue|Overdue only|المتأخرة فقط
+co.from|From|من
+co.until|To|إلى
+co.refsT|Referred to you|محالة إليك
+co.memosT|Memos to your department|مذكرات واردة لإدارتك
+co.ins.info|For information|للاطلاع
+co.ins.action|For action|لاتخاذ اللازم
+co.ins.reply|To reply|للرد
+co.refBy|Referred by {n}|أحالها {n}
+co.refWait|Waiting for your answer|بانتظار ردك
+co.refDone|Answered|تم الرد
+co.dele|You act for {d} until {e} (delegation).|أنت مفوّض بمراسلات {d} حتى {e}.
+co.overdueNote|{n} letters passed their reply deadline|{n} مراسلات تجاوزت مهلة الرد
+co.showOverdue|Show|عرض
+co.back|Back|رجوع
+co.save|Save draft|حفظ المسودة
+co.submit|Send for approval|رفع للاعتماد
+co.approve|Approve|اعتماد
+co.return|Return to draft|إعادة للمسودة
+co.send|Send|إرسال
+co.sendOut|Mark as sent|تم الإرسال للجهة
+co.archive|Archive|أرشفة
+co.newVersion|Edit as a new version|تعديل بنسخة جديدة
+co.edit|Edit|تعديل
+co.print|Print|طباعة
+co.delete|Delete draft|حذف المسودة
+co.receive|Confirm receipt|تم الاستلام
+co.refer|Refer to an employee|إحالة لموظف
+co.reply|Reply with a letter|الرد بخطاب
+co.markReplied|Close follow-up|إغلاق المتابعة
+co.respond|Your answer|ردك
+co.respondSend|Send answer|إرسال الرد
+co.attachments|Attachments|المرفقات
+co.attach|Add attachment|إضافة مرفق
+co.attachHint|PDF, pictures, Word or Excel, up to 10 MB each|PDF أو صور أو Word أو Excel، بحد أقصى 10 ميجا للملف
+co.attachTooBig|The file is larger than 10 MB|الملف أكبر من 10 ميجا
+co.attachType|This file type is not accepted|نوع الملف غير مقبول
+co.attachFail|The file was not uploaded|لم يُرفع الملف
+co.receipts|Receipt|الاستلام
+co.waitingReceipt|Not received yet|لم تُستلم بعد
+co.referrals|Referrals|الإحالات
+co.chain|Correspondence chain|سلسلة المراسلة
+co.inReplyTo|In reply to|ردّاً على
+co.replies|Replies|الردود
+co.versions|Versions|النسخ
+co.log|Record|السجل
+co.details|Details|التفاصيل
+co.lang|Letter language|لغة الخطاب
+co.saved|Saved|محفوظ
+co.unsaved|Unsaved changes|تغييرات غير محفوظة
+co.saving|Saving…|جارٍ الحفظ…
+co.savedToast|Draft saved|تم حفظ المسودة
+co.approvedToast|Approved: {n}|تم الاعتماد برقم {n}
+co.sentToast|Sent|تم الإرسال
+co.doneToast|Done|تم
+co.leaveQ|Leave without saving?|الخروج دون حفظ؟
+co.leaveD|Your latest changes have not been saved.|آخر التعديلات لم تُحفظ.
+co.leave|Leave without saving|خروج دون حفظ
+co.approveQ|Approve this letter?|اعتماد الخطاب؟
+co.approveD|It gets its number and can no longer be changed (only by a new version).|سيأخذ رقمه ولن يمكن تعديله بعد ذلك إلا بنسخة جديدة.
+co.sendQ|Send this letter?|إرسال الخطاب؟
+co.sendIntD|The receiving departments will see it in their inbox.|ستراه الإدارات المرسل لها في الوارد.
+co.sendOutD|Record that the letter was delivered to {to}.|تسجيل أن الخطاب سُلّم إلى {to}.
+co.deleteQ|Delete this draft?|حذف المسودة؟
+co.deleteD|The draft and its attachments are removed.|ستُحذف المسودة ومرفقاتها.
+co.archiveQ|Archive this letter?|أرشفة الخطاب؟
+co.versionQ|Make a new version?|إنشاء نسخة جديدة؟
+co.versionD|The approved letter stays as it is; the new version keeps the same number once approved.|يبقى الخطاب المعتمد كما هو، والنسخة الجديدة تأخذ نفس الرقم عند اعتمادها.
+co.repliedQ|Close the follow-up?|إغلاق المتابعة؟
+co.repliedD|Use this when the answer came another way (for example by phone).|استخدمها إذا وصل الرد بطريقة أخرى مثل الهاتف.
+co.returnNote|Reason (optional)|السبب (اختياري)
+co.referT|Refer to an employee|إحالة لموظف
+co.referTo|Employee|الموظف
+co.referIns|Instruction|التوجيه
+co.referNote|Note|ملاحظة
+co.err.subject|Write the subject first|اكتب الموضوع أولاً
+co.err.recipient|Choose who the letter is for|حدّد الجهة المرسل لها
+co.err.tooLong|The letter is longer than allowed|الخطاب أطول من الحد المسموح
+co.err.dates|Check the dates|تحقق من التواريخ
+co.err.person|Choose a person|اختر شخصاً
+co.err.openVersion|A newer version is already being edited|توجد نسخة أحدث قيد التحرير
+co.err.reply_to|The letter you reply to was not found|الخطاب المردود عليه غير موجود
+co.err.response|Write your answer|اكتب ردك
+co.err.fail|It did not work. Check the connection and try again.|لم تتم العملية. تحقّق من الاتصال وحاول مرة أخرى.
+co.set.depts|Department correspondence|مسؤولو مراسلات الإدارات
+co.set.deptsD|One person per department writes, approves, sends and sees the department's correspondence.|شخص واحد لكل إدارة يكتب ويعتمد ويرسل ويطّلع على مراسلات إدارته.
+co.set.person|Person|المسؤول
+co.set.nobody|Nobody|لا أحد
+co.set.saved|Saved|تم الحفظ
+co.set.stamp|Company stamp|ختم الشركة
+co.set.stampD|Shown on approved letters next to the signature.|يظهر على الخطابات المعتمدة بجانب التوقيع.
+co.set.sign|My signature|توقيعي
+co.set.signD|A picture of your signature (PNG with a clear background is best). It appears on letters you approve.|صورة توقيعك (يُفضّل PNG بخلفية شفافة)، وتظهر على الخطابات التي تعتمدها.
+co.set.upload|Upload picture|رفع صورة
+co.set.remove|Remove|إزالة
+co.set.none|None yet|لا يوجد بعد
+co.set.dele|Delegation|التفويض
+co.set.deleD|While you are away, someone else can act for your department for a set period.|أثناء غيابك يمكن لشخص آخر القيام بمراسلات إدارتك لفترة محددة.
+co.set.deleTo|Delegate to|التفويض إلى
+co.set.deleFrom|From|من
+co.set.deleUntil|Until|إلى
+co.set.deleAdd|Delegate|تفويض
+co.set.deleEnd|End|إنهاء
+co.set.deleNone|No active delegation|لا يوجد تفويض حالي
+co.set.deleRow|{from} → {to} · {d} · {s} – {e}|{from} ← {to} · {d} · {s} – {e}
+co.rep.month|Month|الشهر
+co.rep.out|Outgoing sent|صادر مُرسل
+co.rep.int|Memos sent|مذكرات مرسلة
+co.rep.recv|Memos received|مذكرات مستلمة
+co.rep.replies|Replies|ردود
+co.rep.avg|Average reply time|متوسط وقت الرد
+co.rep.owes|Late replies owed|ردود متأخرة عليها
+co.rep.waiting|Waiting for a reply past the deadline|بانتظار رد تجاوز المهلة
+co.rep.hours|{n} h|{n} ساعة
+co.rep.days|{n} days|{n} يوم
+co.rep.overdueT|Overdue now|المتأخرة حالياً
+co.rep.print|Print report|طباعة التقرير
+co.newInToast|New correspondence in your inbox|وصلتك مراسلة جديدة
+co.lg.create|created|أنشأ
+co.lg.edit|edited|عدّل
+co.lg.submit|sent for approval|رفع للاعتماد
+co.lg.return|returned to draft|أعاد للمسودة
+co.lg.approve|approved|اعتمد
+co.lg.send|sent|أرسل
+co.lg.archive|archived|أرشف
+co.lg.new_version|made a new version|أنشأ نسخة جديدة
+co.lg.superseded|replaced by a newer version|استُبدل بنسخة أحدث
+co.lg.attach|attached|أرفق
+co.lg.detach|removed an attachment|حذف مرفقاً
+co.lg.receive|confirmed receipt|أكّد الاستلام
+co.lg.refer|referred|أحال
+co.lg.respond|answered the referral|ردّ على الإحالة
+co.lg.replied|closed the follow-up|أُغلقت المتابعة
+co.lg.view|opened|فتح
 ltr.t.bold|Bold|عريض
 ltr.t.italic|Italic|مائل
 ltr.t.underline|Underline|تسطير
@@ -4275,18 +4431,31 @@ ltr.t.rowDel|Delete row|حذف الصف
 ltr.t.clear|Clear formatting|إزالة التنسيق
 ltr.t.undo|Undo|تراجع
 ltr.t.redo|Redo|إعادة
+ltr.tbRows|Rows|عدد الصفوف
+ltr.tbCols|Columns|عدد الأعمدة
+ltr.tbInsert|Insert|إدراج
 `);
+
+/* departments (same list and letters as the database) */
+const CO_DEPTS = [
+  { code: 'exec', letter: 'ت', ar: 'الإدارة التنفيذية', en: 'Executive office' },
+  { code: 'hr', letter: 'م', ar: 'الموارد البشرية', en: 'Human resources' },
+  { code: 'ops', letter: 'ع', ar: 'العمليات', en: 'Operations' },
+  { code: 'fleet', letter: 'أ', ar: 'الأسطول', en: 'Fleet' },
+  { code: 'fin', letter: 'ل', ar: 'المالية', en: 'Finance' }
+];
+const coDept = (c, l) => { const d = CO_DEPTS.find(x => x.code === c); return d ? (l || LANG) === 'ar' ? d.ar : d.en : c || '—'; };
 
 /* the words printed on the letter follow the letter's own language, not the screen language */
 const LTP = {
-  ar: { no: 'الرقم', date: 'التاريخ', hijri: 'الموافق', to: 'إلى', subject: 'الموضوع', toPh: 'السادة / ............................ المحترمين', subjPh: 'موضوع الخطاب', bodyPh: 'اكتب نص الخطاب هنا…', cr: 'السجل التجاري', by: 'حرّرها', sign: 'التوقيع', stamp: 'ختم الشركة', pending: 'يُعطى عند الحفظ', ad: 'م' },
-  en: { no: 'Ref. No.', date: 'Date', hijri: '', to: 'To', subject: 'Subject', toPh: 'Messrs. ............................', subjPh: 'Subject of the letter', bodyPh: 'Write the letter here…', cr: 'C.R. No.', by: 'Prepared by', sign: 'Signature', stamp: 'Company stamp', pending: 'given on saving', ad: '' }
+  ar: { no: 'الرقم', date: 'التاريخ', hijri: 'الموافق', to: 'إلى', from: 'من', subject: 'الموضوع', ref: 'إشارة إلى خطاب رقم', toPh: 'السادة / ............................ المحترمين', subjPh: 'موضوع الخطاب', bodyPh: 'اكتب نص الخطاب هنا…', cr: 'السجل التجاري', by: 'حرّرها', approver: 'المعتمد', sign: 'التوقيع', stamp: 'ختم الشركة', pending: 'يُعطى عند الاعتماد', memo: 'مذكرة داخلية', circ: 'تعميم', all: 'جميع الإدارات', urgent: 'عاجل', att: 'المرفقات', version: 'نسخة', draft: 'مسودة' },
+  en: { no: 'Ref. No.', date: 'Date', hijri: '', to: 'To', from: 'From', subject: 'Subject', ref: 'With reference to letter no.', toPh: 'Messrs. ............................', subjPh: 'Subject of the letter', bodyPh: 'Write the letter here…', cr: 'C.R. No.', by: 'Prepared by', approver: 'Approved by', sign: 'Signature', stamp: 'Company stamp', pending: 'given on approval', memo: 'Internal memo', circ: 'Circular', all: 'All departments', urgent: 'Urgent', att: 'Attachments', version: 'version', draft: 'DRAFT' }
 };
 const LT_TPL = {
-  ar: '<p>السلام عليكم ورحمة الله وبركاته، وبعد:</p><p><br></p><p><br></p><p>وتفضلوا بقبول فائق الاحترام والتقدير،،،</p>',
-  en: '<p>Dear Sir/Madam,</p><p><br></p><p><br></p><p>Yours faithfully,</p>'
+  out: { ar: '<p>السلام عليكم ورحمة الله وبركاته، وبعد:</p><p><br></p><p><br></p><p>وتفضلوا بقبول فائق الاحترام والتقدير،،،</p>', en: '<p>Dear Sir/Madam,</p><p><br></p><p><br></p><p>Yours faithfully,</p>' },
+  int: { ar: '<p>السلام عليكم ورحمة الله وبركاته، وبعد:</p><p><br></p><p><br></p><p>وتقبلوا تحياتي،،،</p>', en: '<p>Dear colleagues,</p><p><br></p><p><br></p><p>Best regards,</p>' }
 };
-const ltTplText = l => { const d = document.createElement('div'); d.innerHTML = LT_TPL[l]; return d.textContent.trim(); };
+const ltTplText = (k, l) => { const d = document.createElement('div'); d.innerHTML = LT_TPL[k][l]; return d.textContent.trim(); };
 function ltrDates(s, l) {
   const p = String(s || today()).split('-').map(Number), d = new Date(p[0], (p[1] || 1) - 1, p[2] || 1, 12);
   try {
@@ -4324,86 +4493,10 @@ function ltrClean(html) {
   walk(doc.body);
   return doc.body.innerHTML;
 }
-const ltrIsEmpty = (html, l) => { const d = document.createElement('div'); d.innerHTML = html; const x = d.textContent.trim(); return (!x || x === ltTplText(l === 'en' ? 'en' : 'ar')) && !d.querySelector('table,hr'); };
 
-/* ---------- storage: the server when signed in, this browser otherwise (preview / tests) ---------- */
-const LTR = { items: [], loaded: false, busy: false, err: false, who: null, at: 0 };
-const LT_LOCAL = 'or-letters-v1';
-const ltLocalGet = () => { try { const j = JSON.parse(localStorage.getItem(LT_LOCAL) || 'null'); return j && Array.isArray(j.items) ? j : { seq: 0, items: [] }; } catch (e) { return { seq: 0, items: [] }; } };
-const ltLocalPut = j => { try { localStorage.setItem(LT_LOCAL, JSON.stringify(j)); return true; } catch (e) { return false; } };
-async function ltrLoad() {
-  if (LTR.busy) return;
-  LTR.busy = true; LTR.err = false; LTR.who = CUR;
-  try {
-    if (SRV.on) {
-      const r = await sb.from('letters').select('id,created_by,data,created_at,updated_at').order('created_at', { ascending: false }).limit(1000);
-      if (r.error) throw r.error;
-      LTR.items = r.data || [];
-    } else LTR.items = ltLocalGet().items.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-    LTR.loaded = true; LTR.at = Date.now();
-  } catch (e) { LTR.err = true; LTR.loaded = true; LTR.at = Date.now(); }
-  LTR.busy = false;
-  if (UI.page === 'letters') render();
-}
-async function ltrPut(rec) {
-  if (SRV.on) {
-    const r = await sb.rpc('letter_save', { p_id: rec.id || null, p_to: rec.to, p_subject: rec.subject, p_body: rec.body, p_lang: rec.lang, p_date: rec.date });
-    if (r.error) return { error: r.error.code === '22023' ? 'long' : r.error.code === '42501' ? 'denied' : 'net' };
-    return { row: r.data };
-  }
-  const j = ltLocalGet(), now = new Date().toISOString(), u = user();
-  let row = rec.id ? j.items.find(x => x.id === rec.id) : null;
-  const data = { to: rec.to, subject: rec.subject, body: rec.body, lang: rec.lang, date: rec.date };
-  if (row) { row.data = { ...row.data, ...data }; row.updated_at = now; }
-  else { j.seq = (j.seq || 0) + 1; row = { id: 'LTR-' + String(j.seq).padStart(4, '0'), created_by: u.id, created_at: now, updated_at: now, data: { ...data, author: userName(u), authorRole: u.role } }; j.items.push(row); }
-  if (!ltLocalPut(j)) return { error: 'net' };
-  return { row: JSON.parse(JSON.stringify(row)) };
-}
-async function ltrRemove(id) {
-  if (SRV.on) { const r = await sb.rpc('letter_delete', { p_id: id }); return !r.error && r.data === true; }
-  const j = ltLocalGet(), n = j.items.length; j.items = j.items.filter(x => x.id !== id); return j.items.length < n && ltLocalPut(j);
-}
-const ltrKeep = row => { const i = LTR.items.findIndex(x => x.id === row.id); if (i >= 0) LTR.items[i] = row; else LTR.items.unshift(row); };
-
-/* ---------- the list page ---------- */
-function pgLetters() {
-  if (LTR.who !== CUR) { LTR.items = []; LTR.loaded = false; }
-  if ((!LTR.loaded || (!LTR.err && Date.now() - LTR.at > 60000)) && !LTR.busy && !ED) setTimeout(ltrLoad, 0);
-  const all = user().role === 'ceo';
-  const q = String(UI.q.letters || '').trim(), num = s => Number(String(s).replace(/\D/g, ''));
-  const rows = LTR.items.filter(x => { const d = x.data || {}; return /^\d+$/.test(q) ? num(x.id) === Number(q) || String(d.date || '').includes(q) && q.length >= 4 : matchQ('letters', x.id, d.subject, d.to, d.author, d.date); });
-  const head = phead(t('page.letters'), t('ltr.desc'), btn('ltrNew', t('ltr.new'), { cls: 'pri', icon: 'plus' }));
-  let body;
-  if (!LTR.loaded) body = `<p class="mut" style="padding:18px 4px">${esc(t('ltr.loading'))}</p>`;
-  else if (LTR.err) body = `<div class="note warn">${ic('alert')}<div>${esc(t('ltr.loadFail'))} ${btn('ltrReload', t('ltr.retry'), { cls: 'sm', icon: 'refresh' })}</div></div>`;
-  else if (!LTR.items.length) body = emptyState(t('ltr.emptyT'), t('ltr.emptyD'), btn('ltrNew', t('ltr.new'), { cls: 'pri', icon: 'plus' }));
-  else if (!rows.length) body = `<p class="mut" style="padding:18px 4px">${esc(t('ltr.noMatch'))}</p>`;
-  else body = `<div class="tw"><table class="ltlist"><thead><tr><th>${esc(t('ltr.no'))}</th><th>${esc(t('ltr.subject'))}</th><th>${esc(t('ltr.to'))}</th><th>${esc(t('ltr.by'))}</th><th>${esc(t('ltr.date'))}</th><th>${esc(t('ltr.lang'))}</th><th></th></tr></thead><tbody>${rows.map(x => {
-    const d = x.data || {}, one = s => String(s || '').split('\n')[0];
-    return `<tr><td><b class="ltid" data-act="ltrOpen" data-id="${esc(x.id)}">${esc(x.id)}</b></td><td class="ltcut"><b>${esc(one(d.subject) || '—')}</b></td><td class="ltcut mut">${esc(one(d.to) || '—')}</td><td><div class="person">${avatar(d.author || '?')}<div><b>${esc(d.author || '—')}</b><small>${esc(d.authorRole ? t('role.' + d.authorRole) : '')}</small></div></div></td><td>${esc(fmtDate(d.date))}</td><td>${chip(d.lang === 'en' ? 'English' : 'عربي', 'info')}</td><td><div class="ltacts">${btn('ltrOpen', '', { cls: 'sm', icon: 'edit', data: { id: x.id }, title: t('ltr.open') })}${btn('ltrPrint', '', { cls: 'sm', icon: 'printer', data: { id: x.id }, title: t('ltr.print') })}${btn('ltrDup', '', { cls: 'sm', icon: 'copy', data: { id: x.id }, title: t('ltr.dup') })}${btn('ltrDel', '', { cls: 'sm bad', icon: 'trash', data: { id: x.id }, title: t('ltr.del') })}</div></td></tr>`;
-  }).join('')}</tbody></table></div>`;
-  return `<div class="pg">${head}${card(chead(t('ltr.list'), all ? t('ltr.subAll') : t('ltr.subMine'), LTR.items.length ? searchBox('letters', t('ltr.search')) : '') + body)}</div>`;
-}
-VIEWS.letters = pgLetters;
-const ltrFind = id => LTR.items.find(x => x.id === id);
-A_.ltrNew = () => ltrOpen(null);
-A_.ltrOpen = d => { const r = ltrFind(d.id); if (r) ltrOpen(r); };
-A_.ltrDup = d => { const r = ltrFind(d.id); if (r) ltrOpen(r, { dup: true }); };
-A_.ltrPrint = d => { const r = ltrFind(d.id); if (r) printHTML(ltrPrintHTML(r)); };
-A_.ltrReload = () => { LTR.loaded = false; render(); ltrLoad(); };
-A_.ltrDel = d => {
-  const r = ltrFind(d.id); if (!r) return;
-  confirmBox({ title: t('ltr.del'), text: t('ltr.delQ', { id: r.id }), ok: t('ltr.del'), onOk: async () => {
-    if (!(await ltrRemove(r.id))) { toast(t('sync.denied'), 'bad'); return; }
-    LTR.items = LTR.items.filter(x => x.id !== r.id); toast(t('ltr.deleted')); render();
-  } });
-};
-
-/* ---------- the shared paper: letterhead, number and date, writer ---------- */
+/* ---------- the shared paper ---------- */
 const ltHead = l => `<div class="plh"><img alt="oceanrise" src="${LOGO_SRC}"><div class="pwm"><b>ocean<em>rise</em></b><small>3PL LOGISTICS</small></div><div class="pcr"><span>${esc(LTP[l].cr)}</span><b>${CR_NO}</b></div></div>`;
 const ltDateLine = (date, l) => { const x = ltrDates(date, l); return l === 'ar' ? `${esc(x.g)}${x.h ? ` <span class="ph">${esc(LTP.ar.hijri)} ${esc(x.h)}</span>` : ''}` : `${esc(x.g)}${x.h ? ` <span class="ph">(${esc(x.h)})</span>` : ''}`; };
-const ltSig = (author, role, l) => `<div class="psig"><div class="pby"><small>${esc(LTP[l].by)}</small><b>${esc(author || '—')}</b>${role ? `<span>${esc(role)}</span>` : ''}</div><div class="psg"><small>${esc(LTP[l].sign)}</small><i></i></div><div class="pst">${esc(LTP[l].stamp)}</div></div>`;
-const ltFoot = (id, author, l) => `<span>oceanrise · 3PL Logistics · ${esc(LTP[l].cr)} <b dir="ltr">${CR_NO}</b></span><span>${id ? `<b dir="ltr">${esc(id)}</b> · ` : ''}${esc(LTP[l].by)}: ${esc(author || '—')}</span>`;
 const LT_PAPER_CSS = `
 .lp{color:#0a2038;font:12pt/1.75 "Readex Pro","Segoe UI",Tahoma,Arial,sans-serif}
 .lp[lang="en"]{font-family:"Plus Jakarta Sans","Segoe UI",Arial,sans-serif;line-height:1.6}
@@ -4415,13 +4508,18 @@ const LT_PAPER_CSS = `
 .lp .pwm small{display:block;margin-top:4px;font:600 8.5px/1 "Plus Jakarta Sans",Arial,sans-serif;letter-spacing:.28em;color:#6b7c93;direction:ltr;text-align:start}
 .lp .pcr{margin-inline-start:auto;text-align:end;font-size:9.5pt;line-height:1.35;color:#516479}
 .lp .pcr span,.lp .pcr b{display:block}.lp .pcr b{font:700 13pt/1.3 "Sora","Plus Jakarta Sans",Arial,sans-serif;color:#0a2038;direction:ltr;letter-spacing:.04em}
+.lp .ptitle{text-align:center;margin:16px 0 0;font-weight:800;font-size:14pt;letter-spacing:.02em}
+.lp .ptitle span{display:inline-block;border-bottom:2px solid #1c8fd8;padding:0 14px 2px}
+.lp .purg{display:inline-block;margin-inline-start:10px;padding:0 10px;border:1.5px solid #c0392b;color:#c0392b;border-radius:6px;font-size:10pt;font-weight:800;vertical-align:middle}
 .lp .pmeta{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 18px;flex-wrap:wrap;margin:16px 0 18px;font-size:10.5pt;color:#334a63}
 .lp .pmeta b{color:#0a2038}.lp .pmeta .ph{color:#516479;white-space:nowrap}
 .lp .pmeta .num{direction:ltr;unicode-bidi:isolate;font-family:"Sora","Plus Jakarta Sans",Arial,sans-serif;font-weight:700;color:#0d5c94}
+.lp .pmeta .pend{color:#9aaec2;font-weight:400;font-size:9pt}
 .lp .pfld{display:flex;gap:8px;align-items:baseline;margin-bottom:6px}
 .lp .pfld .lb{font-weight:700;min-width:62px;flex-shrink:0}
 .lp .pfld .v{flex:1;white-space:pre-line}
 .lp .psubj .v{font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.lp .pref{font-size:10.5pt;color:#334a63}
 .lp .pbody{margin-top:16px;overflow-wrap:anywhere}
 .lp .pbody p,.lp .pbody div{margin:0}
 .lp .pbody h2{font-size:1.25em;margin:.4em 0}.lp .pbody h3{font-size:1.1em;margin:.4em 0}
@@ -4430,41 +4528,308 @@ const LT_PAPER_CSS = `
 .lp .pbody td,.lp .pbody th{border:1px solid #9fb6cc;padding:4px 8px;vertical-align:top;background:transparent;border-radius:0;text-transform:none;letter-spacing:0;color:inherit;font-weight:inherit;min-width:24px}
 .lp .pbody th{background:#eef5fb;font-weight:700}
 .lp .pbody font[size="1"]{font-size:.7em}.lp .pbody font[size="2"]{font-size:.85em}.lp .pbody font[size="3"]{font-size:1em}.lp .pbody font[size="4"]{font-size:1.2em}.lp .pbody font[size="5"]{font-size:1.45em}.lp .pbody font[size="6"]{font-size:1.8em}.lp .pbody font[size="7"]{font-size:2.2em}
+.lp .patt{margin-top:14px;font-size:10pt;color:#334a63}
 .lp .psig{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-top:26px;break-inside:avoid}
 .lp .psig small{display:block;color:#6b7c93;font-size:9pt}
 .lp .pby b{display:block;font-size:11pt}.lp .pby span{display:block;color:#516479;font-size:9.5pt}
-.lp .psg{flex:1;max-width:62mm}.lp .psg i{display:block;border-top:1px solid #8aa0b5;margin-top:14mm}
+.lp .psg{flex:1;max-width:66mm;text-align:center}.lp .psg i{display:block;border-top:1px solid #8aa0b5;margin-top:4px}
+.lp .psg .simg{height:16mm;display:flex;align-items:flex-end;justify-content:center}.lp .psg .simg img{max-height:16mm;max-width:60mm;object-fit:contain}
+.lp .psg b{display:block;font-size:11pt;margin-top:4px}.lp .psg span{display:block;color:#516479;font-size:9.5pt}
 .lp .pst{width:30mm;height:30mm;border:1.5px dashed #b9cde0;border-radius:50%;display:grid;place-items:center;text-align:center;color:#9aaec2;font-size:8.5pt;flex-shrink:0}
+.lp .pst.has{border:0}.lp .pst img{width:30mm;height:30mm;object-fit:contain}
 .lp .pfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d6e4f0;font-size:8pt;line-height:1.5;color:#6b7c93}
+.lp .pwmk{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;font:900 90pt/1 "Sora",Arial,sans-serif;color:rgba(192,57,43,.08);transform:rotate(-24deg)}
 `;
-function ltrPrintHTML(row) {
-  const d = row.data || {}, l = d.lang === 'en' ? 'en' : 'ar', P = LTP[l];
-  const body = ltrClean(d.body || '');
-  return `<!doctype html><html lang="${l}" dir="${l === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(row.id || '')} ${esc(String(d.subject || '').split('\n')[0])}</title>
+
+/* ---------- state ---------- */
+const CO = { me: null, meBusy: false, meAt: 0, who: null, items: [], refs: [], rcpts: [], loaded: false, busy: false, err: false, at: 0, people: null, admin: null, dele: null, sign: null, report: null, repMonth: '', f: { kind: '', dept: '', status: '', from: '', to: '', late: false }, lastIn: null };
+const coMyDepts = () => { const m = CO.me || {}; return [...new Set([...(m.depts || []), ...(m.dele || []).map(d => d.dept)])]; };
+function canCorr() {
+  if (COURIER || !SRV.on) return false;
+  if (CO.who !== CUR) coReset();
+  if (!CO.me && SRV.me && !SRV.me.must && !CO.meBusy && Date.now() - (CO.meTry || 0) > 30000) { CO.meTry = Date.now(); setTimeout(() => corrMeLoad(true), 0); }
+  const m = CO.me; return !!m && m.ok && (m.ceo || coMyDepts().length > 0 || m.refs);
+}
+const coCount = () => { const c = (CO.me || {}).counts || {}; return (c.inbox || 0) + (c.refs || 0) + (c.pending || 0) + (c.overdue || 0); };
+function coReset() { Object.assign(CO, { me: null, meAt: 0, meTry: 0, items: [], refs: [], rcpts: [], loaded: false, err: false, at: 0, people: null, admin: null, dele: null, sign: null, report: null, lastIn: null }); CO.who = CUR; delete UI.tab.corr; UI.flt.coMine = ''; }
+async function corrMeLoad(force) {
+  if (!SRV.on || COURIER || !sb || CO.meBusy) return;
+  if (!force && CO.meAt && Date.now() - CO.meAt < 20000) return;
+  if (CO.who !== CUR) coReset();
+  CO.meBusy = true;
+  try {
+    const r = await sb.rpc('corr_me');
+    if (!r.error && r.data) {
+      const was = canCorr(), before = coCount(), inBefore = CO.lastIn;
+      CO.me = r.data; CO.meAt = Date.now();
+      const c = CO.me.counts || {}, nin = (c.inbox || 0) + (c.refs || 0);
+      if (inBefore !== null && nin > inBefore) toast(t('co.newInToast'), 'warn');
+      CO.lastIn = nin;
+      if (was !== canCorr() || before !== coCount()) applyShell();
+    }
+  } catch (e) {}
+  CO.meBusy = false;
+}
+setInterval(() => { if (SRV.on && SRV.me && !SRV.me.must && !COURIER && !document.hidden) corrMeLoad(true); }, 60000);
+
+async function corrLoad() {
+  if (CO.busy || !SRV.on) return;
+  CO.busy = true; CO.err = false;
+  try {
+    const cols = 'id,kind,dept,status,priority,lang,subject,to_external,to_depts,circular,letter_date,due_date,replied_at,reply_to,number,version,root_id,prev_id,superseded_by,writer,writer_name,writer_role,approved_name,approved_at,sent_at,created_at,updated_at';
+    const [a, b, c] = await Promise.all([
+      sb.from('correspondence').select(cols).order('created_at', { ascending: false }).limit(1000),
+      sb.from('corr_referrals').select('id,corr_id,dept,to_user,to_name,instruction,note,by_name,at,response,responded_at').order('at', { ascending: false }).limit(1000),
+      sb.from('corr_receipts').select('corr_id,dept,received_at,received_name').limit(5000)
+    ]);
+    if (a.error) throw a.error;
+    CO.items = a.data || []; CO.refs = b.error ? [] : b.data || []; CO.rcpts = c.error ? [] : c.data || [];
+    CO.loaded = true; CO.at = Date.now();
+  } catch (e) { CO.err = true; CO.loaded = true; CO.at = Date.now(); }
+  CO.busy = false;
+  if (UI.page === 'corr') render();
+}
+const coRefresh = async () => { await Promise.all([corrLoad(), corrMeLoad(true)]); };
+const coRow = id => CO.items.find(x => x.id === id);
+const coTargets = r => (r.kind !== 'int' ? [] : r.circular ? CO_DEPTS.map(d => d.code).filter(c => c !== r.dept) : (r.to_depts || []).filter(c => c !== r.dept));
+const coToText = (r, l) => (r.kind === 'out' ? String(r.to_external || '').split('\n')[0] || '—' : r.circular ? (l === 'ar' || (!l && LANG === 'ar') ? LTP.ar.all : LTP.en.all) : coTargets(r).map(c => coDept(c, l)).join('، ') || '—');
+const coLate = r => !!r.due_date && ['sent', 'archived'].includes(r.status) && !r.replied_at && !r.superseded_by && r.due_date < today();
+const coHidden = r => !!r.superseded_by && CO.items.some(x => x.id === r.superseded_by);
+const coRcvd = (r, dept) => CO.rcpts.some(x => x.corr_id === r.id && x.dept === dept);
+const coStTone = s => ({ draft: '', pending: 'warn', approved: 'info', sent: 'ok', archived: '' }[s] || '');
+function coErr(e) {
+  const m = String((e && e.message) || '');
+  if (e && e.code === '42501') return t('err.noaccess');
+  const k = { subject: 'subject', recipient: 'recipient', 'too long': 'tooLong', dates: 'dates', person: 'person', 'open version': 'openVersion', reply_to: 'reply_to', response: 'response' }[m];
+  return k ? t('co.err.' + k) : t('co.err.fail');
+}
+async function coRpc(fn, args) {
+  try { const r = await sb.rpc(fn, args); if (r.error) { toast(coErr(r.error), 'bad'); return null; } return { data: r.data }; }
+  catch (e) { toast(t('co.err.fail'), 'bad'); return null; }
+}
+
+/* ---------- the page ---------- */
+function coTable(rows, opts = {}) {
+  if (!rows.length) return `<p class="mut" style="padding:14px 4px">${esc(t(opts.emptyKey || 'co.noMatch'))}</p>`;
+  return `<div class="tw"><table class="colist"><thead><tr><th>${esc(t('co.no'))}</th><th>${esc(t('co.kind'))}</th><th>${esc(t('co.subject'))}</th><th>${esc(t('co.fromTo'))}</th><th>${esc(t('co.date'))}</th><th>${esc(t('co.status'))}</th></tr></thead><tbody>${rows.map(r => {
+    const chips = [r.priority === 'urgent' ? chip(t('co.p.urgent'), 'bad') : '', coLate(r) ? chip(t('co.overdue'), 'bad') : r.due_date && !r.replied_at && ['sent', 'archived'].includes(r.status) ? chip(t('co.dueOn', { d: fmtDate(r.due_date) }), 'warn') : '', r.replied_at && r.due_date ? chip(t('co.replied'), 'ok') : '',
+      r.superseded_by ? chip(t('co.older'), '') : '', r.version > 1 ? chip(t('co.version', { n: r.version }), 'info') : '', opts.inbox && opts.inbox(r) ? chip(t('co.newIn'), 'warn') : ''].join('');
+    return `<tr class="corow" data-act="coOpen" data-id="${esc(r.id)}"><td><b class="coid">${esc(r.number || t('co.s.draft'))}</b></td><td>${chip(r.kind === 'out' ? t('co.k.out') : r.circular ? t('co.k.circ') : t('co.k.int'), r.kind === 'out' ? 'info' : '')}</td><td class="cocut"><b>${esc(r.subject || '—')}</b><div class="cochips">${chips}</div></td><td class="cocut mut">${esc(coDept(r.dept))} ← ${esc(coToText(r))}</td><td>${esc(fmtDate(r.letter_date))}</td><td>${chip(t('co.s.' + r.status), coStTone(r.status))}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+function coTabs() {
+  const m = CO.me || {}, my = coMyDepts(), c = m.counts || {}, tabs = [];
+  if (my.length || m.refs) tabs.push(['inbox', t('co.tab.inbox'), (c.inbox || 0) + (c.refs || 0) || undefined]);
+  if (my.length) tabs.push(['mine', t('co.tab.mine'), c.pending || undefined]);
+  tabs.push(['all', t('co.tab.all')]);
+  if (m.ceo) tabs.push(['report', t('co.tab.report')]);
+  if (m.ceo || (m.depts || []).length) tabs.push(['settings', t('co.tab.settings')]);
+  return tabs;
+}
+function pgCorr() {
+  if (CO.who !== CUR) coReset();
+  if (!CO.me) { setTimeout(() => corrMeLoad(true), 0); return `<div class="pg">${phead(t('page.corr'), t('co.desc'))}<p class="mut">${esc(t('co.loading'))}</p></div>`; }
+  if ((!CO.loaded || (!CO.err && Date.now() - CO.at > 60000)) && !CO.busy && !CED) setTimeout(corrLoad, 0);
+  const m = CO.me, my = coMyDepts(), tabs = coTabs();
+  let tab = UI.tab.corr; if (!tabs.some(x => x[0] === tab)) tab = UI.tab.corr = tabs[0][0];
+  const acts = my.length ? btn('coNew', t('co.newInt'), { icon: 'plus', data: { k: 'int' } }) + btn('coNew', t('co.newOut'), { cls: 'pri', icon: 'plus', data: { k: 'out' } }) : '';
+  const notes = [
+    ...(m.dele || []).map(d => `<div class="note info">${ic('users')}<div>${esc(t('co.dele', { d: coDept(d.dept), e: fmtDate(d.ends) }))}</div></div>`),
+    (m.counts || {}).overdue ? `<div class="note warn" style="align-items:center">${ic('clock')}<div style="flex:1"><b>${esc(t('co.overdueNote', { n: m.counts.overdue }))}</b></div>${btn('coShowLate', t('co.showOverdue'), { cls: 'sm' })}</div>` : ''
+  ].join('');
+  let body = '';
+  if (['inbox', 'mine', 'all'].includes(tab) && !CO.loaded) body = card(`<p class="mut" style="padding:14px 4px">${esc(t('co.loading'))}</p>`);
+  else if (['inbox', 'mine', 'all'].includes(tab) && CO.err) body = `<div class="note warn">${ic('alert')}<div>${esc(t('co.loadFail'))} ${btn('coReload', t('co.retry'), { cls: 'sm', icon: 'refresh' })}</div></div>`;
+  else if (tab === 'inbox') body = coInboxHTML();
+  else if (tab === 'mine') body = coMineHTML();
+  else if (tab === 'all') body = coAllHTML();
+  else if (tab === 'report') body = coReportHTML();
+  else if (tab === 'settings') body = coSettingsHTML();
+  return `<div class="pg">${phead(t('page.corr'), t('co.desc'), acts)}${notes}${tabsBar('corr', tabs)}${body}</div>`;
+}
+VIEWS.corr = pgCorr;
+function coInboxHTML() {
+  const my = coMyDepts(), uid = (CO.me || {}).uid;
+  const refs = CO.refs.filter(f => f.to_user === uid).sort((a, b) => (!a.response) - (!b.response) || (a.at < b.at ? 1 : -1));
+  const memos = CO.items.filter(r => r.kind === 'int' && ['sent', 'archived'].includes(r.status) && !my.includes(r.dept) && coTargets(r).some(d => my.includes(d)) && !coHidden(r));
+  const unread = r => coTargets(r).some(d => my.includes(d) && !coRcvd(r, d));
+  memos.sort((a, b) => unread(b) - unread(a) || (a.sent_at < b.sent_at ? 1 : -1));
+  const refsHTML = refs.length ? card(chead(t('co.refsT')) + `<div class="tw"><table class="colist"><tbody>${refs.map(f => { const r = coRow(f.corr_id) || {}; return `<tr class="corow" data-act="coOpen" data-id="${esc(f.corr_id)}"><td><b class="coid">${esc(r.number || '—')}</b></td><td class="cocut"><b>${esc(r.subject || '—')}</b><div class="cochips">${chip(t('co.ins.' + f.instruction), 'info')}${f.note ? `<span class="mut sm">${esc(f.note)}</span>` : ''}</div></td><td class="mut">${esc(t('co.refBy', { n: f.by_name }))}</td><td>${esc(fmtDate(String(f.at).slice(0, 10)))}</td><td>${f.response ? chip(t('co.refDone'), 'ok') : chip(t('co.refWait'), 'warn')}</td></tr>`; }).join('')}</tbody></table></div>`) : '';
+  const memosHTML = my.length ? card(chead(t('co.memosT')) + coTable(memos, { inbox: unread, emptyKey: 'co.none' })) : '';
+  return (refsHTML + memosHTML) || card(emptyState(t('co.none'), t('co.noneD')));
+}
+function coMineHTML() {
+  const my = coMyDepts(), st = UI.flt.coMine || '';
+  const rows = CO.items.filter(r => my.includes(r.dept) && !coHidden(r) && (!st || r.status === st));
+  const seg = `<div class="cofilt">${['', 'draft', 'pending', 'approved', 'sent', 'archived'].map(s => `<button type="button" class="${st === s ? 'on' : ''}" data-act="coMineF" data-s="${s}">${esc(s ? t('co.s.' + s) : t('co.fStatus'))}<span class="n">${CO.items.filter(r => my.includes(r.dept) && !coHidden(r) && (!s || r.status === s)).length}</span></button>`).join('')}</div>`;
+  return card(seg + coTable(rows, { emptyKey: 'co.none' }));
+}
+function coAllHTML() {
+  const f = CO.f, q = String(UI.q.corr || '').trim().toLowerCase();
+  const rows = CO.items.filter(r => (!f.kind || r.kind === f.kind) && (!f.dept || r.dept === f.dept || coTargets(r).includes(f.dept)) && (!f.status || r.status === f.status)
+    && (!f.from || r.letter_date >= f.from) && (!f.to || r.letter_date <= f.to) && (!f.late || coLate(r))
+    && (!q || [r.number, r.subject, r.to_external, r.writer_name, r.approved_name, coDept(r.dept, 'ar'), coDept(r.dept, 'en'), coToText(r, 'ar'), coToText(r, 'en')].join(' ').toLowerCase().includes(q)));
+  const sel = (k, opts) => `<select class="in" data-cof="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${f[k] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const filters = `<div class="cofilters">${searchBox('corr', t('co.search'))}
+    ${sel('kind', [['', t('co.fKind')], ['out', t('co.k.out')], ['int', t('co.k.int')]])}
+    ${sel('dept', [['', t('co.fDept')], ...CO_DEPTS.map(d => [d.code, coDept(d.code)])])}
+    ${sel('status', [['', t('co.fStatus')], ...['draft', 'pending', 'approved', 'sent', 'archived'].map(s => [s, t('co.s.' + s)])])}
+    <label class="codt"><span>${esc(t('co.from'))}</span><input type="date" class="in" data-cof="from" value="${esc(f.from)}"></label>
+    <label class="codt"><span>${esc(t('co.until'))}</span><input type="date" class="in" data-cof="to" value="${esc(f.to)}"></label>
+    <label class="cochk"><input type="checkbox" data-cof="late" ${f.late ? 'checked' : ''}> ${esc(t('co.fOverdue'))}</label></div>`;
+  return card(filters + coTable(rows));
+}
+A_.coNew = d => coEdit(null, { kind: d.k === 'int' ? 'int' : 'out' });
+A_.coOpen = d => coView(d.id);
+A_.coReload = () => { CO.loaded = false; render(); coRefresh(); };
+A_.coMineF = d => { UI.flt.coMine = d.s; render(); };
+A_.coShowLate = () => { UI.tab.corr = 'all'; CO.f = { kind: '', dept: '', status: '', from: '', to: '', late: true }; UI.q.corr = ''; render(true); };
+document.addEventListener('change', e => {
+  const el = e.target; if (!el.dataset || !el.dataset.cof) return;
+  CO.f[el.dataset.cof] = el.type === 'checkbox' ? el.checked : el.value; render();
+});
+
+/* ---------- settings: department person and stamp (CEO), my signature, delegation ---------- */
+async function coSettingsLoad() {
+  const m = CO.me || {};
+  const jobs = [sb.rpc('corr_people'), sb.rpc('corr_dele_list')];
+  if (m.ceo) jobs.push(sb.rpc('corr_admin'));
+  const [p, d, a] = await Promise.all(jobs);
+  CO.people = p.error ? [] : p.data || []; CO.dele = d.error ? [] : d.data || [];
+  if (a) CO.admin = a.error ? null : a.data;
+  if ((m.depts || []).length) { const s = await sb.from('corr_signs').select('path').eq('user_id', m.uid).maybeSingle(); CO.sign = s.error || !s.data ? '' : s.data.path; }
+  if (UI.page === 'corr') render();
+}
+const coImgCache = {};
+async function coSignedUrl(bucket, path) {
+  if (!path) return '';
+  const k = bucket + ':' + path; if (coImgCache[k] && coImgCache[k].t > Date.now() - 240000) return coImgCache[k].u;
+  try { const r = await sb.storage.from(bucket).createSignedUrl(path, 300); if (r.error) return ''; coImgCache[k] = { u: r.data.signedUrl, t: Date.now() }; return r.data.signedUrl; } catch (e) { return ''; }
+}
+async function coDataUrl(bucket, path) {
+  if (!path) return '';
+  try { const r = await sb.storage.from(bucket).download(path); if (r.error || !r.data) return ''; return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(r.data); }); } catch (e) { return ''; }
+}
+function coSettingsHTML() {
+  const m = CO.me || {};
+  if (CO.people === null) { setTimeout(coSettingsLoad, 0); CO.people = undefined; }
+  if (!CO.people) return card(`<p class="mut">${esc(t('co.loading'))}</p>`);
+  const people = CO.people.filter(p => p.role !== 'courier');
+  const pOpts = (sel, skip) => people.filter(p => p.id !== skip).map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)} · ${esc(t('role.' + p.role))}</option>`).join('');
+  let out = '';
+  if (m.ceo && CO.admin) {
+    out += card(chead(t('co.set.depts'), t('co.set.deptsD')) + `<div class="tw"><table class="colist"><tbody>${CO.admin.depts.map(d => { const cur = (d.members[0] || {}).id || ''; return `<tr><td><b>${esc(coDept(d.code))}</b></td><td><span class="coletter">${esc(d.letter)}</span></td><td style="min-width:260px"><select class="in" data-coset="${esc(d.code)}"><option value="">${esc(t('co.set.nobody'))}</option>${pOpts(cur)}</select></td></tr>`; }).join('')}</tbody></table></div>`);
+    out += card(chead(t('co.set.stamp'), t('co.set.stampD')) + `<div class="coimg"><span id="coStampPrev" class="coprev">${esc(t('co.set.none'))}</span>${btn('coUpStamp', t('co.set.upload'), { cls: 'sm', icon: 'upload' })}${CO.admin.stamp ? btn('coRmStamp', t('co.set.remove'), { cls: 'sm bad', icon: 'trash' }) : ''}</div>`);
+    if (CO.admin.stamp) coSignedUrl('corr-sign', CO.admin.stamp).then(u => { const el = $('#coStampPrev'); if (el && u) el.innerHTML = `<img alt="" src="${esc(u)}">`; });
+  }
+  if ((m.depts || []).length) {
+    out += card(chead(t('co.set.sign'), t('co.set.signD')) + `<div class="coimg"><span id="coSignPrev" class="coprev">${esc(t('co.set.none'))}</span>${btn('coUpSign', t('co.set.upload'), { cls: 'sm', icon: 'upload' })}${CO.sign ? btn('coRmSign', t('co.set.remove'), { cls: 'sm bad', icon: 'trash' }) : ''}</div>`);
+    if (CO.sign) coSignedUrl('corr-sign', CO.sign).then(u => { const el = $('#coSignPrev'); if (el && u) el.innerHTML = `<img alt="" src="${esc(u)}">`; });
+  }
+  if (m.ceo || (m.depts || []).length) {
+    const deptOpts = (m.ceo ? CO_DEPTS.map(d => d.code) : m.depts).map(c => `<option value="${esc(c)}">${esc(coDept(c))}</option>`).join('');
+    const list = (CO.dele || []).length ? `<div class="tw"><table class="colist"><tbody>${CO.dele.map(x => `<tr><td>${esc(t('co.set.deleRow', { from: x.from || '—', to: x.to || '—', d: coDept(x.dept), s: fmtDate(x.starts), e: fmtDate(x.ends) }))}</td><td style="text-align:end">${btn('coDeleEnd', t('co.set.deleEnd'), { cls: 'sm bad', data: { id: x.id } })}</td></tr>`).join('')}</tbody></table></div>` : `<p class="mut">${esc(t('co.set.deleNone'))}</p>`;
+    out += card(chead(t('co.set.dele'), t('co.set.deleD')) + `<div class="codele"><label class="fld"><span>${esc(t('co.dept'))}</span><select class="in" id="coDeleDept">${deptOpts}</select></label><label class="fld"><span>${esc(t('co.set.deleTo'))}</span><select class="in" id="coDeleTo"><option value=""></option>${pOpts('', m.uid)}</select></label><label class="fld"><span>${esc(t('co.set.deleFrom'))}</span><input type="date" class="in" id="coDeleS" value="${esc(today())}"></label><label class="fld"><span>${esc(t('co.set.deleUntil'))}</span><input type="date" class="in" id="coDeleE"></label>${btn('coDeleAdd', t('co.set.deleAdd'), { cls: 'pri', icon: 'plus' })}</div>${list}`);
+  }
+  return out;
+}
+document.addEventListener('change', async e => {
+  const el = e.target; if (!el.dataset || !el.dataset.coset) return;
+  const r = await coRpc('corr_set_member', { p_dept: el.dataset.coset, p_user: el.value || null });
+  if (r) { CO.admin = r.data; toast(t('co.set.saved')); corrMeLoad(true); render(); }
+});
+function coPickImage(cb) {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png,image/jpeg,image/webp';
+  i.onchange = () => { const f = i.files && i.files[0]; if (!f) return; if (f.size > 1048576) { toast(t('co.attachTooBig').replace('10', '1'), 'warn'); return; } cb(f); };
+  i.click();
+}
+const coExt = f => ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[f.type] || 'png');
+A_.coUpSign = () => coPickImage(async f => {
+  const path = `user/${CO.me.uid}/${Date.now()}.${coExt(f)}`;
+  const up = await sb.storage.from('corr-sign').upload(path, f, { contentType: f.type, upsert: false });
+  if (up.error) { toast(t('co.attachFail'), 'bad'); return; }
+  if (await coRpc('corr_set_sign', { p_path: path })) { CO.sign = path; toast(t('co.set.saved')); render(); }
+});
+A_.coRmSign = async () => { if (await coRpc('corr_set_sign', { p_path: null })) { CO.sign = ''; render(); } };
+A_.coUpStamp = () => coPickImage(async f => {
+  const path = `stamp/${Date.now()}.${coExt(f)}`;
+  const up = await sb.storage.from('corr-sign').upload(path, f, { contentType: f.type, upsert: false });
+  if (up.error) { toast(t('co.attachFail'), 'bad'); return; }
+  if (await coRpc('corr_set_stamp', { p_path: path })) { CO.admin.stamp = path; toast(t('co.set.saved')); render(); }
+});
+A_.coRmStamp = async () => { if (await coRpc('corr_set_stamp', { p_path: null })) { CO.admin.stamp = null; render(); } };
+A_.coDeleAdd = async () => {
+  const to = $('#coDeleTo').value, s = $('#coDeleS').value, e = $('#coDeleE').value;
+  if (!to) { toast(t('co.err.person'), 'warn'); return; }
+  if (!s || !e || e < s) { toast(t('co.err.dates'), 'warn'); return; }
+  if (await coRpc('corr_delegate', { p_dept: $('#coDeleDept').value, p_to: to, p_starts: s, p_ends: e })) { toast(t('co.set.saved')); coSettingsLoad(); corrMeLoad(true); }
+};
+A_.coDeleEnd = async d => { if (await coRpc('corr_delegate_end', { p_id: Number(d.id) })) { coSettingsLoad(); corrMeLoad(true); } };
+
+/* ---------- monthly report (CEO) ---------- */
+function coReportHTML() {
+  const mo = CO.repMonth || today().slice(0, 7);
+  if (!CO.report || CO.report.mo !== mo) { if (!CO.report || !CO.report.busy) { CO.report = { mo, busy: true }; coRpc('corr_report', { p_month: mo + '-01' }).then(r => { CO.report = { mo, data: r ? r.data : null }; if (UI.page === 'corr') render(); }); } return card(`<p class="mut">${esc(t('co.loading'))}</p>`); }
+  const d = CO.report.data; if (!d) return `<div class="note warn">${ic('alert')}<div>${esc(t('co.err.fail'))}</div></div>`;
+  const avg = h => (h === null || h === undefined ? '—' : h >= 48 ? t('co.rep.days', { n: Math.round(h / 24 * 10) / 10 }) : t('co.rep.hours', { n: h }));
+  const rows = d.depts.map(x => `<tr><td><b>${esc(coDept(x.dept))}</b></td><td>${nf(x.out)}</td><td>${nf(x.int)}</td><td>${nf(x.received)}</td><td>${nf(x.replies)}</td><td>${esc(avg(x.avg_hours))}</td><td>${x.owes ? chip(nf(x.owes), 'bad') : '0'}</td><td>${x.waiting ? chip(nf(x.waiting), 'warn') : '0'}</td></tr>`).join('');
+  const late = d.overdue.length ? `<div class="tw"><table class="colist"><tbody>${d.overdue.map(x => `<tr class="corow" data-act="coOpen" data-id="${esc(x.id)}"><td><b class="coid">${esc(x.number || '—')}</b></td><td class="cocut"><b>${esc(x.subject)}</b></td><td>${esc(coDept(x.dept))} ← ${esc(x.kind === 'out' ? x.to : String(x.to || '').split(',').map(c => coDept(c)).join('، '))}</td><td>${chip(t('co.dueOn', { d: fmtDate(x.due) }), 'bad')}</td></tr>`).join('')}</tbody></table></div>` : `<p class="mut">—</p>`;
+  return card(`<div class="cofilters"><label class="codt"><span>${esc(t('co.rep.month'))}</span><input type="month" class="in" id="coRepMonth" value="${esc(mo)}"></label>${btn('coRepPrint', t('co.rep.print'), { cls: 'sm', icon: 'printer' })}</div>
+    <div class="tw"><table class="colist"><thead><tr><th>${esc(t('co.dept'))}</th><th>${esc(t('co.rep.out'))}</th><th>${esc(t('co.rep.int'))}</th><th>${esc(t('co.rep.recv'))}</th><th>${esc(t('co.rep.replies'))}</th><th>${esc(t('co.rep.avg'))}</th><th>${esc(t('co.rep.owes'))}</th><th>${esc(t('co.rep.waiting'))}</th></tr></thead><tbody>${rows}</tbody></table></div>`)
+    + card(chead(t('co.rep.overdueT')) + late);
+}
+document.addEventListener('change', e => { if (e.target.id === 'coRepMonth' && e.target.value) { CO.repMonth = e.target.value; render(); } });
+A_.coRepPrint = () => {
+  const d = CO.report && CO.report.data; if (!d) return;
+  const head = [t('co.dept'), t('co.rep.out'), t('co.rep.int'), t('co.rep.recv'), t('co.rep.replies'), t('co.rep.avg'), t('co.rep.owes'), t('co.rep.waiting')];
+  const avg = h => (h === null || h === undefined ? '—' : t('co.rep.hours', { n: h }));
+  const body = `<table class="list"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.depts.map(x => `<tr><td>${esc(coDept(x.dept))}</td><td>${x.out}</td><td>${x.int}</td><td>${x.received}</td><td>${x.replies}</td><td>${esc(avg(x.avg_hours))}</td><td>${x.owes}</td><td>${x.waiting}</td></tr>`).join('')}</tbody></table>
+    <h2>${esc(t('co.rep.overdueT'))}</h2>${d.overdue.length ? `<table class="list"><tbody>${d.overdue.map(x => `<tr><td>${esc(x.number || '')}</td><td>${esc(x.subject)}</td><td>${esc(coDept(x.dept))}</td><td>${esc(fmtDate(x.due))}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">—</p>'}`;
+  printHTML(docHTML({ title: t('co.tab.report'), sub: CO.report.mo, body }));
+};
+
+/* ---------- the paper for one letter (on screen and printed) ---------- */
+function coPaper(r, x = {}) {
+  const l = r.lang === 'en' ? 'en' : 'ar', P = LTP[l], isInt = r.kind === 'int';
+  const num = r.number ? `<span class="num">${esc(r.number)}</span>${r.version > 1 ? ` <span class="ph">(${esc(P.version)} ${r.version})</span>` : ''}` : `<span class="pend">— ${esc(P.pending)}</span>`;
+  const title = isInt ? `<div class="ptitle"><span>${esc(r.circular ? P.circ : P.memo)}</span>${r.priority === 'urgent' ? `<span class="purg">${esc(P.urgent)}</span>` : ''}</div>` : r.priority === 'urgent' ? `<div class="ptitle"><span class="purg">${esc(P.urgent)}</span></div>` : '';
+  const toVal = isInt ? (r.circular ? P.all : coTargets(r).map(c => coDept(c, l)).join('، ')) : r.to_external;
+  const to = x.edit ? x.toField : `<div class="pfld"><span class="lb">${esc(P.to)}:</span><div class="v">${esc(toVal || '—')}</div></div>`;
+  const from = isInt ? `<div class="pfld"><span class="lb">${esc(P.from)}:</span><div class="v">${esc(coDept(r.dept, l))}</div></div>` : '';
+  const subj = x.edit ? x.subjField : `<div class="pfld psubj"><span class="lb">${esc(P.subject)}:</span><div class="v">${esc(r.subject || '—')}</div></div>`;
+  const ref = x.parentNo ? `<div class="pfld pref"><span class="lb">${esc(P.ref)}:</span><div class="v" dir="auto">${esc(x.parentNo)}</div></div>` : '';
+  const body = x.edit ? x.bodyField : `<div class="pbody">${ltrClean(r.body || '')}</div>`;
+  const att = !x.edit && x.attCount ? `<div class="patt">${esc(P.att)}: ${x.attCount}</div>` : '';
+  const approved = !!r.approved_name;
+  const sig = `<div class="psig"><div class="pby"><small>${esc(P.by)}</small><b>${esc(r.writer_name || '—')}</b><span>${esc(ltRole(r.writer_role, l))}</span></div>
+    <div class="psg"><small>${esc(approved ? P.approver : P.sign)}</small><div class="simg">${x.signImg ? `<img alt="" src="${esc(x.signImg)}">` : ''}</div><i></i>${approved ? `<b>${esc(r.approved_name)}</b><span>${esc(ltRole(r.approved_role, l))}</span>` : ''}</div>
+    <div class="pst ${x.stampImg ? 'has' : ''}">${x.stampImg ? `<img alt="" src="${esc(x.stampImg)}">` : esc(P.stamp)}</div></div>`;
+  const foot = `<div class="pfoot ${x.print ? 'pfx' : ''}"><span>oceanrise · 3PL Logistics · ${esc(P.cr)} <b dir="ltr">${CR_NO}</b></span><span>${r.number ? `<b dir="ltr">${esc(r.number)}</b> · ` : ''}${esc(P.by)}: ${esc(r.writer_name || '—')}</span></div>`;
+  const dateLine = x.edit ? x.dateField : ltDateLine(r.letter_date, l);
+  const main = `${title}<div class="pmeta"><div>${esc(P.no)}: ${num}</div><div>${esc(P.date)}: <b>${dateLine}</b></div></div>${from}${to}${subj}${ref}${body}${att}${sig}`;
+  return { l, main, foot };
+}
+function coPrintHTML(r, x = {}) {
+  const p = coPaper(r, { ...x, print: true });
+  const draft = !r.number;
+  return `<!doctype html><html lang="${p.l}" dir="${p.l === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(r.number || LTP[p.l].draft)} ${esc(r.subject || '')}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700&family=Readex+Pro:wght@400;600;700&display=swap"><style>
 @page{size:A4 portrait;margin:11mm 16mm 9mm}
 *{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}
 body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 ${LT_PAPER_CSS}
 .pgt{width:100%;border-collapse:collapse}.pgt>thead>tr>td,.pgt>tfoot>tr>td,.pgt>tbody>tr>td{padding:0}
-.pgt>thead .plh{margin-bottom:12px}
+.pgt>thead .plh{margin-bottom:6px}
 .fsp{height:13mm}
 .pfx{position:fixed;bottom:0;inset-inline:0;background:#fff}
 @media screen{body{padding:12mm 16mm;max-width:210mm;margin:0 auto}.fsp{display:none}.pfx{position:static;margin-top:16px}}
-</style></head><body class="lp" lang="${l}">
-<table class="pgt"><thead><tr><td>${ltHead(l)}</td></tr></thead><tfoot><tr><td><div class="fsp"></div></td></tr></tfoot><tbody><tr><td>
-<div class="pmeta"><div>${esc(P.no)}: <span class="num">${esc(row.id || '—')}</span></div><div>${esc(P.date)}: <b>${ltDateLine(d.date, l)}</b></div></div>
-${String(d.to || '').trim() ? `<div class="pfld"><span class="lb">${esc(P.to)}:</span><div class="v">${esc(d.to)}</div></div>` : ''}
-${String(d.subject || '').trim() ? `<div class="pfld psubj"><span class="lb">${esc(P.subject)}:</span><div class="v">${esc(d.subject)}</div></div>` : ''}
-<div class="pbody">${body}</div>
-${ltSig(d.author, ltRole(d.authorRole, l), l)}
-</td></tr></tbody></table>
-<div class="pfoot pfx">${ltFoot(row.id, d.author, l)}</div>
-</body></html>`;
+</style></head><body class="lp" lang="${p.l}">${draft ? `<div class="pwmk">${esc(LTP[p.l].draft)}</div>` : ''}
+<table class="pgt"><thead><tr><td>${ltHead(p.l)}</td></tr></thead><tfoot><tr><td><div class="fsp"></div></td></tr></tfoot><tbody><tr><td>${p.main}</td></tr></tbody></table>
+${p.foot}</body></html>`;
 }
 
-/* ---------- the editor: a full-screen white page above the dashboard (the dashboard keeps refreshing underneath) ---------- */
-let ED = null;
+/* ---------- full-screen letter: viewer and editor (above the dashboard, which keeps refreshing underneath) ---------- */
+let CED = null;
 const LT_ED_CSS = `
 #ltrov{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:var(--bg0)}
 #ltrov .ltbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--gb);background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
@@ -4489,8 +4854,24 @@ html[lang="ar"] #ltrov .ltbar h3.dr{direction:rtl;font-family:var(--f-ar)}
 #ltrov .lttbp{position:absolute;top:40px;inset-inline-start:0;z-index:5;display:flex;gap:8px;align-items:end;padding:10px;border-radius:12px;background:var(--bg1);border:1px solid var(--gb2);box-shadow:var(--sh)}
 #ltrov .lttbp label{display:grid;gap:4px;font-size:11.5px;color:var(--mut);font-weight:700}
 #ltrov .lttbp input{width:64px;height:34px;border-radius:9px;border:1px solid var(--gb2);background:var(--field);color:var(--ink);padding:0 8px;font:inherit}
-#ltrov .ltscroll{flex:1;overflow:auto;padding:26px 12px 70px}
-#ltrov .ltpage{width:210mm;max-width:100%;min-height:297mm;margin:0 auto;background:#fff;box-shadow:0 24px 70px -18px rgba(0,0,0,.55);border-radius:3px;padding:12mm 16mm 10mm;display:flex;flex-direction:column}
+#ltrov .ltscroll{flex:1;overflow:auto;padding:22px 12px 70px}
+#ltrov .ltwrap{display:flex;gap:18px;align-items:flex-start;justify-content:center;max-width:1280px;margin:0 auto}
+#ltrov .ltside{width:320px;flex-shrink:0;display:grid;gap:12px;position:sticky;top:0}
+#ltrov .ltbox{border:1px solid var(--gb);background:var(--glass);border-radius:16px;padding:14px}
+#ltrov .ltbox h4{margin:0 0 10px;font:800 13px/1.2 var(--f-head);color:var(--ink2);display:flex;align-items:center;gap:8px}
+#ltrov .ltbox .fld{margin-bottom:10px}#ltrov .ltbox .fld>span{font-size:12px;color:var(--mut);font-weight:700}
+#ltrov .ltbox .in{height:40px;font-size:13.5px}
+#ltrov .ltkv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}#ltrov .ltkv span{color:var(--mut)}#ltrov .ltkv b{font-weight:600;overflow-wrap:anywhere}
+#ltrov .ltacts{display:grid;gap:8px}#ltrov .ltacts .btn{width:100%;justify-content:flex-start}
+#ltrov .ltlist{display:grid;gap:6px;font-size:13px}
+#ltrov .ltli{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:11px;background:var(--row)}
+#ltrov .ltli .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#ltrov .ltli a,#ltrov .ltlink{color:var(--cy);cursor:pointer;text-decoration:none;font-weight:700}
+#ltrov .ltdeps{display:grid;gap:6px;margin-top:4px}#ltrov .ltdeps label{display:flex;gap:8px;align-items:center;font-size:13.5px}
+#ltrov .ltlog{max-height:260px;overflow:auto;font-size:12.5px;display:grid;gap:4px}#ltrov .ltlog div{color:var(--ink2)}#ltrov .ltlog small{color:var(--mut)}
+#ltrov .ltref{padding:10px;border-radius:12px;background:var(--row);display:grid;gap:6px;font-size:13px}
+#ltrov .ltref textarea{min-height:80px;height:auto;padding:10px}
+#ltrov .ltpage{width:210mm;max-width:100%;min-height:297mm;background:#fff;box-shadow:0 24px 70px -18px rgba(0,0,0,.55);border-radius:3px;padding:12mm 16mm 10mm;display:flex;flex-direction:column;flex-shrink:1;min-width:0}
 ${LT_PAPER_CSS.replace(/\.lp/g, '#ltrov .lp')}
 #ltrov .lp textarea,#ltrov .lp input{flex:1;min-width:0;border:0;border-bottom:1px dashed #b9cde0;background:transparent;font:inherit;color:inherit;padding:2px 4px;resize:none;outline:0;border-radius:4px 4px 0 0}
 #ltrov .lp textarea{overflow:hidden;line-height:1.6;min-height:1.9em}
@@ -4498,33 +4879,27 @@ ${LT_PAPER_CSS.replace(/\.lp/g, '#ltrov .lp')}
 #ltrov .lp textarea::placeholder,#ltrov .lp input::placeholder{color:#a8b9ca;font-weight:400;text-decoration:none}
 #ltrov .lp .psubj input{font-weight:700}
 #ltrov .lp .pmeta input[type=date]{flex:none;width:auto;font-weight:700;font-size:10.5pt;color:#0a2038;border-bottom:1px dashed #b9cde0}
-#ltrov .lp .pbody{flex:1;min-height:110mm;outline:0;padding:6px 4px;border-radius:6px;transition:background .2s}
-#ltrov .lp .pbody:focus{background:#fbfdff;box-shadow:inset 0 0 0 1px #e2eef8}
+#ltrov .lp .pbody{flex:1;min-height:100mm}
+#ltrov .lp .pbody[contenteditable]{outline:0;padding:6px 4px;border-radius:6px;transition:background .2s}
+#ltrov .lp .pbody[contenteditable]:focus{background:#fbfdff;box-shadow:inset 0 0 0 1px #e2eef8}
 #ltrov .lp .pfoot{margin-top:16px}
-#ltrov .lp .pend{color:#9aaec2;font-weight:400;font-size:9pt}
+@media (max-width:1100px){#ltrov .ltwrap{flex-direction:column;align-items:stretch}#ltrov .ltside{width:auto;position:static}#ltrov .ltpage{margin:0 auto}}
 @media (max-width:820px){#ltrov .ltpage{padding:8mm 6mm;min-height:0}#ltrov .lp .plh img{width:52px;height:52px}#ltrov .lp .pwm b{font-size:19px}#ltrov .ltbar h3{font-size:14px}}
-.ltlist .ltid{cursor:pointer;color:var(--cy);direction:ltr;unicode-bidi:isolate;font-family:var(--f-head)}
-.ltlist .ltcut{max-width:280px;overflow:hidden;text-overflow:ellipsis}
-.ltlist .ltacts{display:flex;gap:6px;justify-content:flex-end}
-.ltlist .ltacts .btn{padding:0 10px}
+.colist .corow{cursor:pointer}
+.colist .coid{color:var(--cy);direction:ltr;unicode-bidi:isolate;font-family:var(--f-head);white-space:nowrap}
+.colist .cocut{max-width:300px;overflow:hidden;text-overflow:ellipsis}
+.colist .cochips{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.colist .cochips:empty{display:none}
+.cofilters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}.cofilters .search{flex:1 1 260px}.cofilters select.in{width:auto;min-width:150px}
+.codt{display:grid;gap:4px;font-size:12px;color:var(--mut);font-weight:700}.codt .in{width:auto}
+.cochk{display:flex;gap:8px;align-items:center;font-size:13.5px;height:46px}
+.cofilt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.cofilt button{border:1px solid var(--gb);background:var(--glass2);color:var(--ink2);border-radius:12px;height:34px;padding:0 12px;font-weight:700;font-size:12.5px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.cofilt button.on{background:var(--grad-btn);color:#fff;border-color:transparent}.cofilt .n{font-size:11px;opacity:.8}
+.coletter{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--glass2);border:1px solid var(--gb);font-weight:800}
+.coimg{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.coprev{min-width:160px;height:70px;border:1px dashed var(--gb2);border-radius:12px;display:grid;place-items:center;color:var(--mut);font-size:12.5px;background:#fff}.coprev img{max-height:64px;max-width:200px;object-fit:contain}
+.codele{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}.codele .fld{min-width:160px}.codele .fld>span{font-size:12px;color:var(--mut);font-weight:700}
 `;
 (function () { const s = document.createElement('style'); s.id = 'ltrCss'; s.textContent = LT_ED_CSS; document.head.appendChild(s); })();
 
-function ltrOpen(row, opts = {}) {
-  if (!canLetters()) { toast(t('err.noaccess'), 'warn'); return; }
-  const d = row ? JSON.parse(JSON.stringify(row.data || {})) : {}, dup = !!opts.dup, l = row ? (d.lang === 'en' ? 'en' : 'ar') : (LANG === 'en' ? 'en' : 'ar');
-  const u = user();
-  ED = { id: row && !dup ? row.id : null, lang: l, to: d.to || '', subject: d.subject || '', date: row && !dup ? d.date || today() : today(),
-    body: row ? ltrClean(d.body || '') : LT_TPL[l],
-    author: row && !dup ? d.author : userName(u), authorRole: row && !dup ? d.authorRole : u.role,
-    ver: dup ? 1 : 0, savedVer: 0, saving: null, range: null };
-  const old = document.getElementById('ltrov'); if (old) old.remove();
-  const ov = document.createElement('div'); ov.id = 'ltrov';
-  document.body.appendChild(ov);
-  ltrMount();
-  ltrWire(ov);
-  setTimeout(() => { const f = row ? $('#ltBody') : $('#ltTo'); if (f) f.focus(); }, 60);
-}
 const TOOLS = () => [
   ['bold', 'bold', 'ltr.t.bold'], ['italic', 'italic', 'ltr.t.italic'], ['underline', 'underline', 'ltr.t.underline'], '|',
   ['justifyRight', 'al-right', 'ltr.t.right'], ['justifyCenter', 'al-center', 'ltr.t.center'], ['justifyLeft', 'al-left', 'ltr.t.left'], ['justifyFull', 'al-justify', 'ltr.t.justify'], '|',
@@ -4532,100 +4907,238 @@ const TOOLS = () => [
   ['table', 'table', 'ltr.t.table'], ['rowAdd', 'row-add', 'ltr.t.rowAdd'], ['rowDel', 'row-del', 'ltr.t.rowDel'], '|',
   ['removeFormat', 'eraser', 'ltr.t.clear'], ['undo', 'undo', 'ltr.t.undo'], ['redo', 'redo', 'ltr.t.redo']
 ];
-function ltrBarHTML() {
-  const back = LANG === 'ar' ? 'arrow-right' : 'arrow-left';
-  return `<div class="ltbar"><button type="button" class="btn sm" data-lt="back">${ic(back)}<span>${esc(t('ltr.back'))}</span></button>
-    <h3 id="ltTitle" class="${ED.id ? '' : 'dr'}">${esc(ED.id || t('ltr.draft'))}</h3><span class="ltst" id="ltSt"></span><span class="sp"></span>
-    <span class="mut sm">${esc(t('ltr.paperLang'))}</span><span class="ltlang"><button type="button" data-lt="lang" data-l="ar" class="${ED.lang === 'ar' ? 'on' : ''}">عربي</button><button type="button" data-lt="lang" data-l="en" class="${ED.lang === 'en' ? 'on' : ''}">English</button></span>
-    <button type="button" class="btn sm" data-lt="print">${ic('printer')}<span>${esc(t('ltr.print'))}</span></button>
-    <button type="button" class="btn sm pri" data-lt="save">${ic('save')}<span>${esc(t('ltr.save'))}</span></button></div>
-  <div class="lttools">${TOOLS().map(x => x === '|' ? '<span class="ltsep"></span>' : x === 'size'
-    ? `<select class="ltsel" id="ltSize" title="${esc(t('ltr.t.size'))}"><option value="">${esc(t('ltr.t.size'))}</option>${[2, 3, 4, 5].map(n => `<option value="${n}">${esc(t('ltr.t.s' + n))}</option>`).join('')}</select>`
-    : x[0] === 'table' ? `<span class="lttb"><button type="button" class="ltb" data-lt="tablePop" title="${esc(t(x[2]))}" aria-label="${esc(t(x[2]))}">${ic(x[1])}</button><span class="lttbp" id="ltTbp" hidden><label>${esc(t('ltr.tbRows'))}<input type="number" id="ltTbR" min="1" max="40" value="3"></label><label>${esc(t('ltr.tbCols'))}<input type="number" id="ltTbC" min="1" max="8" value="3"></label><button type="button" class="btn sm pri" data-lt="table">${esc(t('ltr.tbInsert'))}</button></span></span>`
-    : `<button type="button" class="ltb" data-lt="cmd" data-c="${x[0]}" title="${esc(t(x[2]))}" aria-label="${esc(t(x[2]))}">${ic(x[1])}</button>`).join('')}</div>`;
+const toolsHTML = () => `<div class="lttools">${TOOLS().map(x => x === '|' ? '<span class="ltsep"></span>' : x === 'size'
+  ? `<select class="ltsel" id="ltSize" title="${esc(t('ltr.t.size'))}"><option value="">${esc(t('ltr.t.size'))}</option>${[2, 3, 4, 5].map(n => `<option value="${n}">${esc(t('ltr.t.s' + n))}</option>`).join('')}</select>`
+  : x[0] === 'table' ? `<span class="lttb"><button type="button" class="ltb" data-lt="tablePop" title="${esc(t(x[2]))}" aria-label="${esc(t(x[2]))}">${ic(x[1])}</button><span class="lttbp" id="ltTbp" hidden><label>${esc(t('ltr.tbRows'))}<input type="number" id="ltTbR" min="1" max="40" value="3"></label><label>${esc(t('ltr.tbCols'))}<input type="number" id="ltTbC" min="1" max="8" value="3"></label><button type="button" class="btn sm pri" data-lt="table">${esc(t('ltr.tbInsert'))}</button></span></span>`
+  : `<button type="button" class="ltb" data-lt="cmd" data-c="${x[0]}" title="${esc(t(x[2]))}" aria-label="${esc(t(x[2]))}">${ic(x[1])}</button>`).join('')}</div>`;
+function ltOverlay() {
+  const old = document.getElementById('ltrov'); if (old) old.remove();
+  const ov = document.createElement('div'); ov.id = 'ltrov'; ov.setAttribute('dir', LANG === 'ar' ? 'rtl' : 'ltr');
+  document.body.appendChild(ov); coWire(ov); return ov;
 }
-function ltrPageHTML() {
-  const l = ED.lang, P = LTP[l];
-  return `<div class="ltpage lp" id="ltPage" lang="${l}" dir="${l === 'ar' ? 'rtl' : 'ltr'}">${ltHead(l)}
-    <div class="pmeta"><div>${esc(P.no)}: ${ED.id ? `<span class="num">${esc(ED.id)}</span>` : `<span class="pend">— ${esc(P.pending)}</span>`}</div><div>${esc(P.date)}: <input type="date" id="ltDate" value="${esc(ED.date)}" required> <span id="ltDates">${ltDateLine(ED.date, l)}</span></div></div>
-    <div class="pfld"><span class="lb">${esc(P.to)}:</span><textarea id="ltTo" rows="1" maxlength="500" placeholder="${esc(P.toPh)}">${esc(ED.to)}</textarea></div>
-    <div class="pfld psubj"><span class="lb">${esc(P.subject)}:</span><input id="ltSubj" maxlength="500" placeholder="${esc(P.subjPh)}" value="${esc(ED.subject)}"></div>
-    <div class="pbody" id="ltBody" contenteditable="true" spellcheck="true" data-ph="${esc(P.bodyPh)}">${ED.body}</div>
-    ${ltSig(ED.author, ltRole(ED.authorRole, l), l)}
-    <div class="pfoot">${ltFoot(ED.id, ED.author, l)}</div></div>`;
+function coCloseOv() { const ov = $('#ltrov'); if (ov) ov.remove(); CED = null; if (UI.page !== 'corr' && canView('corr')) UI.page = 'corr'; render(); }
+const coBack = () => (LANG === 'ar' ? 'arrow-right' : 'arrow-left');
+const coBtn = (k, label, icon, cls = '') => `<button type="button" class="btn sm ${cls}" data-lt="${k}">${ic(icon)}<span>${esc(label)}</span></button>`;
+
+/* viewer */
+async function coView(id) {
+  const r = await coRpc('corr_open', { p_id: id }); if (!r) return;
+  const o = r.data; if (!o || !o.row) return;
+  if (o.can && o.can.edit && ['draft', 'pending'].includes(o.row.status) && o.row.status === 'draft') { coEdit(o); return; }
+  CED = { mode: 'view', o };
+  const ov = ltOverlay(); coViewPaint(ov);
+  const [sg, st] = await Promise.all([o.sign ? coSignedUrl('corr-sign', o.sign) : '', o.stamp ? coSignedUrl('corr-sign', o.stamp) : '']);
+  if (CED && CED.o === o && (sg || st)) { CED.signUrl = sg; CED.stampUrl = st; coViewPaint(ov); }
+  corrMeLoad(true);
 }
-function ltrMount() {
-  const ov = $('#ltrov'); if (!ov || !ED) return;
-  ov.setAttribute('dir', LANG === 'ar' ? 'rtl' : 'ltr');
-  ov.innerHTML = ltrBarHTML() + `<div class="ltscroll">${ltrPageHTML()}</div>`;
-  ltrGrow(); ltrStatus();
+function coViewPaint(ov) {
+  const o = CED.o, r = o.row, can = o.can || {}, uid = (CO.me || {}).uid;
+  const p = coPaper(r, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: CED.signUrl, stampImg: CED.stampUrl });
+  const acts = [
+    can.approve && r.status === 'pending' ? coBtn('approve', t('co.approve'), 'circle-check', 'pri') + coBtn('return', t('co.return'), 'reply') : '',
+    can.edit && r.status === 'pending' ? coBtn('edit', t('co.edit'), 'edit') : '',
+    can.send ? coBtn('send', r.kind === 'int' ? t('co.send') : t('co.sendOut'), 'send', 'pri') : '',
+    can.receive ? coBtn('receive', t('co.receive'), 'inbox', 'pri') : '',
+    can.refer ? coBtn('refer', t('co.refer'), 'forward') : '',
+    can.reply ? coBtn('reply', t('co.reply'), 'reply') : '',
+    can.replied ? coBtn('replied', t('co.markReplied'), 'check') : '',
+    can.version ? coBtn('version', t('co.newVersion'), 'layers') : '',
+    can.archive ? coBtn('archive', t('co.archive'), 'archive') : '',
+    coBtn('print', t('co.print'), 'printer')
+  ].join('');
+  const kv = (k, v) => (v ? `<span>${esc(k)}</span><b>${v}</b>` : '');
+  const details = `<div class="ltkv">${kv(t('co.kind'), esc(r.kind === 'out' ? t('co.k.out') : r.circular ? t('co.k.circ') : t('co.k.int')))}${kv(t('co.dept'), esc(coDept(r.dept)))}${kv(t('co.to'), esc(coToText(r)))}${kv(t('co.priority'), esc(t('co.p.' + r.priority)))}${kv(t('co.status'), chip(t('co.s.' + r.status), coStTone(r.status)))}${kv(t('co.due'), r.due_date ? esc(fmtDate(r.due_date)) + (r.replied_at ? ' · ' + chip(t('co.replied'), 'ok') : coLate(r) ? ' · ' + chip(t('co.overdue'), 'bad') : '') : '')}${kv(t('co.writer'), esc(r.writer_name))}${kv(t('co.approver'), r.approved_name ? esc(r.approved_name) : '')}</div>`;
+  const atts = (o.atts || []).length ? `<div class="ltlist">${o.atts.map(a => `<div class="ltli">${ic('paperclip')}<span class="grow">${esc(a.name)}</span><a data-lt="dl" data-p="${esc(a.path)}">${ic('download')}</a></div>`).join('')}</div>` : `<p class="mut sm">—</p>`;
+  const tg = o.targets || [];
+  const rcpt = r.kind === 'int' && ['sent', 'archived'].includes(r.status) ? `<div class="ltbox"><h4>${ic('inbox')}${esc(t('co.receipts'))}</h4><div class="ltlist">${tg.map(d => { const x = (o.receipts || []).find(z => z.dept === d); return `<div class="ltli"><span class="grow">${esc(coDept(d))}</span>${x ? chip(t('co.received'), 'ok') + `<small class="mut">${esc(fmtDate(String(x.received_at).slice(0, 10)))}</small>` : chip(t('co.waitingReceipt'), 'warn')}</div>`; }).join('')}</div></div>` : '';
+  const refs = (o.refs || []).length ? `<div class="ltbox"><h4>${ic('forward')}${esc(t('co.referrals'))}</h4><div class="ltlist">${o.refs.map(f => `<div class="ltref"><div><b>${esc(f.to_name)}</b> · ${chip(t('co.ins.' + f.instruction), 'info')}</div><small class="mut">${esc(t('co.refBy', { n: f.by_name }))} · ${esc(fmtDate(String(f.at).slice(0, 10)))}</small>${f.note ? `<div>${esc(f.note)}</div>` : ''}${f.response ? `<div class="note" style="margin:0;padding:8px 10px">${esc(f.response)}</div>` : f.to_user === uid ? `<textarea class="in" id="coResp${f.id}" maxlength="5000" placeholder="${esc(t('co.respond'))}"></textarea><button type="button" class="btn sm pri" data-lt="respond" data-id="${f.id}">${esc(t('co.respondSend'))}</button>` : chip(t('co.refWait'), 'warn')}</div>`).join('')}</div></div>` : '';
+  const chain = o.parent || (o.replies || []).length ? `<div class="ltbox"><h4>${ic('reply')}${esc(t('co.chain'))}</h4><div class="ltlist">${o.parent ? `<div class="ltli"><span class="mut sm">${esc(t('co.inReplyTo'))}</span><a data-lt="open" data-id="${esc(o.parent.id)}">${esc(o.parent.number || '—')}</a><span class="grow">${esc(o.parent.subject)}</span></div>` : ''}${(o.replies || []).map(x => `<div class="ltli"><span class="mut sm">${esc(t('co.replies'))}</span><a data-lt="open" data-id="${esc(x.id)}">${esc(x.number || t('co.s.' + x.status))}</a><span class="grow">${esc(x.subject)}</span></div>`).join('')}</div></div>` : '';
+  const vers = (o.versions || []).length > 1 ? `<div class="ltbox"><h4>${ic('layers')}${esc(t('co.versions'))}</h4><div class="ltlist">${o.versions.map(v => `<div class="ltli"><a data-lt="open" data-id="${esc(v.id)}">${esc(t('co.version', { n: v.version }))}</a><span class="grow"></span>${chip(t('co.s.' + v.status), coStTone(v.status))}${v.superseded ? chip(t('co.older'), '') : ''}${v.id === r.id ? chip('●', 'info') : ''}</div>`).join('')}</div></div>` : '';
+  const log = o.log ? `<div class="ltbox"><h4>${ic('history')}${esc(t('co.log'))}</h4><div class="ltlog">${o.log.map(l => `<div><b>${esc(l.user_name || '—')}</b> ${esc(t('co.lg.' + l.action))}${l.detail && l.detail !== 'manual' && !['view', 'edit', 'create', 'submit', 'send', 'archive'].includes(l.action) ? ` <span>(${esc(l.action === 'receive' ? coDept(l.detail) : l.action === 'refer' ? l.detail.replace(/ · (info|action|reply)$/, (m, k) => ' · ' + t('co.ins.' + k)) : l.detail)})</span>` : ''} <small>${esc(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(l.at)))}</small></div>`).join('')}</div></div>` : '';
+  ov.innerHTML = `<div class="ltbar">${coBtn('back', t('co.back'), coBack())}<h3 class="${r.number ? '' : 'dr'}">${esc(r.number || t('co.s.draft'))}</h3>${chip(t('co.s.' + r.status), coStTone(r.status))}${r.superseded_by ? chip(t('co.older'), '') : ''}<span class="sp"></span></div>
+    <div class="ltscroll"><div class="ltwrap"><aside class="ltside"><div class="ltbox"><div class="ltacts">${acts}</div></div><div class="ltbox"><h4>${ic('info')}${esc(t('co.details'))}</h4>${details}</div><div class="ltbox"><h4>${ic('paperclip')}${esc(t('co.attachments'))}</h4>${atts}</div>${rcpt}${refs}${chain}${vers}${log}</aside>
+    <div class="ltpage lp" lang="${p.l}" dir="${p.l === 'ar' ? 'rtl' : 'ltr'}">${ltHead(p.l)}${p.main}${p.foot}</div></div></div>`;
 }
-/* only the paper is redrawn when the language changes; the bar and toolbar stay */
-function ltrRepaper() { const s = $('#ltrov .ltscroll'); if (s) s.innerHTML = ltrPageHTML(); $$('#ltrov [data-lt="lang"]').forEach(b => b.classList.toggle('on', b.dataset.l === ED.lang)); ltrGrow(); }
+async function coPrintRow(o) {
+  const [sg, st] = await Promise.all([o.sign ? coDataUrl('corr-sign', o.sign) : '', o.stamp ? coDataUrl('corr-sign', o.stamp) : '']);
+  printHTML(coPrintHTML(o.row, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: sg, stampImg: st }));
+}
+async function coAct(k, d) {
+  const o = CED && CED.o; if (!o) return;
+  const r = o.row, id = r.id;
+  const after = async (msg, openId) => { if (msg) toast(msg); await coRefresh(); if (CED) coView(openId || id); };
+  if (k === 'back') return coCloseOv();
+  if (k === 'print') return coPrintRow(o);
+  if (k === 'open') return coView(d.id);
+  if (k === 'dl') { const u = await coSignedUrl('corr-files', d.p); if (u) window.open(u, '_blank', 'noopener'); else toast(t('err.noaccess'), 'bad'); return; }
+  if (k === 'edit') return coEdit(o);
+  if (k === 'approve') return confirmBox({ title: t('co.approveQ'), text: t('co.approveD'), ok: t('co.approve'), danger: false, onOk: async () => { const x = await coRpc('corr_approve', { p_id: id }); if (x) after(t('co.approvedToast', { n: x.data.number })); } });
+  if (k === 'return') return openModal({ title: t('co.return'), size: 'sm', submit: t('co.return'), fields: [{ id: 'note', label: t('co.returnNote'), type: 'textarea', wide: true, max: 300 }], onSubmit: v => { coRpc('corr_return', { p_id: id, p_note: v.note || '' }).then(x => { if (x) after(t('co.doneToast')); }); return true; } });
+  if (k === 'send') return confirmBox({ title: t('co.sendQ'), text: r.kind === 'int' ? t('co.sendIntD') : t('co.sendOutD', { to: coToText(r) }), ok: r.kind === 'int' ? t('co.send') : t('co.sendOut'), danger: false, onOk: async () => { if (await coRpc('corr_send', { p_id: id })) after(t('co.sentToast')); } });
+  if (k === 'archive') return confirmBox({ title: t('co.archiveQ'), text: r.subject, ok: t('co.archive'), danger: false, onOk: async () => { if (await coRpc('corr_archive', { p_id: id })) after(t('co.doneToast')); } });
+  if (k === 'receive') { if (await coRpc('corr_receive', { p_id: id })) after(t('co.doneToast')); return; }
+  if (k === 'replied') return confirmBox({ title: t('co.repliedQ'), text: t('co.repliedD'), ok: t('co.markReplied'), danger: false, onOk: async () => { if (await coRpc('corr_mark_replied', { p_id: id })) after(t('co.doneToast')); } });
+  if (k === 'version') return confirmBox({ title: t('co.versionQ'), text: t('co.versionD'), ok: t('co.newVersion'), danger: false, onOk: async () => { const x = await coRpc('corr_new_version', { p_id: id }); if (x) { await coRefresh(); coView(x.data.id); } } });
+  if (k === 'reply') { const my = coMyDepts(); const dept = my.includes(r.dept) ? r.dept : (o.targets || []).find(x => my.includes(x)) || my[0]; const mine = dept === r.dept; return coEdit(null, { kind: r.kind, dept, reply: { id: r.id, number: r.number }, to_depts: r.kind === 'int' ? (mine ? r.to_depts || [] : [r.dept]) : [], circular: r.kind === 'int' && mine && r.circular, to_external: r.kind === 'out' ? r.to_external : '', subject: (r.lang === 'en' ? 'Re: ' : 'رد: ') + r.subject, lang: r.lang }); }
+  if (k === 'respond') { const ta = $('#coResp' + d.id); const v = ta ? ta.value.trim() : ''; if (!v) { toast(t('co.err.response'), 'warn'); return; } if (await coRpc('corr_respond', { p_ref: Number(d.id), p_text: v })) after(t('co.doneToast')); return; }
+  if (k === 'refer') {
+    if (!CO.people) { const p = await sb.rpc('corr_people'); CO.people = p.error ? [] : p.data || []; }
+    const ppl = (CO.people || []).filter(p => p.id !== (CO.me || {}).uid);
+    return openModal({ title: t('co.referT'), desc: r.subject, submit: t('co.refer'), fields: [
+      { id: 'to', label: t('co.referTo'), type: 'select', wide: true, req: true, opts: [['', ''], ...ppl.map(p => [p.id, `${p.name} · ${t('role.' + p.role)}`])] },
+      { id: 'ins', label: t('co.referIns'), type: 'select', wide: true, opts: [['info', t('co.ins.info')], ['action', t('co.ins.action')], ['reply', t('co.ins.reply')]] },
+      { id: 'note', label: t('co.referNote'), type: 'textarea', wide: true, max: 2000 }],
+      onSubmit: v => { if (!v.to) return t('co.err.person'); coRpc('corr_refer', { p_id: id, p_to: v.to, p_instruction: v.ins, p_note: v.note || '' }).then(x => { if (x) after(t('co.doneToast')); }); return true; } });
+  }
+}
+
+/* editor (new letter, draft, or a returned/pending letter of my department) */
+function coEdit(o, init = {}) {
+  const my = coMyDepts();
+  if (!o && !my.length) { toast(t('err.noaccess'), 'warn'); return; }
+  const r = o ? JSON.parse(JSON.stringify(o.row)) : null, kind = r ? r.kind : init.kind || 'out', l = r ? r.lang : init.lang || (LANG === 'en' ? 'en' : 'ar');
+  CED = { mode: 'edit', o: o || null, id: r ? r.id : null, row: r || {
+      kind, dept: init.dept && my.includes(init.dept) ? init.dept : my[0], lang: l, priority: 'normal', subject: init.subject || '', body: LT_TPL[kind][l],
+      to_external: init.to_external || '', to_depts: init.to_depts || [], circular: !!init.circular, letter_date: today(), due_date: null, reply_to: init.reply ? init.reply.id : null,
+      status: 'draft', version: 1, writer_name: (CO.me || {}).name || userName(user()), writer_role: (CO.me || {}).role || user().role },
+    replyNo: o ? (o.parent ? o.parent.number : '') : init.reply ? init.reply.number || '' : '', atts: o ? o.atts || [] : [],
+    ver: 0, savedVer: 0, saving: null, range: null };
+  if (r) CED.row.body = ltrClean(r.body || '');
+  const ov = ltOverlay(); coEditMount(ov);
+  setTimeout(() => { const f = r ? $('#ltBody') : $(kind === 'out' ? '#ltTo' : '#ltSubj'); if (f) f.focus(); }, 60);
+}
+function coSideEdit() {
+  const e = CED, r = e.row, my = coMyDepts(), isInt = r.kind === 'int', fresh = !e.id || (e.o && e.o.row.version === 1 && !e.o.row.prev_id);
+  const tg = CO_DEPTS.filter(d => d.code !== r.dept);
+  const issuer = my.includes(r.dept);
+  return `<aside class="ltside">
+    <div class="ltbox"><div class="ltacts">${coBtn('save', t('co.save'), 'save')}${issuer ? coBtn('approve', t('co.approve'), 'circle-check', 'pri') : r.status === 'draft' ? coBtn('submit', t('co.submit'), 'send', 'pri') : ''}${coBtn('print', t('co.print'), 'printer')}${e.id && r.status === 'draft' ? coBtn('delete', t('co.delete'), 'trash', 'bad') : ''}</div></div>
+    <div class="ltbox"><h4>${ic('info')}${esc(t('co.details'))}</h4>
+      ${fresh && !r.prev_id ? `<label class="fld"><span>${esc(t('co.kind'))}</span><select class="in" id="coKind"><option value="out" ${!isInt ? 'selected' : ''}>${esc(t('co.k.out'))}</option><option value="int" ${isInt ? 'selected' : ''}>${esc(t('co.k.int'))}</option></select></label>` : ''}
+      ${my.length > 1 && !r.prev_id ? `<label class="fld"><span>${esc(t('co.dept'))}</span><select class="in" id="coDept">${my.map(c => `<option value="${esc(c)}" ${c === r.dept ? 'selected' : ''}>${esc(coDept(c))}</option>`).join('')}</select></label>` : `<div class="ltkv" style="margin-bottom:10px"><span>${esc(t('co.dept'))}</span><b>${esc(coDept(r.dept))}</b></div>`}
+      ${isInt ? `<div class="fld"><span>${esc(t('co.toDepts'))}</span><div class="ltdeps"><label><input type="checkbox" id="coCirc" ${r.circular ? 'checked' : ''}> <b>${esc(t('co.circular'))}</b></label>${tg.map(d => `<label><input type="checkbox" data-codep="${esc(d.code)}" ${r.circular || (r.to_depts || []).includes(d.code) ? 'checked' : ''} ${r.circular ? 'disabled' : ''}> ${esc(coDept(d.code))}</label>`).join('')}</div></div>` : ''}
+      <label class="fld"><span>${esc(t('co.priority'))}</span><select class="in" id="coPrio"><option value="normal" ${r.priority !== 'urgent' ? 'selected' : ''}>${esc(t('co.p.normal'))}</option><option value="urgent" ${r.priority === 'urgent' ? 'selected' : ''}>${esc(t('co.p.urgent'))}</option></select></label>
+      <label class="fld"><span>${esc(t('co.due'))}</span><input type="date" class="in" id="coDue" value="${esc(r.due_date || '')}"></label>
+      <label class="fld"><span>${esc(t('co.replyTo'))}</span><input class="in" id="coReplyNo" dir="auto" placeholder="${esc(t('co.replyToPh'))}" value="${esc(e.replyNo || '')}"><small class="mut" id="coReplyHint"></small></label>
+      <div class="fld"><span>${esc(t('co.lang'))}</span><span class="ltlang"><button type="button" data-lt="lang" data-l="ar" class="${r.lang === 'ar' ? 'on' : ''}">عربي</button><button type="button" data-lt="lang" data-l="en" class="${r.lang === 'en' ? 'on' : ''}">English</button></span></div>
+    </div>
+    <div class="ltbox"><h4>${ic('paperclip')}${esc(t('co.attachments'))}</h4><div class="ltlist" id="coAtts">${coAttsHTML()}</div><div style="margin-top:8px">${coBtn('attach', t('co.attach'), 'upload')}</div><small class="mut">${esc(t('co.attachHint'))}</small></div>
+  </aside>`;
+}
+const coAttsHTML = () => (CED.atts || []).map(a => `<div class="ltli">${ic('paperclip')}<span class="grow">${esc(a.name)}</span><a data-lt="dl" data-p="${esc(a.path)}">${ic('download')}</a><a data-lt="detach" data-id="${a.id}" title="${esc(t('act.delete'))}">${ic('x')}</a></div>`).join('');
+function coEditPaperHTML() {
+  const e = CED, r = e.row, l = r.lang, P = LTP[l];
+  const p = coPaper(r, { edit: true, parentNo: e.replyNo,
+    toField: r.kind === 'out' ? `<div class="pfld"><span class="lb">${esc(P.to)}:</span><textarea id="ltTo" rows="1" maxlength="1000" placeholder="${esc(P.toPh)}">${esc(r.to_external)}</textarea></div>` : `<div class="pfld"><span class="lb">${esc(P.to)}:</span><div class="v" id="coToShow">${esc(r.circular ? P.all : coTargets(r).map(c => coDept(c, l)).join('، ') || '—')}</div></div>`,
+    subjField: `<div class="pfld psubj"><span class="lb">${esc(P.subject)}:</span><input id="ltSubj" maxlength="500" placeholder="${esc(P.subjPh)}" value="${esc(r.subject)}"></div>`,
+    bodyField: `<div class="pbody" id="ltBody" contenteditable="true" spellcheck="true">${r.body}</div>`,
+    dateField: `<input type="date" id="ltDate" value="${esc(r.letter_date || today())}" required> <span id="ltDates">${ltDateLine(r.letter_date, l)}</span>` });
+  return `<div class="ltpage lp" id="ltPage" lang="${l}" dir="${l === 'ar' ? 'rtl' : 'ltr'}">${ltHead(l)}${p.main}${p.foot}</div>`;
+}
+function coEditMount(ov) {
+  const e = CED, r = e.row;
+  ov.innerHTML = `<div class="ltbar">${coBtn('back', t('co.back'), coBack())}<h3 id="ltTitle" class="${r.number ? '' : 'dr'}">${esc(r.number || (r.kind === 'int' ? t('co.newInt') : t('co.newOut')))}</h3><span class="ltst" id="ltSt"></span><span class="sp"></span></div>
+    ${toolsHTML()}<div class="ltscroll"><div class="ltwrap" id="ltWrap">${coSideEdit()}${coEditPaperHTML()}</div></div>`;
+  ltrGrow(); coStatus(); coReplyHint();
+}
+function coRepaint() { coCollect(); const w = $('#ltWrap'); if (!w) return; const k = ltrKeepSel(); w.innerHTML = coSideEdit() + coEditPaperHTML(); ltrGrow(); coStatus(); coReplyHint(); ltrRestoreSel(k); }
 function ltrGrow() { const a = $('#ltTo'); if (a) { a.style.height = 'auto'; a.style.height = a.scrollHeight + 'px'; } }
-function ltrCollect() {
-  if (!ED) return;
-  const g = id => document.getElementById(id);
-  if (g('ltTo')) ED.to = g('ltTo').value; if (g('ltSubj')) ED.subject = g('ltSubj').value; if (g('ltDate')) ED.date = g('ltDate').value || today(); if (g('ltBody')) ED.body = g('ltBody').innerHTML;
+function coCollect() {
+  if (!CED || CED.mode !== 'edit') return;
+  const r = CED.row, g = id => document.getElementById(id);
+  if (g('ltTo')) r.to_external = g('ltTo').value; if (g('ltSubj')) r.subject = g('ltSubj').value; if (g('ltDate')) r.letter_date = g('ltDate').value || today(); if (g('ltBody')) r.body = g('ltBody').innerHTML;
+  if (g('coPrio')) r.priority = g('coPrio').value; if (g('coDue')) r.due_date = g('coDue').value || null;
+  if (g('coCirc')) { r.circular = g('coCirc').checked; r.to_depts = $$('[data-codep]').filter(x => x.checked && !x.disabled).map(x => x.dataset.codep); }
+  if (g('coReplyNo')) CED.replyNo = g('coReplyNo').value.trim();
 }
-const ltrDirty = () => !!ED && ED.ver !== ED.savedVer;
-function ltrStatus() {
-  const s = $('#ltSt'); if (!s || !ED) return;
-  const k = ED.saving ? 'busy' : ltrDirty() || !ED.id ? 'dirty' : '';
-  s.className = 'ltst ' + k; s.textContent = ED.saving ? t('ltr.saving') : ltrDirty() || !ED.id ? t('ltr.unsaved') : t('ltr.saved');
-  const h = $('#ltTitle'); if (h) { h.textContent = ED.id || t('ltr.draft'); h.classList.toggle('dr', !ED.id); }
+function coReplyFind(no) { const n = String(no || '').trim(); if (!n) return null; return CO.items.find(x => x.number === n && !coHidden(x)) || null; }
+function coReplyHint() { const h = $('#coReplyHint'); if (!h || !CED) return; const n = CED.replyNo; if (!n) { h.textContent = ''; return; } const x = coReplyFind(n) || (CED.row.reply_to && CED.o && CED.o.parent && CED.o.parent.number === n ? CED.o.parent : null); h.textContent = x ? x.subject : t('co.replyToNone'); }
+const coDirty = () => !!CED && CED.mode === 'edit' && (CED.ver !== CED.savedVer || !CED.id);
+function coStatus() {
+  const s = $('#ltSt'); if (!s || !CED) return;
+  const k = CED.saving ? 'busy' : coDirty() ? 'dirty' : '';
+  s.className = 'ltst ' + k; s.textContent = CED.saving ? t('co.saving') : coDirty() ? t('co.unsaved') : t('co.saved');
 }
-const ltrTouch = () => { if (!ED) return; ED.ver++; ltrStatus(); };
-async function ltrSave(quiet) {
-  if (!ED) return false;
-  if (ED.saving) return ED.saving;
-  ltrCollect();
-  const body = ltrClean(ED.body), rec = { id: ED.id, to: ED.to.trim(), subject: ED.subject.trim(), body, lang: ED.lang, date: ED.date || today() };
-  if (!rec.subject && ltrIsEmpty(body, rec.lang)) { toast(t('ltr.emptyErr'), 'warn'); return false; }
-  if (rec.to.length > 500 || rec.subject.length > 500 || body.length > 300000) { toast(t('ltr.tooLong'), 'bad'); return false; }
-  const ver = ED.ver, ed = ED;
-  ed.saving = (async () => {
-    let res; try { res = await ltrPut(rec); } catch (e) { res = { error: 'net' }; }
-    ed.saving = null;
-    if (res.error) { if (ED === ed) ltrStatus(); toast(res.error === 'long' ? t('ltr.tooLong') : res.error === 'denied' ? t('sync.denied') : t('ltr.saveFail'), 'bad'); return false; }
-    const row = res.row, wasNew = !ed.id; ltrKeep(row);
-    ed.id = row.id; ed.author = row.data.author; ed.authorRole = row.data.authorRole; ed.savedVer = ver;
-    if (ED === ed) {
-      if (wasNew) { ltrCollect(); const keep = ltrKeepSel(); ltrRepaper(); ltrRestoreSel(keep); }
-      ltrStatus();
-    }
-    if (!quiet) toast(t('ltr.savedToast', { id: row.id }));
-    if (UI.page === 'letters') render();
-    return true;
-  })();
-  ltrStatus();
-  return ed.saving;
-}
-/* keep the caret where it was when the paper is redrawn after the first save */
+const ltrTouch = () => { if (!CED) return; CED.ver++; coStatus(); };
 function ltrKeepSel() { const a = document.activeElement; return a && a.id ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null; }
 function ltrRestoreSel(k) { if (!k) return; const el = document.getElementById(k.id); if (!el) return; el.focus(); if (k.s !== undefined && k.s !== null) { try { el.setSelectionRange(k.s, k.e); } catch (e) {} } }
-async function ltrPrintCur() {
-  if (!ED) return;
-  if (!ED.id || ltrDirty()) { if (!(await ltrSave(true))) return; }
-  const row = ltrFind(ED.id); if (row) printHTML(ltrPrintHTML(row));
+async function coSave(quiet) {
+  if (!CED || CED.mode !== 'edit') return false;
+  if (CED.saving) return CED.saving;
+  coCollect();
+  const e = CED, r = e.row, body = ltrClean(r.body);
+  let reply = r.reply_to;
+  if (e.replyNo) { const x = coReplyFind(e.replyNo); if (x) reply = x.id; else if (!(e.o && e.o.parent && e.o.parent.number === e.replyNo)) { toast(t('co.err.reply_to'), 'warn'); return false; } }
+  else reply = null;
+  const p = { kind: r.kind, dept: r.dept, lang: r.lang, priority: r.priority, subject: r.subject.trim(), body, to_external: (r.to_external || '').trim(), to_depts: r.to_depts || [], circular: !!r.circular, letter_date: r.letter_date || today(), due_date: r.due_date || '', reply_to: reply || '' };
+  if (p.subject.length > 500 || p.to_external.length > 1000 || body.length > 300000) { toast(t('co.err.tooLong'), 'bad'); return false; }
+  const ver = e.ver;
+  e.saving = (async () => {
+    let res; try { res = await sb.rpc('corr_save', { p_id: e.id, p }); } catch (er) { res = { error: { message: 'net' } }; }
+    e.saving = null;
+    if (res.error) { if (CED === e) coStatus(); toast(coErr(res.error), 'bad'); return false; }
+    const wasNew = !e.id; e.id = res.data.id; e.row = { ...e.row, ...res.data, body: e.row.body }; e.savedVer = ver;
+    if (CED === e) { if (wasNew) { const h = $('#ltTitle'); if (h) h.textContent = e.row.number || (e.row.kind === 'int' ? t('co.newInt') : t('co.newOut')); } coStatus(); }
+    if (!quiet) toast(t('co.savedToast'));
+    corrLoad();
+    return true;
+  })();
+  coStatus();
+  return e.saving;
 }
-function ltrClose(force) {
-  if (!ED) return;
-  if (!force && ltrDirty()) { confirmBox({ title: t('ltr.leaveQ'), text: t('ltr.leaveD'), ok: t('ltr.leave'), onOk: () => ltrClose(true) }); return; }
-  const ov = $('#ltrov'); if (ov) ov.remove(); ED = null;
-  if (UI.page !== 'letters' && canView('letters')) UI.page = 'letters';
-  render();
+async function coEditAct(k, d) {
+  const e = CED; if (!e) return;
+  if (k === 'back') { if (coDirty() && (e.ver > 0 || e.id)) { confirmBox({ title: t('co.leaveQ'), text: t('co.leaveD'), ok: t('co.leave'), onOk: () => coCloseOv() }); return; } return coCloseOv(); }
+  if (k === 'save') return coSave();
+  if (k === 'print') { coCollect(); const r = { ...e.row, body: ltrClean(e.row.body) }; printHTML(coPrintHTML(r, { parentNo: e.replyNo, attCount: (e.atts || []).length })); return; }
+  if (k === 'submit' || k === 'approve') {
+    if (!(await coSave(true))) return;
+    const go = async () => { const x = await coRpc(k === 'approve' ? 'corr_approve' : 'corr_submit', { p_id: e.id }); if (x) { toast(k === 'approve' ? t('co.approvedToast', { n: x.data.number }) : t('co.doneToast')); await coRefresh(); coView(e.id); } };
+    if (k === 'approve') confirmBox({ title: t('co.approveQ'), text: t('co.approveD'), ok: t('co.approve'), danger: false, onOk: go }); else go();
+    return;
+  }
+  if (k === 'delete') return confirmBox({ title: t('co.deleteQ'), text: t('co.deleteD'), ok: t('co.delete'), onOk: async () => {
+    const paths = (e.atts || []).map(a => a.path); if (paths.length && !(e.o && e.o.row.prev_id)) { try { await sb.storage.from('corr-files').remove(paths); } catch (er) {} }
+    if (await coRpc('corr_delete', { p_id: e.id })) { e.ver = e.savedVer; toast(t('co.doneToast')); await coRefresh(); coCloseOv(); } } });
+  if (k === 'dl') { const u = await coSignedUrl('corr-files', d.p); if (u) window.open(u, '_blank', 'noopener'); return; }
+  if (k === 'attach') {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx';
+    i.onchange = async () => {
+      const f = i.files && i.files[0]; if (!f) return;
+      if (f.size > 10485760) { toast(t('co.attachTooBig'), 'warn'); return; }
+      const ext = (f.name.split('.').pop() || '').toLowerCase(); if (!['pdf', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx', 'xls', 'xlsx'].includes(ext)) { toast(t('co.attachType'), 'warn'); return; }
+      if (!e.id && !(await coSave(true))) return;
+      const path = `${e.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const up = await sb.storage.from('corr-files').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+      if (up.error) { toast(t('co.attachFail'), 'bad'); return; }
+      const x = await coRpc('corr_attach', { p_id: e.id, p_path: path, p_name: f.name, p_size: f.size, p_mime: f.type || '' });
+      if (x) { e.atts = [...(e.atts || []), x.data]; const box = $('#coAtts'); if (box) box.innerHTML = coAttsHTML(); }
+    };
+    i.click(); return;
+  }
+  if (k === 'detach') {
+    const x = await coRpc('corr_detach', { p_att: Number(d.id) }); if (!x) return;
+    if (x.data) { try { await sb.storage.from('corr-files').remove([x.data]); } catch (er) {} }
+    e.atts = (e.atts || []).filter(a => String(a.id) !== String(d.id)); const box = $('#coAtts'); if (box) box.innerHTML = coAttsHTML(); return;
+  }
+  if (k === 'lang') {
+    const nl = d.l === 'en' ? 'en' : 'ar'; if (nl === e.row.lang) return;
+    coCollect(); const dv = document.createElement('div'); dv.innerHTML = e.row.body; const txt = dv.textContent.trim();
+    if (!txt || txt === ltTplText(e.row.kind, e.row.lang)) e.row.body = LT_TPL[e.row.kind][nl];
+    e.row.lang = nl; coRepaint(); ltrTouch(); return;
+  }
 }
-/* the body's last caret position, so toolbar buttons and the table box act where the writer was typing */
+
+/* text tools (shared) */
 function ltrInBody(n) { const b = $('#ltBody'); return b && n && b.contains(n.nodeType === 1 ? n : n.parentNode); }
 function ltrSelRestore() {
   const b = $('#ltBody'); if (!b) return;
   const s = window.getSelection();
   if (s.rangeCount && ltrInBody(s.anchorNode)) return;
   b.focus();
-  if (ED.range && ltrInBody(ED.range.startContainer)) { s.removeAllRanges(); s.addRange(ED.range); }
+  if (CED && CED.range && ltrInBody(CED.range.startContainer)) { s.removeAllRanges(); s.addRange(CED.range); }
 }
-function ltrRow() { const s = window.getSelection(); const n = s.rangeCount ? s.anchorNode : ED.range && ED.range.startContainer; if (!n || !ltrInBody(n)) return null; return (n.nodeType === 1 ? n : n.parentNode).closest('tr'); }
+function ltrRow() { const s = window.getSelection(); const n = s.rangeCount ? s.anchorNode : CED && CED.range && CED.range.startContainer; if (!n || !ltrInBody(n)) return null; return (n.nodeType === 1 ? n : n.parentNode).closest('tr'); }
 function ltrCmd(c, v) {
   ltrSelRestore();
   try { document.execCommand('styleWithCSS', false, false); } catch (e) {}
@@ -4649,60 +5162,57 @@ function ltrInsert(html) {
 function ltrToolState() {
   $$('#ltrov .ltb[data-c]').forEach(b => { let on = false; try { on = ['bold', 'italic', 'underline', 'insertUnorderedList', 'insertOrderedList', 'justifyRight', 'justifyCenter', 'justifyLeft', 'justifyFull'].includes(b.dataset.c) && document.queryCommandState(b.dataset.c); } catch (e) {} b.classList.toggle('on', !!on); });
 }
-function ltrWire(ov) {
+function coWire(ov) {
   ov.addEventListener('mousedown', e => { if (e.target.closest('.ltb')) e.preventDefault(); });
   ov.addEventListener('click', async e => {
-    const b = e.target.closest('[data-lt]'); if (!b || !ED) return;
+    const b = e.target.closest('[data-lt]'); if (!b || !CED) return;
     const k = b.dataset.lt;
-    if (k === 'back') ltrClose();
-    else if (k === 'save') ltrSave();
-    else if (k === 'print') ltrPrintCur();
-    else if (k === 'cmd') ltrCmd(b.dataset.c);
-    else if (k === 'tablePop') { const p = $('#ltTbp'); p.hidden = !p.hidden; }
-    else if (k === 'table') {
+    if (k === 'cmd') return ltrCmd(b.dataset.c);
+    if (k === 'tablePop') { const p = $('#ltTbp'); p.hidden = !p.hidden; return; }
+    if (k === 'table') {
       const r = Math.max(1, Math.min(40, Number($('#ltTbR').value) || 3)), c = Math.max(1, Math.min(8, Number($('#ltTbC').value) || 3));
       $('#ltTbp').hidden = true;
       const cells = n => Array.from({ length: c }, () => `<${n}><br></${n}>`).join('');
-      ltrCmd('insertHTML', `<table><tbody><tr>${cells('th')}</tr>${Array.from({ length: r - 1 }, () => `<tr>${cells('td')}</tr>`).join('')}</tbody></table><p><br></p>`);
+      return ltrCmd('insertHTML', `<table><tbody><tr>${cells('th')}</tr>${Array.from({ length: r - 1 }, () => `<tr>${cells('td')}</tr>`).join('')}</tbody></table><p><br></p>`);
     }
-    else if (k === 'lang') {
-      const nl = b.dataset.l === 'en' ? 'en' : 'ar'; if (nl === ED.lang) return;
-      ltrCollect();
-      const d = document.createElement('div'); d.innerHTML = ED.body; const txt = d.textContent.trim();
-      if (!txt || txt === ltTplText(ED.lang)) ED.body = LT_TPL[nl];
-      ED.lang = nl; ltrRepaper(); ltrTouch();
-    }
+    if (CED.mode === 'edit') coEditAct(k, b.dataset); else coAct(k, b.dataset);
   });
   ov.addEventListener('change', e => {
-    if (e.target.id === 'ltSize' && e.target.value) { const v = e.target.value; e.target.value = ''; ltrCmd('fontSize', v); }
-    if (e.target.id === 'ltDate') { ED.date = e.target.value || today(); const s = $('#ltDates'); if (s) s.innerHTML = ltDateLine(ED.date, ED.lang); ltrTouch(); }
+    if (!CED || CED.mode !== 'edit') return;
+    const id = e.target.id;
+    if (id === 'ltSize' && e.target.value) { const v = e.target.value; e.target.value = ''; ltrCmd('fontSize', v); return; }
+    if (id === 'ltDate') { CED.row.letter_date = e.target.value || today(); const s = $('#ltDates'); if (s) s.innerHTML = ltDateLine(CED.row.letter_date, CED.row.lang); ltrTouch(); return; }
+    if (id === 'coKind') { coCollect(); const r = CED.row, nk = e.target.value === 'int' ? 'int' : 'out'; const dv = document.createElement('div'); dv.innerHTML = r.body; const txt = dv.textContent.trim(); if (!txt || txt === ltTplText(r.kind, r.lang)) r.body = LT_TPL[nk][r.lang]; r.kind = nk; coRepaint(); ltrTouch(); const h = $('#ltTitle'); if (h && !r.number) h.textContent = nk === 'int' ? t('co.newInt') : t('co.newOut'); return; }
+    if (id === 'coDept') { coCollect(); CED.row.dept = e.target.value; CED.row.to_depts = (CED.row.to_depts || []).filter(c => c !== CED.row.dept); coRepaint(); ltrTouch(); return; }
+    if (id === 'coCirc' || e.target.dataset.codep) { coCollect(); coRepaint(); ltrTouch(); return; }
+    if (['coPrio', 'coDue'].includes(id)) { coCollect(); if (id === 'coPrio') coRepaint(); ltrTouch(); }
   });
   ov.addEventListener('input', e => {
+    if (!CED || CED.mode !== 'edit') return;
     if (e.target.id === 'ltTo') ltrGrow();
-    if (['ltTo', 'ltSubj', 'ltBody'].includes(e.target.id) || e.target.closest('#ltBody')) ltrTouch();
+    if (e.target.id === 'coReplyNo') { CED.replyNo = e.target.value.trim(); coReplyHint(); }
+    if (['ltTo', 'ltSubj', 'ltBody', 'coReplyNo'].includes(e.target.id) || (e.target.closest && e.target.closest('#ltBody'))) ltrTouch();
   });
   ov.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); ltrSave(); }
-    else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); ltrPrintCur(); }
+    if (!CED || CED.mode !== 'edit') return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); coSave(); }
     else if (e.key === 'Enter' && e.target.id === 'ltSubj') { e.preventDefault(); const bd = $('#ltBody'); if (bd) bd.focus(); }
   });
-  /* pasted text keeps bold, lists and tables only; anything else (scripts, pictures, links, colours) is removed */
   ov.addEventListener('paste', e => {
     if (!e.target.closest || !e.target.closest('#ltBody')) return;
     const cd = e.clipboardData; if (!cd) return;
     e.preventDefault();
     const html = cd.getData('text/html');
-    if (html) ltrInsert(ltrClean(html));
-    else ltrCmd('insertText', cd.getData('text/plain'));
+    if (html) ltrInsert(ltrClean(html)); else ltrCmd('insertText', cd.getData('text/plain'));
   });
   ov.addEventListener('drop', e => { if (e.target.closest && e.target.closest('#ltBody')) e.preventDefault(); });
 }
 document.addEventListener('selectionchange', () => {
-  if (!ED) return;
+  if (!CED || CED.mode !== 'edit') return;
   const s = window.getSelection(); if (!s.rangeCount || !ltrInBody(s.anchorNode)) return;
-  ED.range = s.getRangeAt(0).cloneRange(); ltrToolState();
+  CED.range = s.getRangeAt(0).cloneRange(); ltrToolState();
 });
-window.addEventListener('beforeunload', e => { if (ltrDirty()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (coDirty() && CED.ver > 0) { e.preventDefault(); e.returnValue = ''; } });
 
 
 /* ---------- boot ---------- */
