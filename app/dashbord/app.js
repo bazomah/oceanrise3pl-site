@@ -4089,7 +4089,60 @@ function updBar() {
   b.innerHTML = `<span>${esc(t('upd.ready'))}</span>${btn('appUpdate', t('upd.now'), { cls: 'sm pri', icon: 'refresh' })}`;
   document.body.appendChild(b);
 }
-A_.appUpdate = () => { if (!SW_WAITING) { location.reload(); return; } SW_WAITING.postMessage({ type: 'SKIP_WAITING' }); };
+A_.appUpdate = () => { if (SW_WAITING) { SW_WAITING.postMessage({ type: 'SKIP_WAITING' }); return; } dashReload(); };
+
+/* ---------- a new version of the dashboard: offered to everyone signed in, applied with one tap, no sign-out ----------
+   Every publish changes index.html (the ?v= tags of boot.js and app.js, or the styles). The page compares the
+   index.html on the server with the one it was opened from, and offers the update when they differ. */
+defineI18n(`
+upd.dash|A new update of the dashboard is ready. Tap Update; you stay signed in.|يتوفر تحديث جديد للوحة التحكم. اضغط «تحديث» وتبقى مسجّل الدخول.
+upd.saveFirst|Save or close the letter you are writing first, then update.|احفظ الخطاب المفتوح أو أغلقه أولاً، ثم حدّث.
+upd.closeFirst|Finish or close the open window first, then update.|أكمل النافذة المفتوحة أو أغلقها أولاً، ثم حدّث.
+upd.wait|Updating…|جارٍ التحديث…
+`);
+const UPD = { base: null, shown: false, at: 0, busy: false, going: false };
+const updTags = html => (String(html).match(/\/app\/dashbord\/(?:boot|app)\.js\?v=[0-9a-z]+/g) || []).sort().join('|');
+const updHash = str => { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return h; };
+const UPD_MINE = updTags([...document.querySelectorAll('script[src]')].map(x => x.getAttribute('src')).join(' '));
+async function updCheck(force) {
+  if (COURIER || UPD.shown || UPD.busy || !UPD_MINE || (!force && Date.now() - UPD.at < 60000)) return;
+  UPD.busy = true; UPD.at = Date.now();
+  try {
+    const r = await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' });
+    if (r.ok) {
+      const html = await r.text(), tags = updTags(html);
+      if (tags && tags !== UPD_MINE) dashUpdBar();
+      else if (tags) { const h = updHash(html); if (UPD.base === null) UPD.base = h; else if (h !== UPD.base) dashUpdBar(); }
+    }
+  } catch (e) {}
+  UPD.busy = false;
+}
+function dashUpdBar() {
+  if (UPD.shown || $('#updbar')) return;
+  UPD.shown = true;
+  const b = document.createElement('div'); b.id = 'updbar'; b.className = 'updbar dash glass'; b.setAttribute('role', 'status');
+  b.innerHTML = `${ic('sparkles')}<span>${esc(t('upd.dash'))}</span>${btn('appUpdate', t('upd.now'), { cls: 'sm pri', icon: 'refresh' })}`;
+  document.body.appendChild(b); gateActs(b);
+}
+async function dashReload() {
+  if (UPD.going) return;
+  if (typeof coDirty === 'function' && coDirty()) { toast(t('upd.saveFirst'), 'warn'); return; }
+  if (MODAL) { toast(t('upd.closeFirst'), 'warn'); return; }
+  UPD.going = true;
+  const bt = $('#updbar [data-act="appUpdate"]'); if (bt) { bt.disabled = true; bt.lastElementChild.textContent = t('upd.wait'); }
+  try { if (SRV.on && (SRV.dirty || SRV.inflight)) await Promise.race([flush(), new Promise(r => setTimeout(r, 8000))]); } catch (e) {}
+  /* a fresh address so neither the browser nor the site's cache hands back the old page; the session lives in this tab and survives */
+  try { const u = new URL(location.href); u.searchParams.set('u', Date.now().toString(36)); location.replace(u.toString()); } catch (e) { location.reload(); }
+}
+/* the ?u= used for the reload is removed from the address once the new page is open */
+try { const u = new URL(location.href); if (u.searchParams.has('u')) { u.searchParams.delete('u'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } } catch (e) {}
+if (!COURIER) {
+  setTimeout(() => updCheck(true), 15000);
+  setInterval(() => { if (!document.hidden) updCheck(); }, 300000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) updCheck(); });
+  window.addEventListener('focus', () => updCheck());
+  window.addEventListener('online', () => updCheck(true));
+}
 /* a notification tapped while the app is closed opens /app/courier/?n=<id> */
 let PENDING_NID = (() => { try { const v = new URLSearchParams(location.search).get('n'); return v && /^[0-9a-f-]{36}$/i.test(v) ? v : null; } catch (e) { return null; } })();
 async function openFromPush(nid) {

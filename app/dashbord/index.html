@@ -2,7 +2,7 @@
 <html lang="en" dir="ltr" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://cvldaddhjgaaqkacdfpe.supabase.co; connect-src https://cvldaddhjgaaqkacdfpe.supabase.co; frame-src 'self' blob:; media-src 'none'; object-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://cvldaddhjgaaqkacdfpe.supabase.co; connect-src 'self' https://cvldaddhjgaaqkacdfpe.supabase.co; frame-src 'self' blob:; media-src 'none'; object-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#030b16">
@@ -538,6 +538,9 @@ html.courier .topbar #pwBtn,html.courier .topbar #outBtn{width:42px;height:42px;
 .netbar{position:fixed;inset-inline:12px;top:calc(8px + env(safe-area-inset-top));z-index:90;padding:10px 14px;border-radius:14px;font-size:13px;font-weight:600;text-align:center;box-shadow:var(--sh)}
 .netbar.off{background:var(--bad);color:#fff}.netbar.on{background:var(--ok);color:#04261a}
 .updbar{position:fixed;inset-inline:12px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:61;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:16px;max-width:560px;margin-inline:auto;font-size:14px;font-weight:600}
+.updbar.dash{z-index:310;bottom:calc(22px + env(safe-area-inset-bottom));max-width:640px;padding:12px 14px 12px 18px;border:1px solid var(--gb2);box-shadow:var(--sh);animation:updIn .5s var(--spring,ease) both}
+.updbar.dash>.ic{color:var(--cy);flex:0 0 22px;width:22px;height:22px;position:static;display:grid;place-items:center}.updbar.dash>.ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.updbar.dash>span{flex:1;line-height:1.5}.updbar.dash .btn{flex-shrink:0}
+@keyframes updIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 .ntrow.unread{background:var(--rowh)}
 .ntrow .ntbody{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}
 .ntdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cy);margin-inline-end:8px;vertical-align:middle}
@@ -701,6 +704,6 @@ body.srv:not(.authed) :is(.app,#cmdRoot){display:none}
   </div>
 </div>
 <div id="loginRoot"></div><div id="modalRoot"></div><div id="cmdRoot"></div><div class="toasts" id="toasts"></div>
-<script src="/app/dashbord/app.js?v=9f5833f800"></script>
+<script src="/app/dashbord/app.js?v=819a037996"></script>
 </body>
 </html>
