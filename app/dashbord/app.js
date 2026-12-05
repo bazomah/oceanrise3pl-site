@@ -1244,6 +1244,7 @@ function noticeList() {
   const cut = iso(new Date(Date.now() - 14 * 864e5));
   if (canEdit('fleet')) DB.maint.filter(m => m.status === 'requested').forEach(m => out.push({ kind: 'fault', id: m.id, icon: 'wrench', tone: m.priority === 'high' ? 'bad' : 'warn', title: m.issue, sub: `${t('mnt.fromEmployee')} · ${m.by || ''} · ${maintLabel(m)}`, date: m.opened, chip: chip(t('pr.' + m.priority), m.priority === 'high' ? 'bad' : m.priority === 'medium' ? 'warn' : 'ok') }));
   finNotices(out, me, u);
+  cashNotices(out);
   DB.requests.filter(r => canAct(r)).forEach(r => out.push({ kind: 'approve', id: r.id, icon: (TYPE_TONE[r.type] || TYPE_TONE.general)[0], tone: 'warn', title: reqTitle(r), sub: `${t('rtype.' + r.type)} · ${r.from}${r.assignedTo === u.id ? ' · ' + t('assign.toMe') : ''}`, date: r.date, chip: chip(t('wf.' + curStep(r).role), 'info nodot') }));
   DB.maint.filter(m => m.byUser === u.id && m.status !== 'requested').forEach(m => { const d = [m.closed, m.purchased, m.accepted, m.declinedAt].filter(Boolean).sort().pop(); if (d && d >= cut) out.push({ kind: 'update', id: m.id, icon: 'wrench', tone: m.status === 'declined' ? 'bad' : 'ok', title: m.issue, sub: `${t('mnt.title')} · ${maintLabel(m)}`, date: d, chip: chip(t('mst.' + m.status), m.status === 'declined' ? 'bad' : m.status === 'closed' ? 'ok' : 'warn') }); });
   DB.requests.filter(r => me && r.empId === me.id && ['approved', 'rejected'].includes(r.status)).forEach(r => { const d = r.decidedAt || (r.workflow || []).map(w => w.at).filter(Boolean).sort().pop(); if (d && d >= cut) out.push({ kind: 'update', id: r.id, icon: (TYPE_TONE[r.type] || TYPE_TONE.general)[0], tone: r.status === 'approved' ? 'ok' : 'bad', title: reqTitle(r), sub: t('rtype.' + r.type), date: d, chip: chip(t('st.' + r.status), r.status === 'approved' ? 'ok' : 'bad') }); });
@@ -1251,13 +1252,14 @@ function noticeList() {
 }
 A_.goNotice = d => {
   if (d.k === 'fault') { UI.tab.fleet = 'maint'; go('fleet'); return; }
+  if (d.k === 'cash') { UI.tab.ops = 'today'; go(canView('ops') ? 'ops' : 'alerts'); return; }
   if (String(d.id).startsWith('M-')) { A_.maintDetail({ id: d.id }); return; }
   A_.reqDetail({ id: d.id });
 };
 function pgAlerts() {
   const al = collectAlerts();
   const nt = noticeList();
-  const nGroups = [['fault', t('al.faults'), 'bad'], ['pay', t('al.pay'), 'warn'], ['ack', t('al.ack'), 'info'], ['settle', t('al.settle'), 'warn'], ['approve', t('al.actions'), 'warn'], ['update', t('al.updates'), 'info']].map(([k, title, tone]) => [k, title, tone, nt.filter(n => n.kind === k)]).filter(g => g[3].length);
+  const nGroups = [['fault', t('al.faults'), 'bad'], ['cash', t('al.cash'), 'bad'], ['pay', t('al.pay'), 'warn'], ['ack', t('al.ack'), 'info'], ['settle', t('al.settle'), 'warn'], ['approve', t('al.actions'), 'warn'], ['update', t('al.updates'), 'info']].map(([k, title, tone]) => [k, title, tone, nt.filter(n => n.kind === k)]).filter(g => g[3].length);
   const groups = [['bad', t('al.expired'), al.filter(a => a.days < 0)], ['warn', t('al.soon'), al.filter(a => a.days >= 0 && a.days <= 30)], ['info', t('al.next'), al.filter(a => a.days > 30)]].filter(g => g[2].length);
   const maint = DB.maint.filter(m => ['requested', 'open', 'purchased'].includes(m.status) && m.priority === 'high' && canView('fleet') && !(canEdit('fleet') && m.status === 'requested'));
   const nCards = nGroups.map(([k, title, tone, items]) => card(chead(title, t('al.count', { n: items.length })) + `<div class="tl">${items.map(n => `<div class="tli" data-act="goNotice" data-k="${n.kind}" data-id="${esc(n.id)}" style="--c:var(--${n.tone === 'ok' ? 'ok' : n.tone === 'bad' ? 'bad' : n.tone === 'warn' ? 'warn' : 'info'})"><i></i><div><b>${esc(n.title)}</b><small>${esc(n.sub)} · ${esc(fmtDate(n.date))}</small></div>${n.chip}</div>`).join('')}</div>`)).join('');
@@ -1619,7 +1621,7 @@ function hsKpis(rows, tg) {
 
 function pgOps() {
   const ed = canEdit('ops'); const o = OPS(); const tg = DB.target;
-  if ((o && o.hs) || hsHas() || (SRV.on && HS.busy && !HS.data)) return pgOpsHS();
+  if ((o && o.hs) || hsHas() || SRV.on) return pgOpsHS();
   const hidden = `<input type="file" id="opsfile" hidden multiple accept=".csv,.txt,.xlsx,.xls">`;
   const act = (ed ? btn('pickOps', o ? t('ops.replace') : t('ops.upload'), { cls: 'pri', icon: 'upload' }) : '') + (ed ? btn('editTarget', `${t('ops.target')}: ${nf(tg)}`, { icon: 'target' }) : `<span class="chip info nodot">${ic('target')} ${esc(t('ops.target'))}: ${nf(tg)}</span>`) + (seesEntitlement() ? btn('editRates', t('fin.rates'), { icon: 'receipt' }) : '') + pushBtns() + hidden;
   if (!o && !ed) return `<div class="pg">${phead(t('page.ops'), t('ops.descView'), act)}${card(emptyState(t('ops.noneYetT'), t('ops.noneYetD')))}</div>`;
@@ -1654,7 +1656,7 @@ function hsCard(e) {
 }
 
 /* exports */
-EXPORTS.ops = () => OPS()?.hs ? [[t('ops.courier'), t('hsr.riderNo'), t('hs.empNo'), t('hsr.notified'), t('hsr.completed'), t('hsr.declined'), t('hs.accept'), t('hsr.plannedH'), t('hsr.workH'), t('hsr.lostH'), t('hsr.breakH'), t('hsr.kmTotal'), ...(seesEntitlement() ? [t('hsr.kmPay')] : []), t('hsr.wallet'), t('hsr.seg'), t('ops.achieve'), t('hs.notes'), ...(seesEntitlement() ? [t('fin.entOrders'), t('fin.entKm'), t('fin.entBonus'), t('fin.entSub')] : [])], ...OPS().rows.map(r => { const e = entOf(r); return [r.name, r.rider, r.empNo, r.notified, r.completed, r.declined, r.accept, r2(r.planned_h || 0), r2(r.actual_h || 0), r2(r.lost_h || 0), r2(r.break_h || 0), r2(r.km_total || 0), ...(seesEntitlement() ? [r2(r.km_pay || 0)] : []), r.wallet, r.segment, Math.round(r.orders / DB.target * 100) + '%', r.notes, ...(seesEntitlement() ? [e.orders, e.km, e.bonus, e.sub] : [])]; })] : [[t('ops.courier'), t('hs.empNo'), t('ops.orders'), t('hs.km'), t('hs.shifts'), t('hs.hours'), t('hs.rating'), t('ops.achieve'), t('hs.notes'), ...(seesEntitlement() ? [t('fin.entOrders'), t('fin.entKm'), t('fin.entSub')] : [])], ...(OPS()?.rows || []).map(r => { const e = entOf(r); return [r.name, r.empNo, r.orders, r.km, r.shifts, r.hours, r.rating, Math.round(r.orders / DB.target * 100) + '%', r.notes, ...(seesEntitlement() ? [e.orders, e.km, e.sub] : [])]; })];
+EXPORTS.ops = () => OPS()?.hs ? [[t('ops.courier'), t('hsr.riderNo'), t('hs.empNo'), t('hsr.notified'), t('hsr.completed'), t('hsr.declined'), t('hs.accept'), t('hsr.plannedH'), t('hsr.workH'), t('hsr.lostH'), t('hsr.breakH'), t('hsr.kmTotal'), ...(seesEntitlement() ? [t('hsr.kmPay')] : []), t('hsr.wallet'), t('hsr.seg'), t('ops.achieve'), t('hs.notes'), ...(seesEntitlement() ? [t('fin.entOrders'), t('fin.entKm'), t('fin.entBonus'), t('fin.entSub')] : [])], ...OPS().rows.map(r => { const e = entOf(r); return [r.name, r.rider, r.empNo, r.notified, r.completed, r.declined, r.accept, r2(r.planned_h || 0), r2(r.actual_h || 0), r2(r.lost_h || 0), r2(r.break_h || 0), r2(r.km_total || 0), ...(seesEntitlement() ? [r2(r.km_pay || 0)] : []), r.wallet, r.segment, `${r.dayPct !== undefined ? Math.round(r.dayPct * 100) + '%' : '—'} / ${r.monPct !== undefined ? Math.round(r.monPct * 100) + '%' : '—'}`, r.notes, ...(seesEntitlement() ? [e.orders, e.km, e.bonus, e.sub] : [])]; })] : [[t('ops.courier'), t('hs.empNo'), t('ops.orders'), t('hs.km'), t('hs.shifts'), t('hs.hours'), t('hs.rating'), t('ops.achieve'), t('hs.notes'), ...(seesEntitlement() ? [t('fin.entOrders'), t('fin.entKm'), t('fin.entSub')] : [])], ...(OPS()?.rows || []).map(r => { const e = entOf(r); return [r.name, r.empNo, r.orders, r.km, r.shifts, r.hours, r.rating, Math.round(r.orders / DB.target * 100) + '%', r.notes, ...(seesEntitlement() ? [e.orders, e.km, e.sub] : [])]; })];
 EXPORTS.entitlement = () => seesEntitlement() ? [[t('ops.courier'), t('ops.orders'), t('hs.km'), t('hsr.seg'), t('fin.entOrders'), t('fin.entKm'), t('fin.entBonus'), t('fin.entSub'), t('fin.vat'), t('fin.entTotal')], ...(OPS()?.rows || []).map(r => { const e = entOf(r); return [r.name, r.orders, r2(r.km || 0), r.segment || '', e.orders, e.km, e.bonus, e.sub, e.vat, e.total]; })] : [[]];
 
 function hsKV(e) {
@@ -1666,7 +1668,7 @@ function hsKV(e) {
 /* ================= HungerStation daily reports, kept as history =================
    Each upload adds its days to the record; uploading a day again replaces only that day.
    The operations page adds everything up over the chosen date range. */
-const HS = { key: '', data: null, busy: false, rev: 0, view: null, vkey: '' };
+const HS = { key: '', data: null, meta: null, busy: false, rev: 0, view: null, vkey: '' };
 const HS_LOCAL = 'oceanrise.hs';
 const hsLocal = () => { try { return JSON.parse(localStorage.getItem(HS_LOCAL) || '[]'); } catch (e) { return []; } };
 const HS_ALIAS = { riderid: 'rider_id', rider_number: 'rider_id', rider_no: 'rider_id', rider_code: 'rider_id' };
@@ -1787,16 +1789,44 @@ function hsRange() { const d = UI.dr.ops || {}, m = hsPresetRange('month'); cons
 const hsPreset = () => { const r = hsRange(); return ['yday', '7', 'month', 'prev'].find(p => { const x = hsPresetRange(p); return x.from === r.from && x.to === r.to; }) || ''; };
 A_.hsRange = d => { UI.dr.ops = hsPresetRange(d.p); render(); };
 
+/* ---------- the numbers the operations notes asked for ---------- */
+const DAY_DIV = 25;          /* the daily target is the monthly target over 25 working days (450 ÷ 25 = 18) */
+const CASH_LIMIT = 500;      /* cash a courier may hold before he is told to hand it in (same limit in the database) */
+const HDIFF_WARN = 1;        /* hours between the app shift and HungerStation that make a row stand out */
+/* the offline copy of hs_ops_meta (no app hours there: shifts live on the server only) */
+function hsMetaLocal(all, d1, d2, sum) {
+  const ms = d2.slice(0, 8) + '01', R = new Map(), get = id => { let r = R.get(id); if (!r) R.set(id, (r = { rider: id })); return r; };
+  const num = (o, k) => (typeof o[k] === 'number' ? o[k] : undefined), QM = new Map();
+  all.forEach(x => {
+    const g = x.data || {};
+    if (x.kind === 'perf' && x.d >= ms && x.d <= d2) { const r = get(x.r); r.mtd = (r.mtd || 0) + (num(g, 'completed_deliveries') || 0); (r._d = r._d || new Set()).add(x.d); }
+    if (x.kind === 'quality' && x.d <= d2) { const mon = g.month || x.d.slice(0, 7), key = x.r + '|' + mon, o = QM.get(key); if (!o || x.d > o.at) QM.set(key, { r: x.r, mon, at: x.d, segment: g.segment, dq: num(g, 'final_delivery_quality_score'), ontime: num(g, 'on_time_delivery_score'), gross: num(g, 'gross_orders'), done: num(g, 'completed_orders'), failed: num(g, 'failed_orders_by_rider') }); }
+  });
+  const byR = new Map(); [...QM.values()].forEach(q => { const l = byR.get(q.r) || []; l.push(q); byR.set(q.r, l); });
+  byR.forEach((l, id) => { l.sort((a, b) => (a.at < b.at ? 1 : -1)); const clean = q => Object.fromEntries(Object.entries(q).filter(([k, v]) => v !== undefined && k !== 'r')); const r = get(id); r.q = clean(l[0]); if (l[1]) r.qp = clean(l[1]); });
+  const revs = ((sum || {}).riders || []).map(x => [x.rider, entOf({ orders: x.completed ?? x.km_orders ?? 0, km: x.km_pay, segment: x.segment }).sub]).sort((a, b) => b[1] - a[1]);
+  revs.forEach(([id, v], i) => { const r = get(id); r.rank = i && v === revs[i - 1][1] ? get(revs[i - 1][0]).rank : i + 1; if (seesEntitlement()) r.rev = v; });
+  const riders = [...R.values()].map(r => { if (r._d) r.mdays = r._d.size; delete r._d; return r; });
+  const fol = hsFollowLocal();
+  const viol = all.filter(x => x.kind === 'actions' && x.d >= d1 && x.d <= d2).map(x => { const g = x.data || {}, f = fol[`${x.r}|${x.d}|${x.k || ''}`]; return Object.assign({ r: x.r, d: x.d, k: x.k || '', i: g.issue_ar || g.issue, a: g.required_action_ar || g.required_action }, f || {}); })
+    .sort((a, b) => (!!a.closed - !!b.closed) || (a.d < b.d ? 1 : a.d > b.d ? -1 : a.r < b.r ? -1 : 1));
+  return { riders, viol, month_from: ms, money: seesEntitlement() };
+}
+const HS_FOLLOW = 'oceanrise_hs_follow';
+const hsFollowLocal = () => { try { return JSON.parse(localStorage.getItem(HS_FOLLOW) || '{}') || {}; } catch (e) { return {}; } };
+
 /* ---------- loading the totals ---------- */
 function hsEnsure() {
   const r = hsRange(), key = [r.from, r.to, SRV.on ? SRV.stamp : HS.rev, CUR].join('|');
   if (key === HS.key || HS.busy) return;
   HS.key = key;
-  if (!SRV.on) { HS.data = hsSummaryLocal(hsLocal(), r.from, r.to); return; }
+  if (!SRV.on) { HS.data = hsSummaryLocal(hsLocal(), r.from, r.to); HS.meta = hsMetaLocal(hsLocal(), r.from, r.to, HS.data); return; }
   if (!sb) return;
   HS.busy = true;
-  const done = data => { HS.busy = false; HS.data = data; setTimeout(render, 0); };
-  sb.rpc('hs_summary', { d1: r.from, d2: r.to }).then(x => done(x.error ? null : x.data), () => done(null));
+  const done = (data, meta) => { HS.busy = false; HS.data = data; HS.meta = meta; setTimeout(render, 0); };
+  /* the totals, plus the numbers the operations page adds to them (monthly target, revenue rank, quality trend, app hours, violations) */
+  const safe = q => q.then(x => (x.error ? null : x.data), () => null);
+  Promise.all([safe(sb.rpc('hs_summary', { d1: r.from, d2: r.to })), safe(sb.rpc('hs_ops_meta', { d1: r.from, d2: r.to }))]).then(([a, m]) => done(a, m), () => done(null, null));
 }
 /* the same totals as the server's hs_summary, for the offline copy */
 function hsSummaryLocal(all, d1, d2) {
@@ -1829,16 +1859,30 @@ function OPS() {
   hsEnsure();
   const h = HS.data; if (!h || !h.riders || !h.riders.length) return DB.ops;
   const vk = DB.employees.map(e => `${e.id}:${e.rider || ''}:${e.name}`).join('|');
-  if (HS.view && HS.view.src === h && HS.vkey === vk) return HS.view;
+  if (HS.view && HS.view.src === h && HS.view.meta === HS.meta && HS.vkey === vk + DB.target) return HS.view;
   const byRider = new Map(DB.employees.filter(e => String(e.rider || '').trim()).map(e => [String(e.rider).trim(), e]));
+  const M = new Map(((HS.meta || {}).riders || []).map(m => [m.rider, m])), tg = DB.target, dayTg = tg / DAY_DIV;
   const rows = h.riders.map(x => {
-    const e = byRider.get(x.rider);
-    return { ...x, name: e ? e.name : '#' + x.rider, empId: e ? e.id : undefined, empNo: e ? e.id : '', orders: x.completed ?? x.km_orders ?? 0, km: x.km_pay, shifts: x.shifts, hours: x.actual_h,
+    const e = byRider.get(x.rider), m = M.get(x.rider) || {}, orders = x.completed ?? x.km_orders ?? 0;
+    const row = { ...x, name: e ? e.name : '#' + x.rider, empId: e ? e.id : undefined, empNo: e ? e.id : '', orders, km: x.km_pay, shifts: x.shifts, hours: x.actual_h,
       accept: x.notified ? r2(x.accepted / x.notified * 100) : undefined, rating: x.dq !== undefined ? r2(x.dq * 100) : undefined,
-      notes: x.actions ? [...new Set(x.actions.map(a => a.i))].join(' · ') : undefined };
-  }).sort((a, b) => b.orders - a.orders);
+      notes: x.actions ? [...new Set(x.actions.map(a => a.i))].join(' · ') : undefined,
+      /* error 1: the day against 450 ÷ 25 = 18 orders, the month (from the 1st up to the end of the range) against 450 */
+      dayAvg: x.days ? orders / x.days : undefined, mtd: m.mtd, rank: m.rank, rev: m.rev, app_h: m.app_h, app_days: m.app_days, q: m.q, qp: m.qp,
+      /* UTR: completed orders per HungerStation actual hour */
+      utr: x.actual_h ? (x.completed || 0) / x.actual_h : undefined };
+    row.dayPct = row.dayAvg !== undefined && dayTg ? row.dayAvg / dayTg : undefined;
+    row.monPct = row.mtd !== undefined && tg ? row.mtd / tg : undefined;
+    row.hdiff = row.app_h !== undefined && x.actual_h !== undefined ? r2(row.app_h - x.actual_h) : undefined;
+    return row;
+  });
+  /* error 3: ranked by the revenue each courier brought from HungerStation (the server ranks it; the amounts stay with the money roles) */
+  rows.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || b.orders - a.orders || (a.rider < b.rider ? -1 : 1));
+  const ut = rows.filter(x => x.utr !== undefined);
+  const utrAvg = ut.length ? ut.reduce((s2, x) => s2 + x.utr, 0) / ut.length : undefined;
+  rows.forEach(x => { x.utrLow = utrAvg !== undefined && x.utr !== undefined && x.utr < utrAvg; });
   const r = hsRange();
-  HS.view = { src: h, hs: true, file: `${fmtDate(r.from)} – ${fmtDate(r.to)}`, at: r.to, from: r.from, to: r.to, rows, cols: [] }; HS.vkey = vk;
+  HS.view = { src: h, meta: HS.meta, hs: true, file: `${fmtDate(r.from)} – ${fmtDate(r.to)}`, at: r.to, from: r.from, to: r.to, rows, cols: [], utrAvg, monthFrom: (HS.meta || {}).month_from || r.to.slice(0, 8) + '01' }; HS.vkey = vk + DB.target;
   return HS.view;
 }
 const hsHas = () => !!(HS.data && HS.data.last && Object.keys(HS.data.last).length);
@@ -1846,6 +1890,18 @@ const n2 = v => (v === undefined || v === null ? '—' : nf(r2(v)));
 const segTone = s => ({ A: 'ok', B: 'ok', C: 'warn', D: 'bad', F: 'bad' }[s] || 'info');
 
 /* ---------- the operations page ---------- */
+const pct = v => (v === undefined ? '—' : Math.round(v * 100) + '%');
+const pctTone = v => (v === undefined ? 'var(--neu)' : v >= 1 ? 'var(--ok)' : v >= .7 ? 'var(--warn)' : 'var(--bad)');
+const pbar = v => (v === undefined ? '<span class="mut">—</span>' : `<div class="dbar" style="grid-template-columns:1fr 46px"><div class="bar"><i style="--w:${clamp(v * 100, 3, 100)};--bc:${pctTone(v)}"></i></div><b style="color:var(--ink)">${Math.round(v * 100)}%</b></div>`);
+const kpiTiles = tiles => `<div class="grid g4 stag mt">${tiles.map(([tone, i, k, v, foot]) => `<div class="card glass spot kpi ${tone}"><div class="top"><span>${esc(k)}</span><span class="orb">${ic(i)}</span></div><div class="num">${esc(v)}</div><div class="foot">${esc(foot)}</div></div>`).join('')}</div>`;
+const riderName = id => { const e = DB.employees.find(x => String(x.rider || '').trim() === id); return e ? e.name : '#' + id; };
+const hm = s => { try { return new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' }).format(new Date(s)); } catch (e) { return '—'; } };
+/* the wallet total counts only the newest wallet day, so balances of different days are never added together (error 6) */
+function walletNow(rows) {
+  const w = rows.filter(x => x.wallet !== undefined && x.wallet_at), at = w.reduce((a, x) => (x.wallet_at > a ? x.wallet_at : a), '');
+  const cur = w.filter(x => x.wallet_at === at);
+  return { at, sum: cur.reduce((a, x) => a + x.wallet, 0), n: cur.length, old: w.length - cur.length, over: cur.filter(x => x.wallet > CASH_LIMIT).length };
+}
 function pgOpsHS() {
   const ed = canEdit('ops'), tg = DB.target, o = OPS(), h = HS.data || { riders: [], days: [], last: {} }, r = hsRange(), ent = seesEntitlement();
   const rows = o && o.hs ? o.rows : [];
@@ -1856,37 +1912,236 @@ function pgOpsHS() {
   const last = ['perf', 'distance', 'quality', 'wallet', 'actions'].filter(k => h.last && h.last[k]).map(k => chip(`${t('hsr.k.' + k)}: ${fmtDate(h.last[k])}`, h.last[k] >= fresh ? 'ok' : 'warn')).join(' ');
   const pre = [['yday', t('hsr.pYday')], ['7', t('hsr.p7')], ['month', t('hsr.pMonth')], ['prev', t('hsr.pPrev')]], cur = hsPreset();
   const period = card(chead(t('hsr.period'), `${fmtDate(r.from)} – ${fmtDate(r.to)}`) + `<div class="toolbar" style="margin:0;flex-wrap:wrap;gap:10px"><div class="acts" style="flex-wrap:wrap">${pre.map(([k, l]) => btn('hsRange', l, { cls: 'sm' + (cur === k ? ' pri' : ''), data: { p: k } })).join('')}</div>${dateRange('ops')}</div>${last ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><span class="mut sm" style="align-self:center">${esc(t('hsr.lastUp'))}</span>${last}</div>` : ''}`);
-  const head = `<div class="pg">${phead(t('page.ops'), t('hsr.desc'), act)}${period}`;
-  if (!rows.length) return `${head}<div class="mt">${card(emptyState(t('hsr.emptyT'), t(HS.busy ? 'hsr.loading' : 'hsr.emptyD')))}</div></div>`;
-  const S = k => rows.reduce((s, x) => s + (x[k] || 0), 0);
-  const notified = S('notified'), accepted = S('accepted'), ach = Math.round(S('orders') / (tg * rows.length) * 100);
+  const meta = HS.meta || {}, viol = meta.viol || [], openViol = viol.filter(v => !v.closed).length;
+  const risk = hsAtRisk();
+  const tabs = tabsBar('ops', [['today', t('opt.tab.today')], ['perf', t('opt.tab.perf')], ['quality', t('opt.tab.quality'), risk.length || undefined], ['viol', t('opt.tab.viol'), openViol || undefined]]);
+  const tab = UI.tab.ops || 'today';
+  const head = `<div class="pg">${phead(t('page.ops'), t('hsr.desc'), act)}${tabs}`;
+  if (tab === 'today') return `${head}${opsTodayHTML()}</div>`;
+  if (tab === 'quality') return `${head}${period}<div class="mt">${hsQualityHTML(risk)}</div></div>`;
+  if (tab === 'viol') return `${head}${period}<div class="mt">${hsViolHTML(viol)}</div></div>`;
+  if (!rows.length) return `${head}${period}<div class="mt">${card(emptyState(t('hsr.emptyT'), t(HS.busy ? 'hsr.loading' : 'hsr.emptyD')))}</div></div>`;
+  const S = k => rows.reduce((s2, x) => s2 + (x[k] || 0), 0), avg = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : undefined);
+  const notified = S('notified'), accepted = S('accepted');
+  /* error 2: the averages count only the couriers who actually worked in the period */
+  const worked = rows.filter(x => x.days), dayAvg = avg(worked.filter(x => x.dayPct !== undefined).map(x => x.dayPct)), monAvg = avg(rows.filter(x => x.mtd).map(x => x.monPct));
+  const w = walletNow(rows), low = rows.filter(x => x.utrLow).length;
   const tiles = [
-    ['t-cy', 'users', t('hsr.active'), nf(rows.filter(x => x.days).length), t('hsr.ofRiders', { n: nf(rows.length) })],
+    ['t-cy', 'users', t('hsr.active'), nf(worked.length), t('hsr.ofRiders', { n: nf(rows.length) })],
     ['t-bl', 'package', t('hsr.completed'), nf(S('completed')), t('hsr.ofNotified', { n: nf(notified) })],
     ['t-co', 'x', t('hsr.declined'), nf(S('declined')), t('hsr.acceptRate', { n: notified ? Math.round(accepted / notified * 100) : 0 })],
+    ['t-gr', 'target', t('opt.dayAch'), pct(dayAvg), t('opt.dayAchFoot', { d: r2(tg / DAY_DIV), m: nf(tg), n: DAY_DIV })],
+    ['t-sa', 'calendar', t('opt.monAch'), pct(monAvg), t('opt.monAchFoot', { from: fmtDate(o.monthFrom), to: fmtDate(r.to), m: nf(tg) })],
+    ['t-vi', 'activity', t('opt.utr'), o.utrAvg !== undefined ? nf(r2(o.utrAvg)) : '—', t('opt.utrFoot', { n: low })],
+    ['t-co', 'alert', t('opt.dedTile'), nf(S('deduction')), t('opt.dedFoot', { s: nf(S('stacked')), n: nf(S('no_shows')) })],
     ['t-gr', 'clock', t('hsr.workH'), n2(S('actual_h')), t('hsr.ofPlanned', { n: n2(S('planned_h')) })],
     ['t-sa', 'alert', t('hsr.lostH'), n2(S('lost_h')), t('hsr.breakFoot', { n: n2(S('break_h')) })],
     ent ? ['t-vi', 'map-pin', t('hsr.kmPay'), n2(S('km_pay')), t('hsr.ofKm', { n: n2(S('km_total')) })] : ['t-vi', 'map-pin', t('hsr.kmTotal'), n2(S('km_total')), t('hsr.kmFoot')],
-    ['t-bl', 'wallet', t('hsr.wallet'), money(S('wallet')), t('hsr.walletFoot')],
-    ['t-gr', 'target', t('ops.avg'), ach + '%', t('ops.vsTarget', { n: nf(tg) })]
+    ['t-bl', 'wallet', t('hsr.wallet'), money(w.sum), w.at ? t('opt.walletFoot', { d: fmtDate(w.at), n: w.n, o: w.over, l: CASH_LIMIT }) + (w.old ? ' · ' + t('opt.walletOld', { n: w.old }) : '') : t('hsr.walletFoot')]
   ];
   if (ent) { const x = entTotals(); tiles.push(['t-sa', 'receipt', t('fin.entTitle'), money(x.sub), `${t('fin.inclVat')}: ${money(x.total)}`], ['t-co', 'star', t('fin.entBonus'), money(x.bonus), t('fin.bonusFoot')]); }
-  const kpis = `<div class="grid g4 stag mt">${tiles.map(([tone, i, k, v, foot]) => `<div class="card glass spot kpi ${tone}"><div class="top"><span>${esc(k)}</span><span class="orb">${ic(i)}</span></div><div class="num">${esc(v)}</div><div class="foot">${esc(foot)}</div></div>`).join('')}</div>`;
-  const segs = ['A', 'B', 'C', 'D', 'F'].map(s => [s, rows.filter(x => x.segment === s).length]);
-  const segHTML = segs.some(s => s[1]) ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${segs.map(([s, n]) => chip(`${t('hsr.seg')} ${s}: ${n}`, segTone(s))).join('')}</div>` : '';
   const th = k => `<th>${esc(k)}</th>`;
   const dayRows = (h.days || []).map(d => `<tr><td><b>${esc(fmtDate(d.d))}</b></td><td>${nf(d.riders || 0)}</td><td>${n2(d.notified)}</td><td><b>${n2(d.completed)}</b></td><td>${n2(d.declined)}</td><td>${n2(d.actual_h)}</td><td>${n2(d.lost_h)}</td><td>${n2(d.break_h)}</td><td>${n2(ent ? d.km_pay : d.km_total)}</td><td>${d.n_actions ? chip(nf(d.n_actions), 'warn') : '—'}</td></tr>`).join('');
-  const daily = card(chead(t('hsr.daily'), t('hsr.dailySub')) + segHTML + `<div class="tw"><table><thead><tr>${[t('req.date'), t('ops.couriers'), t('hsr.notified'), t('hsr.completed'), t('hsr.declined'), t('hsr.workH'), t('hsr.lostH'), t('hsr.breakH'), ent ? t('hsr.kmPay') : t('hsr.kmTotal'), t('hs.notes')].map(th).join('')}</tr></thead><tbody>${dayRows}</tbody></table></div>`);
+  const daily = card(chead(t('hsr.daily'), t('hsr.dailySub')) + `<div class="tw"><table><thead><tr>${[t('req.date'), t('ops.couriers'), t('hsr.notified'), t('hsr.completed'), t('hsr.declined'), t('hsr.workH'), t('hsr.lostH'), t('hsr.breakH'), ent ? t('hsr.kmPay') : t('hsr.kmTotal'), t('hs.notes')].map(th).join('')}</tr></thead><tbody>${dayRows}</tbody></table></div>`);
   const top3 = rows.slice(0, 3), order = [top3[1], top3[0], top3[2]].filter(Boolean), pods = { 0: ['t-sa', 190, 1], 1: ['t-cy', 150, 2], 2: ['t-vi', 120, 3] };
-  const podium = `<div class="podium">${order.map(x => { const [tone, ht, n] = pods[rows.indexOf(x)]; return `<div class="pod">${avatar(x.name)}<b title="${esc(x.name)}">${esc(x.name)}</b><small>${nf(x.orders)}</small><div class="col ${tone}" style="--h:${ht}px">${n}</div></div>`; }).join('')}</div>`;
+  const podium = `<div class="podium">${order.map(x => { const [tone, ht, n] = pods[rows.indexOf(x)]; return `<div class="pod">${avatar(x.name)}<b title="${esc(x.name)}">${esc(x.name)}</b><small>${ent && x.rev !== undefined ? esc(money(x.rev)) : nf(x.orders) + ' ' + esc(t('ops.orders'))}</small><div class="col ${tone}" style="--h:${ht}px">${n}</div></div>`; }).join('')}</div>`;
   const list = rows.map((x, i) => [x, i]).filter(([x]) => matchQ('ops', x.name, x.rider, x.empNo, x.notes, x.segment));
-  const cols = [t('ops.courier'), t('hsr.notified'), t('hsr.completed'), t('hsr.declined'), t('hsr.workH'), t('hsr.lostH'), t('hsr.breakH'), ent ? t('hsr.kmPay') : t('hsr.kmTotal'), t('hsr.wallet'), t('hsr.seg'), t('hs.notes'), ...(ent ? [t('fin.entBonus'), t('fin.entSub')] : [])];
-  const body = list.map(([x, i]) => { const p = x.orders / tg; return `<tr class="clk" data-act="hsRider" data-r="${esc(x.rider)}" style="cursor:pointer"><td class="mut">${i + 1}</td><td><div class="person">${avatar(x.name)}<div><b>${esc(x.name)}</b><small class="mut" style="display:block">#${esc(x.rider)}${x.empId ? '' : ' · ' + esc(t('hsr.unlinked'))}</small></div></div></td><td>${n2(x.notified)}</td><td><b>${n2(x.completed)}</b></td><td>${n2(x.declined)}</td><td>${n2(x.actual_h)}</td><td>${n2(x.lost_h)}</td><td>${n2(x.break_h)}</td><td>${n2(ent ? x.km_pay : x.km_total)}</td><td>${x.wallet !== undefined ? esc(money(x.wallet)) : '—'}</td><td>${x.segment ? chip(x.segment, segTone(x.segment)) : '—'}</td><td>${x.n_actions ? chip(nf(x.n_actions), 'warn') : '—'}</td>${ent ? `<td>${esc(money(entOf(x).bonus))}</td><td>${esc(money(entOf(x).sub))}</td>` : ''}<td><div class="dbar" style="grid-template-columns:1fr 52px"><div class="bar"><i style="--w:${clamp(p * 100, 3, 100)};--bc:${p >= 1 ? 'var(--ok)' : p >= .7 ? 'var(--warn)' : 'var(--bad)'}"></i></div><b style="color:var(--ink)">${Math.round(p * 100)}%</b></div></td></tr>`; }).join('');
-  return `${head}${kpis}
+  const cols = [t('ops.courier'), t('hsr.completed'), t('opt.dayAvg'), t('opt.utr'), t('hsr.declined'), t('opt.ded'), t('opt.stacked'), t('hsr.noShows'), t('hsr.workH'), t('opt.appH'), t('opt.hdiff'), t('hsr.lostH'), ent ? t('hsr.kmPay') : t('hsr.kmTotal'), t('hsr.wallet'), t('hsr.seg'), t('hs.notes'), ...(ent ? [t('fin.entBonus'), t('fin.entSub')] : [])];
+  const diffCell = x => (x.hdiff !== undefined ? `<b dir="ltr" style="color:${Math.abs(x.hdiff) >= HDIFF_WARN ? 'var(--bad)' : 'var(--ok)'}">${x.hdiff > 0 ? '+' : ''}${nf(x.hdiff)}</b>` : x.actual_h && x.empId ? chip(t('opt.noApp'), 'warn') : '—');
+  const body = list.map(([x, i]) => `<tr class="clk" data-act="hsRider" data-r="${esc(x.rider)}" style="cursor:pointer"><td class="mut">${x.rank ?? i + 1}</td><td><div class="person">${avatar(x.name)}<div><b>${esc(x.name)}</b><small class="mut" style="display:block">#${esc(x.rider)}${x.empId ? '' : ' · ' + esc(t('hsr.unlinked'))}</small></div></div></td><td><b>${n2(x.completed)}</b></td><td>${x.dayAvg !== undefined ? nf(r2(x.dayAvg)) : '—'}</td><td>${x.utr !== undefined ? (x.utrLow ? chip(nf(r2(x.utr)), 'bad') : `<b>${nf(r2(x.utr))}</b>`) : '—'}</td><td>${n2(x.declined)}</td><td>${x.deduction ? chip(nf(x.deduction), 'bad') : n2(x.deduction)}</td><td>${n2(x.stacked)}</td><td>${x.no_shows ? chip(nf(x.no_shows), 'bad') : n2(x.no_shows)}</td><td>${n2(x.actual_h)}</td><td>${n2(x.app_h)}</td><td>${diffCell(x)}</td><td>${n2(x.lost_h)}</td><td>${n2(ent ? x.km_pay : x.km_total)}</td><td>${x.wallet !== undefined ? `${x.wallet > CASH_LIMIT ? chip(money(x.wallet), 'bad') : esc(money(x.wallet))}<small class="mut" style="display:block">${esc(fmtDate(x.wallet_at))}</small>` : '—'}</td><td>${x.segment ? chip(x.segment, segTone(x.segment)) : '—'}</td><td>${x.n_actions ? chip(nf(x.n_actions), 'warn') : '—'}</td>${ent ? `<td>${esc(money(entOf(x).bonus))}</td><td>${esc(money(entOf(x).sub))}</td>` : ''}<td>${pbar(x.dayPct)}</td><td>${pbar(x.monPct)}</td></tr>`).join('');
+  return `${head}${period}${kpiTiles(tiles)}
     <div class="mt">${daily}</div>
-    <div class="mt">${card(chead(t('ops.podium'), t('ops.podiumSub')) + podium)}</div>
-    <div class="mt">${card(chead(t('ops.rank'), t('hsr.rankSub')) + `<div class="toolbar" style="margin:0 0 12px">${searchBox('ops', t('ops.search'))}</div><div class="tw"><table><thead><tr><th>#</th>${cols.map(th).join('')}<th style="min-width:150px">${esc(t('ops.achieve'))}</th></tr></thead><tbody>${body}</tbody></table></div>`)}</div></div>`;
+    <div class="mt">${card(chead(t('ops.podium'), t('opt.podiumSub')) + podium)}</div>
+    <div class="mt">${card(chead(t('ops.rank'), t('opt.rankSub', { n: o.utrAvg !== undefined ? nf(r2(o.utrAvg)) : '—' })) + `<div class="toolbar" style="margin:0 0 12px">${searchBox('ops', t('ops.search'))}</div><div class="tw"><table><thead><tr><th>${esc(t('opt.rankCol'))}</th>${cols.map(th).join('')}<th style="min-width:130px">${esc(t('opt.dayAch'))}</th><th style="min-width:130px">${esc(t('opt.monAch'))}</th></tr></thead><tbody>${body}</tbody></table></div>`)}</div></div>`;
 }
+
+/* ---------- quality: this month against last month, and who dropped (weakness 7) ---------- */
+const qRatio = q => (q && q.gross ? q.done / q.gross : undefined);
+function hsAtRisk() {
+  const out = [];
+  ((HS.meta || {}).riders || []).forEach(m => {
+    if (!m.q || !m.qp) return;
+    const drops = [];
+    if (m.q.dq !== undefined && m.qp.dq !== undefined && m.q.dq < m.qp.dq) drops.push('dq');
+    const a = qRatio(m.q), b = qRatio(m.qp); if (a !== undefined && b !== undefined && a < b) drops.push('done');
+    if (m.q.ontime !== undefined && m.qp.ontime !== undefined && m.q.ontime < m.qp.ontime) drops.push('ontime');
+    if (drops.length) out.push({ rider: m.rider, name: riderName(m.rider), q: m.q, qp: m.qp, drops });
+  });
+  return out.sort((a, b) => b.drops.length - a.drops.length || (a.name < b.name ? -1 : 1));
+}
+function hsQualityHTML(risk) {
+  const ms = ((HS.meta || {}).riders || []).filter(m => m.q);
+  if (!ms.length) return card(emptyState(t('opt.qNoneT'), t(HS.busy ? 'hsr.loading' : 'opt.qNoneD')));
+  const cnt = (k, g) => ms.filter(m => m[k] && m[k].segment === g).length;
+  const pv = v => (v === undefined ? '—' : r2(v * 100) + '%');
+  const segs = `<div class="tw"><table><thead><tr><th>${esc(t('hsr.seg'))}</th>${SEGS.map(g => `<th>${chip(g, segTone(g))}</th>`).join('')}</tr></thead><tbody>
+    <tr><td>${esc(t('opt.lastMonth'))}</td>${SEGS.map(g => `<td>${nf(cnt('qp', g))}</td>`).join('')}</tr>
+    <tr><td><b>${esc(t('opt.thisMonth'))}</b></td>${SEGS.map(g => { const a = cnt('q', g), b = cnt('qp', g), up = ['A', 'B'].includes(g) ? a > b : a < b, dn = ['A', 'B'].includes(g) ? a < b : a > b; return `<td><b>${nf(a)}</b> ${a !== b ? `<small style="color:${up ? 'var(--ok)' : dn ? 'var(--bad)' : 'inherit'}">(${a > b ? '+' : ''}${a - b})</small>` : ''}</td>`; }).join('')}</tr></tbody></table></div>`;
+  const cell = (r, k, f) => { const a = f(r.q), b = f(r.qp), drop = r.drops.includes(k); return `<td><span class="mut">${pv(b)}</span> → <b style="color:${drop ? 'var(--bad)' : 'inherit'}">${pv(a)}</b></td>`; };
+  const tbl = risk.length ? `<div class="tw"><table><thead><tr>${[t('ops.courier'), t('hsr.seg'), t('opt.qScore'), t('opt.qDone'), t('opt.qOntime'), t('hsr.failed')].map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${risk.map(r => `<tr class="clk" data-act="hsRider" data-r="${esc(r.rider)}" style="cursor:pointer"><td><div class="person">${avatar(r.name)}<div><b>${esc(r.name)}</b><small class="mut" style="display:block">#${esc(r.rider)} · ${esc(r.qp.mon || '')} → ${esc(r.q.mon || '')}</small></div></div></td><td>${r.qp.segment ? chip(r.qp.segment, segTone(r.qp.segment)) : '—'} → ${r.q.segment ? chip(r.q.segment, segTone(r.q.segment)) : '—'}</td>${cell(r, 'dq', q => q.dq)}${cell(r, 'done', qRatio)}${cell(r, 'ontime', q => q.ontime)}<td>${nf(r.q.failed ?? 0)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="mut">${esc(t('opt.riskNone'))}</div>`;
+  return card(chead(t('opt.segTrend'), t('opt.segTrendSub')) + segs) + `<div class="mt">${card(chead(t('opt.risk'), t('opt.riskSub', { n: risk.length })) + tbl)}</div>`;
+}
+
+/* ---------- violations: each one stays open until the operations manager closes it with a note (weakness 5) ---------- */
+function hsViolHTML(viol) {
+  if (!viol.length) return card(emptyState(t('opt.vNoneT'), t(HS.busy ? 'hsr.loading' : 'opt.vNoneD')));
+  const mgr = user().role === 'ops_manager', open = viol.filter(v => !v.closed);
+  const row = v => `<tr><td><b>${esc(fmtDate(v.d))}</b></td><td><div class="person">${avatar(riderName(v.r))}<div><b>${esc(riderName(v.r))}</b><small class="mut" style="display:block">#${esc(v.r)}</small></div></div></td><td>${esc(v.i || '—')}</td><td class="sm">${esc(v.a || '—')}</td><td>${v.closed ? `${chip(t('opt.vClosed'), 'ok')}<small class="mut" style="display:block">${esc(v.by || '')} · ${esc(stampFmt(v.closed))}</small><small style="display:block">${esc(v.note || '')}</small>` : chip(t('opt.vOpen'), 'warn')}</td><td style="text-align:end">${!v.closed && mgr ? btn('hsFollowClose', t('opt.vClose'), { cls: 'sm pri', icon: 'check', data: { r: v.r, d: v.d, k: v.k || '' } }) : ''}</td></tr>`;
+  return card(chead(t('opt.viol'), t(mgr ? 'opt.violSubMgr' : 'opt.violSub', { n: open.length, all: viol.length })) + `<div class="tw"><table><thead><tr>${[t('req.date'), t('ops.courier'), t('opt.vIssue'), t('opt.vAction'), t('docs.status'), ''].map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${viol.map(row).join('')}</tbody></table></div>`);
+}
+A_.hsFollowClose = d => openModal({
+  title: t('opt.vClose'), desc: `${riderName(d.r)} · ${fmtDate(d.d)}`, size: 'sm', submit: t('opt.vClose'),
+  fields: [{ id: 'note', label: t('opt.vNote'), type: 'textarea', req: true, wide: true, max: 500 }],
+  onSubmit: v => {
+    if (!String(v.note || '').trim()) return t('err.required');
+    (async () => {
+      if (SRV.on) { const x = await sb.rpc('hs_follow_close', { p_rider: d.r, p_date: d.d, p_k: d.k || '', p_note: v.note }); if (x.error) { toast(t(/already closed/.test(x.error.message || '') ? 'fin.err.stale' : 'sync.denied'), 'bad'); HS.key = ''; render(); return; } }
+      else { const f = hsFollowLocal(); f[`${d.r}|${d.d}|${d.k || ''}`] = { closed: new Date().toISOString(), by: userName(user()), note: String(v.note).trim() }; localStorage.setItem(HS_FOLLOW, JSON.stringify(f)); }
+      toast(t('opt.vClosedOk')); HS.key = ''; render();
+    })();
+    return true;
+  }
+});
+
+/* ---------- today: the app now, and HungerStation's latest day (weakness 1) ---------- */
+const OPT = { key: '', data: null, busy: false };
+function optEnsure(force) {
+  const key = [SRV.on ? SRV.stamp : 'local', CUR, Math.floor(Date.now() / 120000)].join('|');
+  if (!force && (key === OPT.key || OPT.busy)) return;
+  OPT.key = key;
+  if (!SRV.on || !sb) { OPT.data = null; return; }
+  OPT.busy = true;
+  sb.rpc('ops_today').then(x => { OPT.busy = false; OPT.data = x.error ? null : x.data; setTimeout(render, 0); }, () => { OPT.busy = false; });
+}
+A_.optRefresh = () => { optEnsure(true); CASH.key = ''; };
+function opsTodayHTML() {
+  optEnsure(); cashEnsure();
+  const d = OPT.data;
+  if (!SRV.on) return `<div class="mt">${card(emptyState(t('opt.offT'), t('opt.offD')))}</div>`;
+  if (!d) return `<div class="mt">${card(emptyState(t('opt.title'), t('hsr.loading')))}</div>`;
+  const cs = d.couriers || [], inShift = cs.filter(c => c.shift === 'active'), leave = cs.filter(c => c.leave && c.shift !== 'active');
+  const none = cs.filter(c => !c.shift && !c.leave), silent = inShift.filter(c => c.silent >= 30), ended = cs.filter(c => c.shift === 'ended');
+  const yd = iso(new Date(pdate(d.today).getTime() - 864e5));
+  const st = c => (c.shift === 'active' ? chip(t('opt.inShift', { t: hm(c.started) }), 'ok') : c.shift === 'ended' ? chip(t('opt.ended', { a: hm(c.started), b: hm(c.ended) }), 'info') : c.leave ? chip(t('opt.onLeave'), 'info') : chip(t('opt.notStarted'), 'bad'));
+  const nowRows = cs.slice().sort((a, b) => ((a.shift ? 2 : a.leave ? 1 : 0) - (b.shift ? 2 : b.leave ? 1 : 0)) || (a.name < b.name ? -1 : 1)).map(c => `<tr><td><div class="person">${avatar(c.name || '')}<div><b>${esc(c.name || '—')}</b><small class="mut" style="display:block">${esc(c.emp || '')}${c.rider ? ' · #' + esc(c.rider) : ''}</small></div></div></td><td>${st(c)}</td><td>${c.shift === 'active' ? (c.silent >= 30 ? chip(t('opt.silent', { n: c.silent }), 'bad') : `<span class="mut">${esc(c.loc_at ? hm(c.loc_at) : '—')}</span>`) : '—'}</td></tr>`).join('');
+  const byR = new Map((d.hs || []).map(x => [x.rider, x])), late = (d.hs || []).filter(x => x.no_shows || x.lost_h || x.app_h === undefined || Math.abs((x.app_h || 0) - (x.actual_h || 0)) >= HDIFF_WARN);
+  const hsRows = late.map(x => { const df = x.app_h !== undefined ? r2(x.app_h - (x.actual_h || 0)) : undefined; return `<tr class="clk" data-act="hsRider" data-r="${esc(x.rider)}" style="cursor:pointer"><td><b>${esc(riderName(x.rider))}</b><small class="mut" style="display:block">#${esc(x.rider)}</small></td><td>${x.no_shows ? chip(nf(x.no_shows), 'bad') : '0'}</td><td>${x.lost_h ? chip(n2(x.lost_h), 'warn') : '0'}</td><td>${n2(x.planned_h)}</td><td>${n2(x.actual_h)}</td><td>${n2(x.app_h)}</td><td>${df !== undefined ? `<b dir="ltr" style="color:${Math.abs(df) >= HDIFF_WARN ? 'var(--bad)' : 'var(--ok)'}">${df > 0 ? '+' : ''}${nf(df)}</b>` : chip(t('opt.noApp'), 'warn')}</td><td>${n2(x.completed)}</td></tr>`; }).join('');
+  const hsCardHTML = card(chead(d.hs_date ? t('opt.hsDay', { d: fmtDate(d.hs_date) }) : t('opt.hsNone'), t('opt.hsDaySub', { n: late.length, all: (d.hs || []).length, h: HDIFF_WARN }), d.hs_date && d.hs_date !== yd ? chip(t('opt.notYday'), 'warn') : '')
+    + (late.length ? `<div class="tw"><table><thead><tr>${[t('ops.courier'), t('hsr.noShows'), t('hsr.lostH'), t('hsr.plannedH'), t('opt.hsH'), t('opt.appH'), t('opt.hdiff'), t('hsr.completed')].map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${hsRows}</tbody></table></div>` : `<div class="mut">${esc(t(d.hs_date ? 'opt.hsClean' : 'opt.hsNoneD'))}</div>`));
+  const cash = (CASH.data || []);
+  const cashCard = card(chead(t('opt.cash', { l: CASH_LIMIT }), t('opt.cashSub', { n: cash.length })) + (cash.length ? `<div class="tw"><table><thead><tr>${[t('ops.courier'), t('hsr.wallet'), t('req.date')].map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${cash.map(c => `<tr><td><b>${esc(riderName(c.rider))}</b><small class="mut" style="display:block">#${esc(c.rider)}</small></td><td>${chip(money(c.wallet), 'bad')}</td><td>${esc(fmtDate(c.d))}</td></tr>`).join('')}</tbody></table></div>` : `<div class="mut">${esc(t('opt.cashNone'))}</div>`));
+  const tiles = [['t-cy', 'users', t('opt.couriers'), nf(cs.length), t('opt.asOf', { t: hm(d.now) })], ['t-gr', 'truck', t('opt.nowIn'), nf(inShift.length), t('opt.endedN', { n: ended.length })], ['t-co', 'alert', t('opt.notStarted'), nf(none.length), t('opt.notStartedFoot')], ['t-bl', 'calendar', t('opt.onLeave'), nf(leave.length), t('opt.leaveFoot')], ['t-sa', 'map-pin', t('opt.silentT'), nf(silent.length), t('opt.silentFoot')]];
+  return `<div class="toolbar" style="margin:14px 0 0;justify-content:space-between"><span class="mut sm">${esc(t('opt.todayIs', { d: fmtDate(d.today) }))}</span>${btn('optRefresh', t('opt.refresh'), { cls: 'sm', icon: 'refresh' })}</div>${kpiTiles(tiles)}
+    <div class="mt">${card(chead(t('opt.nowT'), t('opt.nowSub')) + (cs.length ? `<div class="tw"><table><thead><tr>${[t('ops.courier'), t('docs.status'), t('opt.lastLoc')].map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${nowRows}</tbody></table></div>` : `<div class="mut">${esc(t('opt.noCouriers'))}</div>`))}</div>
+    <div class="mt">${hsCardHTML}</div><div class="mt">${cashCard}</div>`;
+}
+
+/* ---------- cash above the limit, for the operations manager and finance (weakness 6) ---------- */
+const CASH = { key: '', data: null, busy: false };
+const CASH_ROLES = ['ops_manager', 'finance_manager', 'accountant', 'cashier'];
+function cashEnsure() {
+  const key = [SRV.on ? SRV.stamp : HS.rev, CUR].join('|');
+  if (key === CASH.key || CASH.busy) return;
+  CASH.key = key;
+  if (!SRV.on) {
+    const last = new Map(); hsLocal().filter(x => x.kind === 'wallet').forEach(x => { const o = last.get(x.r); if (!o || x.d > o.d) last.set(x.r, { rider: x.r, d: x.d, wallet: (x.data || {}).current_wallet }); });
+    CASH.data = [...last.values()].filter(x => typeof x.wallet === 'number' && x.wallet > CASH_LIMIT).sort((a, b) => b.wallet - a.wallet); return;
+  }
+  if (!sb) return;
+  CASH.busy = true;
+  sb.rpc('hs_cash_over').then(x => { CASH.busy = false; const before = JSON.stringify(CASH.data); CASH.data = x.error ? null : x.data; if (JSON.stringify(CASH.data) !== before) setTimeout(render, 0); }, () => { CASH.busy = false; });
+}
+function cashNotices(out) {
+  if (!CASH_ROLES.includes(user().role)) return;
+  cashEnsure();
+  (CASH.data || []).forEach(c => out.push({ kind: 'cash', id: 'cash-' + c.rider, icon: 'wallet', tone: 'bad', title: t('opt.cashNotice', { n: riderName(c.rider) }), sub: `${money(c.wallet)} ${t('sar')} · ${t('opt.cashLimit', { l: CASH_LIMIT })}`, date: c.d, chip: chip(money(c.wallet), 'bad') }));
+}
+
+defineI18n(`
+opt.tab.today|Today|اليوم
+opt.tab.perf|Performance|الأداء
+opt.tab.quality|Quality and segments|الجودة والفئات
+opt.tab.viol|Violations|المخالفات
+opt.title|Today|اليوم
+opt.offT|Needs the server|يحتاج الاتصال بالخادم
+opt.offD|The today screen reads the app shifts and locations, which live on the server.|شاشة اليوم تقرأ شفتات التطبيق والمواقع، وهي محفوظة على الخادم.
+opt.todayIs|Today {d} · Riyadh time|اليوم {d} · بتوقيت الرياض
+opt.refresh|Refresh|تحديث
+opt.couriers|Active couriers|المناديب النشطون
+opt.asOf|as of {t}|حتى الساعة {t}
+opt.nowIn|In a shift now|في الشفت الآن
+opt.endedN|{n} ended their shift today|{n} أنهوا شفتهم اليوم
+opt.notStarted|Not started|لم يبدأ
+opt.notStartedFoot|No shift in the app today and no approved leave|لا شفت في التطبيق اليوم ولا إجازة معتمدة
+opt.onLeave|On leave|في إجازة
+opt.leaveFoot|Approved leave covering today|إجازة معتمدة تشمل اليوم
+opt.silentT|Location silent|الموقع منقطع
+opt.silentFoot|In a shift with no location for 30+ minutes|في الشفت ولم يصل موقعه منذ 30 دقيقة أو أكثر
+opt.silent|No location for {n} min|بلا موقع منذ {n} دقيقة
+opt.inShift|In shift since {t}|في الشفت منذ {t}
+opt.ended|Shift {a}–{b}|شفت {a}–{b}
+opt.nowT|Now, from the app|الآن من التطبيق
+opt.nowSub|Who started a shift, who did not, who is on leave and whose location stopped|من بدأ الشفت ومن لم يبدأ ومن في إجازة ومن انقطع موقعه
+opt.lastLoc|Last location|آخر موقع
+opt.noCouriers|No active courier accounts|لا توجد حسابات مناديب نشطة
+opt.hsDay|HungerStation report of {d}|تقرير هنقرستيشن ليوم {d}
+opt.hsNone|HungerStation report|تقرير هنقرستيشن
+opt.hsDaySub|{n} of {all} couriers need a look: no-shows, lost hours, no app shift, or app and HungerStation hours {h}+ hour apart|{n} من {all} مندوب يحتاجون متابعة: غياب، ساعات ضائعة، لا شفت في التطبيق، أو فرق ساعة فأكثر بين ساعات التطبيق وهنقرستيشن
+opt.notYday|Not yesterday's report|ليس تقرير أمس
+opt.hsClean|No no-shows, no lost hours and the hours match.|لا غياب ولا ساعات ضائعة والساعات متطابقة.
+opt.hsNoneD|No HungerStation performance report has been uploaded yet.|لم يُرفع تقرير أداء من هنقرستيشن بعد.
+opt.hsH|HungerStation hours|ساعات هنقرستيشن
+opt.appH|App hours|ساعات التطبيق
+opt.hdiff|App − HungerStation|الفرق (التطبيق − هنقر)
+opt.noApp|No app shift|لا شفت في التطبيق
+opt.cash|Cash above {l} SAR|نقد أعلى من {l} ريال
+opt.cashSub|{n} couriers, from the newest wallet report of each|{n} مندوب، من أحدث تقرير محفظة لكل واحد
+opt.cashNone|Nobody holds more than the limit.|لا أحد يحمل أكثر من الحد.
+opt.cashNotice|{n} holds cash above the limit|{n} يحمل نقداً أعلى من الحد
+opt.cashLimit|limit {l} SAR|الحد {l} ريال
+al.cash|Cash above the limit|نقد أعلى من الحد
+opt.dayAch|Day achievement|تحقيق اليوم
+opt.dayAchFoot|Average orders per worked day against {d} ({m} ÷ {n})|متوسط الطلبات لكل يوم عمل مقابل {d} ({m} ÷ {n})
+opt.monAch|Month achievement|تحقيق الشهر
+opt.monAchFoot|Orders {from} – {to} against {m}|الطلبات من {from} إلى {to} مقابل {m}
+opt.dayAvg|Orders / day|الطلبات/اليوم
+opt.utr|UTR (orders / hour)|UTR (طلب/ساعة)
+opt.utrFoot|Team average · {n} below it|متوسط الفريق · {n} أقل منه
+opt.teamAvg|team average {n}|متوسط الفريق {n}
+opt.ded|Deducted|مخصومة
+opt.stacked|Stacked|مجمّعة
+opt.dedTile|Deducted orders|الطلبات المخصومة
+opt.dedFoot|Stacked {s} · no-shows {n}|المجمّعة {s} · الغياب {n}
+opt.walletFoot|On {d} · {n} couriers · {o} above {l}|بتاريخ {d} · {n} مندوب · {o} فوق {l}
+opt.walletOld|{n} older balances not counted|{n} أرصدة أقدم غير محسوبة
+opt.podiumSub|By the revenue each courier brought from HungerStation|حسب الدخل الذي جلبه كل مندوب من هنقرستيشن
+opt.rankSub|Ranked by revenue from HungerStation · UTR below the team average ({n}) is marked · tap a courier for his days|الترتيب حسب الدخل من هنقرستيشن · يُعلَّم من معدله UTR أقل من متوسط الفريق ({n}) · اضغط على المندوب لعرض أيامه
+opt.rankCol|Rank|الترتيب
+opt.segTrend|Segments: this month against last month|الفئات: هذا الشهر مقابل الشهر الماضي
+opt.segTrendSub|From the newest quality report of each month|من أحدث تقرير جودة لكل شهر
+opt.lastMonth|Last month|الشهر الماضي
+opt.thisMonth|This month|هذا الشهر
+opt.risk|Dropped since last month|تراجعوا عن الشهر الماضي
+opt.riskSub|{n} couriers whose quality score, completion ratio or on-time ratio fell|{n} مندوب نزلت عندهم نسبة الجودة أو نسبة الإنجاز أو نسبة الالتزام بالوقت
+opt.riskNone|Nobody dropped against last month.|لا أحد تراجع عن الشهر الماضي.
+opt.qScore|Quality score|نسبة الجودة
+opt.qDone|Completed ÷ gross|المنفذة ÷ الإجمالية
+opt.qOntime|On time|في الوقت
+opt.qNoneT|No quality reports|لا توجد تقارير جودة
+opt.qNoneD|Upload the quality / segment report to compare the months.|ارفع تقرير التقييم والفئة لمقارنة الأشهر.
+opt.viol|Violations follow-up|متابعة المخالفات
+opt.violSub|{n} open of {all} · the operations manager closes them|{n} مفتوحة من {all} · يغلقها مدير العمليات
+opt.violSubMgr|{n} open of {all} · close each one with what was done|{n} مفتوحة من {all} · أغلق كل واحدة مع ما تم
+opt.vIssue|Violation|المخالفة
+opt.vAction|Required action|الإجراء المطلوب
+opt.vOpen|Open|مفتوحة
+opt.vClosed|Closed|مغلقة
+opt.vClose|Close|إغلاق
+opt.vNote|What was done|ما الذي تم
+opt.vClosedOk|Violation closed|تم إغلاق المخالفة
+opt.vNoneT|No violations|لا توجد مخالفات
+opt.vNoneD|No operational notes from HungerStation in this period.|لا توجد ملاحظات تشغيلية من هنقرستيشن في هذه الفترة.
+`);
 
 /* one courier: totals for the range and every day */
 A_.hsRider = async d => {
@@ -1905,13 +2160,16 @@ A_.hsRider = async d => {
   });
   const g = (day, k) => n2(day[k]);
   const kv = [[t('hsr.notified'), n2(x.notified)], [t('hsr.completed'), n2(x.completed)], [t('hsr.accepted'), n2(x.accepted)], [t('hsr.declined'), n2(x.declined)], [t('hsr.cancelled'), n2(x.cancelled)], [t('hsr.notAccepted'), n2(x.not_accepted)],
-    [t('hs.accept'), x.accept !== undefined ? x.accept + '%' : '—'], [t('hs.shifts'), n2(x.shifts)], [t('hsr.days'), n2(x.days)], [t('hsr.plannedH'), n2(x.planned_h)], [t('hsr.workH'), n2(x.actual_h)], [t('hsr.lostH'), n2(x.lost_h)], [t('hsr.breakH'), n2(x.break_h)], [t('hsr.noShows'), n2(x.no_shows)],
+    [t('hs.accept'), x.accept !== undefined ? x.accept + '%' : '—'], [t('hs.shifts'), n2(x.shifts)], [t('hsr.days'), n2(x.days)], [t('hsr.plannedH'), n2(x.planned_h)], [t('hsr.workH'), n2(x.actual_h)], [t('hsr.lostH'), n2(x.lost_h)], [t('hsr.breakH'), n2(x.break_h)], [t('hsr.noShows'), n2(x.no_shows)], [t('opt.ded'), n2(x.deduction)], [t('opt.stacked'), n2(x.stacked)],
+    [t('opt.utr'), x.utr !== undefined ? `${nf(r2(x.utr))}${o.utrAvg !== undefined ? ' · ' + t('opt.teamAvg', { n: nf(r2(o.utrAvg)) }) : ''}` : '—'], [t('opt.appH'), n2(x.app_h)], [t('opt.hdiff'), x.hdiff !== undefined ? (x.hdiff > 0 ? '+' : '') + nf(x.hdiff) : '—'],
+    [t('opt.dayAch'), x.dayAvg !== undefined ? `${pct(x.dayPct)} · ${nf(r2(x.dayAvg))} / ${nf(r2(DB.target / DAY_DIV))}` : '—'], [t('opt.monAch'), x.mtd !== undefined ? `${pct(x.monPct)} · ${nf(x.mtd)} / ${nf(DB.target)}` : '—'],
     [t('hsr.kmTotal'), n2(x.km_total)], ...(seesEntitlement() ? [[t('hsr.kmPay'), n2(x.km_pay)]] : []), [t('hsr.wallet'), x.wallet !== undefined ? `${money(x.wallet)}${x.wallet_at ? ' · ' + fmtDate(x.wallet_at) : ''}` : '—'],
     [t('hsr.seg'), x.segment ? `${x.segment}${x.dq !== undefined ? ' · ' + r2(x.dq * 100) + '%' : ''}` : '—'], [t('hsr.qMonth'), x.q_gross !== undefined ? `${nf(x.q_completed ?? 0)} / ${nf(x.q_gross)} · ${t('hsr.failed')} ${nf(x.q_failed ?? 0)}` : '—'],
     [t('hsr.contract'), [x.contract, x.vehicle, x.city].filter(Boolean).join(' · ') || '—']];
   if (seesEntitlement()) { const e = entOf(x); kv.push([t('fin.entBonus'), `${SAR(money(e.bonus))} · ${x.segment || '—'} × ${segRate(x.segment)}`], [t('fin.entSub'), SAR(money(e.sub))], [t('fin.entTotal'), SAR(money(e.total))]); }
+  Object.keys(x.app_days || {}).forEach(dd => { if (!byDay.has(dd)) byDay.set(dd, {}); });
   const days = [...byDay.keys()].sort().reverse();
-  const table = days.length ? `<div class="tw"><table><thead><tr>${[t('req.date'), t('hsr.notified'), t('hsr.completed'), t('hsr.declined'), t('hsr.workH'), t('hsr.lostH'), t('hsr.breakH'), seesEntitlement() ? t('hsr.kmPay') : t('hsr.kmTotal'), t('hsr.wallet'), t('hs.notes')].map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${days.map(dd => { const day = byDay.get(dd); return `<tr><td><b>${esc(fmtDate(dd))}</b></td><td>${g(day, 'perf.notified_deliveries')}</td><td><b>${g(day, 'perf.completed_deliveries')}</b></td><td>${g(day, 'perf.declined_deliveries')}</td><td>${g(day, 'perf.actual_working_hours')}</td><td>${g(day, 'perf.lost_hours')}</td><td>${g(day, 'perf.break_hours')}</td><td>${g(day, seesEntitlement() ? 'distance.payable_km' : 'distance.total_km')}</td><td>${day.wallet !== undefined ? esc(money(day.wallet)) : '—'}</td><td class="sm" style="max-width:240px">${esc((day.actions || []).join(' · ') || '—')}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="mut">${esc(t('hsr.noDays'))}</div>`;
+  const table = days.length ? `<div class="tw"><table><thead><tr>${[t('req.date'), t('hsr.notified'), t('hsr.completed'), t('hsr.declined'), t('hsr.workH'), t('opt.appH'), t('hsr.lostH'), t('hsr.breakH'), seesEntitlement() ? t('hsr.kmPay') : t('hsr.kmTotal'), t('hsr.wallet'), t('hs.notes')].map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${days.map(dd => { const day = byDay.get(dd); return `<tr><td><b>${esc(fmtDate(dd))}</b></td><td>${g(day, 'perf.notified_deliveries')}</td><td><b>${g(day, 'perf.completed_deliveries')}</b></td><td>${g(day, 'perf.declined_deliveries')}</td><td>${g(day, 'perf.actual_working_hours')}</td><td>${n2((x.app_days || {})[dd])}</td><td>${g(day, 'perf.lost_hours')}</td><td>${g(day, 'perf.break_hours')}</td><td>${g(day, seesEntitlement() ? 'distance.payable_km' : 'distance.total_km')}</td><td>${day.wallet !== undefined ? esc(money(day.wallet)) : '—'}</td><td class="sm" style="max-width:240px">${esc((day.actions || []).join(' · ') || '—')}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="mut">${esc(t('hsr.noDays'))}</div>`;
   const acts = (x.actions || []).length ? `<h4 style="margin:20px 0 6px">${esc(t('hsr.actions'))}</h4><div class="list">${x.actions.map(a => `<div class="kv"><span>${esc(fmtDate(a.d))} · ${esc(a.i || a.ie || '')}</span><b style="font-weight:500">${esc(a.a || '')}</b></div>`).join('')}</div>` : '';
   openModal({
     title: x.name, desc: `${t('hsr.riderNo')} ${rid} · ${fmtDate(r.from)} – ${fmtDate(r.to)}`, size: 'xl',
@@ -4163,7 +4421,7 @@ function movePill() {
   const p = b.parentElement.querySelector('.pill'); p.style.height = b.offsetHeight + 'px'; p.style.transform = `translateY(${b.offsetTop}px)`; p.style.opacity = 1;
 }
 /* actions that need more than edit access (permissions document) */
-const GATE = { editRates: () => user().role === 'ceo', pickOps: () => canEdit('ops'), editTarget: () => canEdit('ops'), hsClearDay: () => canFull('ops'), hsLink: () => canEdit('people'), resetEmpPw: () => canFull('people'), addEmp: () => canFull('people'), delEmp: () => canFull('people'), adjBalance: () => canFull('people'), delVeh: () => canFull('fleet'), delLic: () => canFull('licenses'), maintAccept: () => canApprove('fleet'), maintDecline: () => canApprove('fleet') };
+const GATE = { hsFollowClose: () => user().role === 'ops_manager', editRates: () => user().role === 'ceo', pickOps: () => canEdit('ops'), editTarget: () => canEdit('ops'), hsClearDay: () => canFull('ops'), hsLink: () => canEdit('people'), resetEmpPw: () => canFull('people'), addEmp: () => canFull('people'), delEmp: () => canFull('people'), adjBalance: () => canFull('people'), delVeh: () => canFull('fleet'), delLic: () => canFull('licenses'), maintAccept: () => canApprove('fleet'), maintDecline: () => canApprove('fleet') };
 function gateActs(root) { for (const a in GATE) if (!GATE[a]()) $$(`[data-act="${a}"]`, root).forEach(b => b.remove()); }
 for (const a in GATE) { const f = A_[a]; if (f) A_[a] = d => (GATE[a]() ? f(d) : toast(t('err.noaccess'), 'warn')); }
 function render(animate) {
