@@ -727,7 +727,7 @@ function pgOverview() {
     <div class="hero-main"><div class="eyebrow" id="clock">${esc(clockText())}</div>
       <h1>${esc(greet)},<br><span class="grad">${esc(userName(u))}</span></h1><p>${esc(sub)}</p>
       <div class="acts">${canEdit('overview') ? btn('taskOrder', t('task.new'), { cls: 'pri', icon: 'plus' }) : ''}${canView('approvals') ? btn('go', t('page.approvals'), { icon: 'circle-check', data: { p: 'approvals' } }) : ''}${canView('alerts') ? btn('go', t('page.alerts'), { icon: 'bell', data: { p: 'alerts' } }) : ''}</div></div>
-    <div class="gauges" style="grid-template-columns:repeat(4,1fr)">${ring(s.readyPct, t('g.fleet'), '#2ee6d6')}${ring(s.compPct, t('g.compliance'), '#6aa8ff')}${ring(s.ach, t('g.monAch'), '#c4adff')}${ring(s.dayAch, t('g.dayAch'), '#ffb86b')}
+    <div class="gauges four">${ring(s.readyPct, t('g.fleet'), '#2ee6d6')}${ring(s.compPct, t('g.compliance'), '#6aa8ff')}${ring(s.ach, t('g.monAch'), '#c4adff')}${ring(s.dayAch, t('g.dayAch'), '#ffb86b')}
       <small class="gnote" style="grid-column:1/-1;font-size:12px;opacity:.85;text-align:center">${esc(execNote(s.perf))}</small></div>
   </section>
   <div class="mut sm" style="margin:2px 2px 8px">${esc(t('exec.nowLine', { t: nowTxt() }))}</div>
@@ -1799,7 +1799,10 @@ A_.hsRange = d => { UI.dr.ops = hsPresetRange(d.p); render(); };
 
 /* ---------- executive figures: always the current month to date, whatever range the operations page shows ---------- */
 const EXEC = { key: '', sum: null, meta: null, busy: false };
-const execRange = () => { const td = today(); return { from: td.slice(0, 8) + '01', to: td }; };
+/* executive figures run on Riyadh time, not the device clock. HungerStation reports come a day late,
+   so the period is the month of yesterday up to yesterday: on the 1st it is the whole previous month. */
+const riyadhDay = (back = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - back * 864e5));
+const execRange = () => { const yd = riyadhDay(1); return { from: yd.slice(0, 8) + '01', to: yd }; };
 function execEnsure() {
   const r = execRange(), key = [SRV.on ? SRV.stamp : HS.rev, CUR, r.from, r.to, DB.target].join('|');
   if (key === EXEC.key || EXEC.busy) return;
@@ -1827,7 +1830,7 @@ function execPerf() {
 /* the line under the home-page gauges: which days the performance covers and the newest HungerStation report in it */
 const execNote = p => (p.loading ? t('hsr.loading') : !p.has ? t('exec.noHsMonth', { p: periodTxt(p.from, p.to) }) : t('exec.perfLine', { p: periodTxt(p.from, p.to), d: p.last ? fmtDate(p.last) : '—', n: p.riders }));
 const periodTxt = (from, to) => t('exec.period', { a: fmtDate(from), b: fmtDate(to) });
-const nowTxt = () => t('exec.asOf', { t: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date()) });
+const nowTxt = () => t('exec.asOf', { t: new Intl.DateTimeFormat(locale(), { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date()) });
 
 /* ---------- the numbers the operations notes asked for ---------- */
 const DAY_DIV = 25;          /* the daily target is the monthly target over 25 working days (450 ÷ 25 = 18) */
@@ -3600,7 +3603,7 @@ exec.period|{a} – {b}|من {a} إلى {b}
 exec.asOf|{t}|{t}
 exec.nowLine|As of now · {t}|حتى الآن · {t}
 exec.perfLine|Performance {p} · newest HungerStation report {d} · {n} couriers worked|الأداء {p} · آخر تقرير هنقرستيشن {d} · {n} مندوب اشتغلوا
-exec.noHsMonth|Performance {p} · no HungerStation report this month yet|الأداء {p} · لا يوجد تقرير هنقرستيشن لهذا الشهر بعد
+exec.noHsMonth|Performance {p} · no HungerStation report for this period yet|الأداء {p} · لا يوجد تقرير هنقرستيشن لهذه الفترة بعد
 exec.noHs|No HungerStation report this month yet|لا يوجد تقرير هنقرستيشن لهذا الشهر بعد
 exec.perfHead|Performance: {p}|الأداء: {p}
 exec.nowHead|As of now|الوضع حتى الآن

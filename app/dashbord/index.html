@@ -227,6 +227,7 @@ html[dir="rtl"] .eyebrow{direction:rtl}
 .hero .btn.pri{border:0;background:linear-gradient(120deg,#2ee6d6,#4d8dff)}
 .gauges{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .gauge{display:grid;justify-items:center;text-align:center;gap:8px}
+.gauges.four{grid-template-columns:repeat(4,minmax(0,1fr))}.gauge{min-width:0}
 .ring{position:relative;width:min(118px,100%);aspect-ratio:1}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
 .ring circle{fill:none;stroke-width:9;stroke-linecap:round}
@@ -496,6 +497,7 @@ html[dir="rtl"] .ic.flip svg{transform:scaleX(-1)}
   .rail.open + .scrim{opacity:1;pointer-events:auto}
   .mobbtn{display:grid}#minibtn{display:none}
   .topwrap{padding-top:10px;margin-top:-10px;margin-bottom:10px}
+  .topwrap::before{inset:0 -10px -26px}
   .topbar{padding:0 10px;gap:8px}
   .crumb small{display:none}
   .userchip select{max-width:96px}
@@ -514,6 +516,7 @@ html[dir="rtl"] .ic.flip svg{transform:scaleX(-1)}
   .seg button{padding:0 9px}
   .rq{grid-template-columns:auto 1fr}.rq .ra{grid-column:1/-1;justify-content:flex-start}
   .gauges{grid-template-columns:repeat(3,1fr)}.ring b{font-size:17px}
+  .gauges.four{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:16px}.gauges.four .ring{width:min(104px,100%)}
   .podium{gap:8px}
   .modal{padding:22px;border-radius:26px}
   .toasts{inset-inline:14px}
@@ -733,6 +736,6 @@ body.srv:not(.authed) :is(.app,#cmdRoot){display:none}
   </div>
 </div>
 <div id="loginRoot"></div><div id="modalRoot"></div><div id="cmdRoot"></div><div class="toasts" id="toasts"></div>
-<script src="/app/dashbord/app.js?v=59ae535f51"></script>
+<script src="/app/dashbord/app.js?v=60e4759963"></script>
 </body>
 </html>
