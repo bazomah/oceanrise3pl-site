@@ -170,14 +170,12 @@ function stats() {
   const healthy = tracked.filter(d => daysUntil(d) > 30).length;
   const soon = tracked.filter(d => { const n = daysUntil(d); return n >= 0 && n <= 30; }).length;
   const expired = tracked.filter(d => daysUntil(d) < 0).length;
-  const rows = OPS()?.rows || [];
-  const totalOrders = rows.reduce((s, r) => s + r.orders, 0);
-  const ach = rows.length && DB.target ? clamp(totalOrders / (DB.target * rows.length), 0, 9.99) : null;
+  const ep = execPerf(), totalOrders = ep.orders, ach = ep.monAch;
   return {
     emps: emps.length, couriers, vehs: vehs.length, ready,
     readyPct: vehs.length ? ready / vehs.length : null,
     compPct: tracked.length ? healthy / tracked.length : null,
-    tracked: tracked.length, healthy, soon, expired, totalOrders, ach,
+    tracked: tracked.length, healthy, soon, expired, totalOrders, ach, dayAch: ep.dayAch, perf: ep,
     pending: DB.requests.filter(r => r.status === 'pending').length,
     openTasks: DB.requests.filter(r => r.type === 'task' && r.status === 'in_progress').length,
     doneTasks: DB.requests.filter(r => r.type === 'task' && r.status === 'done' && !r.seen).length,
@@ -729,10 +727,12 @@ function pgOverview() {
     <div class="hero-main"><div class="eyebrow" id="clock">${esc(clockText())}</div>
       <h1>${esc(greet)},<br><span class="grad">${esc(userName(u))}</span></h1><p>${esc(sub)}</p>
       <div class="acts">${canEdit('overview') ? btn('taskOrder', t('task.new'), { cls: 'pri', icon: 'plus' }) : ''}${canView('approvals') ? btn('go', t('page.approvals'), { icon: 'circle-check', data: { p: 'approvals' } }) : ''}${canView('alerts') ? btn('go', t('page.alerts'), { icon: 'bell', data: { p: 'alerts' } }) : ''}</div></div>
-    <div class="gauges">${ring(s.readyPct, t('g.fleet'), '#2ee6d6')}${ring(s.compPct, t('g.compliance'), '#6aa8ff')}${ring(s.ach === null ? null : Math.min(1, s.ach), t('g.target'), '#c4adff')}</div>
+    <div class="gauges" style="grid-template-columns:repeat(4,1fr)">${ring(s.readyPct, t('g.fleet'), '#2ee6d6')}${ring(s.compPct, t('g.compliance'), '#6aa8ff')}${ring(s.ach, t('g.monAch'), '#c4adff')}${ring(s.dayAch, t('g.dayAch'), '#ffb86b')}
+      <small class="gnote" style="grid-column:1/-1;font-size:12px;opacity:.85;text-align:center">${esc(execNote(s.perf))}</small></div>
   </section>
+  <div class="mut sm" style="margin:2px 2px 8px">${esc(t('exec.nowLine', { t: nowTxt() }))}</div>
   <div class="grid g4 stag">
-    ${[(couriersOnly() ? ['t-cy', 'users', 'ops.couriers', s.couriers, t('kpi.couriersOnly')] : ['t-cy', 'users', 'kpi.emps', s.emps, t('kpi.couriers', { n: s.couriers })]), ['t-bl', 'truck', 'kpi.fleet', s.ready, t('kpi.ofVeh', { n: s.vehs })], ['t-sa', 'circle-check', 'kpi.pending', s.pending, t('kpi.tasks', { n: s.openTasks })], ['t-vi', 'activity', 'kpi.orders', s.totalOrders, OPS() ? t('kpi.fromFile', { f: OPS().file }) : t('kpi.noReport')]]
+    ${[(couriersOnly() ? ['t-cy', 'users', 'ops.couriers', s.couriers, t('kpi.couriersOnly')] : ['t-cy', 'users', 'kpi.emps', s.emps, t('kpi.couriers', { n: s.couriers })]), ['t-bl', 'truck', 'kpi.fleet', s.ready, t('kpi.ofVeh', { n: s.vehs })], ['t-sa', 'circle-check', 'kpi.pending', s.pending, t('kpi.tasks', { n: s.openTasks })], ['t-vi', 'activity', 'kpi.orders', s.totalOrders, s.perf.has ? periodTxt(s.perf.from, s.perf.to) : t('exec.noHs')]]
       .map(([tone, i, k, n, foot]) => `<div class="card glass spot kpi ${tone}"><div class="top"><span>${esc(t(k))}</span><span class="orb">${ic(i)}</span></div><div class="num" data-count="${n}">${nf(n)}</div><div class="foot">${esc(foot)}</div></div>`).join('')}
   </div>
   ${(() => {
@@ -1796,6 +1796,38 @@ function hsPresetRange(p) {
 function hsRange() { const d = UI.dr.ops || {}, m = hsPresetRange('month'); const from = d.from || m.from, to = d.to || m.to; return from <= to ? { from, to } : { from: to, to: from }; }
 const hsPreset = () => { const r = hsRange(); return ['yday', '7', 'month', 'prev'].find(p => { const x = hsPresetRange(p); return x.from === r.from && x.to === r.to; }) || ''; };
 A_.hsRange = d => { UI.dr.ops = hsPresetRange(d.p); render(); };
+
+/* ---------- executive figures: always the current month to date, whatever range the operations page shows ---------- */
+const EXEC = { key: '', sum: null, meta: null, busy: false };
+const execRange = () => { const td = today(); return { from: td.slice(0, 8) + '01', to: td }; };
+function execEnsure() {
+  const r = execRange(), key = [SRV.on ? SRV.stamp : HS.rev, CUR, r.from, r.to, DB.target].join('|');
+  if (key === EXEC.key || EXEC.busy) return;
+  EXEC.key = key;
+  if (!SRV.on) { const all = hsLocal(); EXEC.sum = hsSummaryLocal(all, r.from, r.to); EXEC.meta = hsMetaLocal(all, r.from, r.to, EXEC.sum); return; }
+  if (!sb) return;
+  EXEC.busy = true;
+  const safe = q => q.then(x => (x.error ? null : x.data), () => null);
+  Promise.all([safe(sb.rpc('hs_summary', { d1: r.from, d2: r.to })), safe(sb.rpc('hs_ops_meta', { d1: r.from, d2: r.to }))])
+    .then(([a, m]) => { EXEC.busy = false; EXEC.sum = a; EXEC.meta = m; setTimeout(render, 0); }, () => { EXEC.busy = false; });
+}
+/* the same rules as the operations page: month = orders since the 1st ÷ target, day = orders per worked day ÷ (target ÷ 25), averaged over the couriers who worked */
+function execPerf() {
+  execEnsure();
+  const r = execRange(), tg = DB.target, riders = ((EXEC.sum || {}).riders || []);
+  const M = new Map((((EXEC.meta || {}).riders) || []).map(m => [m.rider, m]));
+  const avg = l => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+  const worked = riders.filter(x => x.days);
+  const orders = riders.reduce((a, x) => a + (x.completed ?? x.km_orders ?? 0), 0);
+  const mon = avg(riders.map(x => (M.get(x.rider) || {}).mtd ?? x.completed ?? 0).filter(v => v > 0).map(v => (tg ? v / tg : 0)));
+  const day = avg(worked.map(x => (x.completed || 0) / x.days).map(v => (tg ? v / (tg / DAY_DIV) : 0)));
+  const last = ((EXEC.sum || {}).last || {}).perf || '';
+  return { from: r.from, to: r.to, orders, riders: worked.length, monAch: tg ? mon : null, dayAch: tg ? day : null, last, loading: EXEC.busy && !EXEC.sum, has: riders.length > 0 };
+}
+/* the line under the home-page gauges: which days the performance covers and the newest HungerStation report in it */
+const execNote = p => (p.loading ? t('hsr.loading') : !p.has ? t('exec.noHsMonth', { p: periodTxt(p.from, p.to) }) : t('exec.perfLine', { p: periodTxt(p.from, p.to), d: p.last ? fmtDate(p.last) : '—', n: p.riders }));
+const periodTxt = (from, to) => t('exec.period', { a: fmtDate(from), b: fmtDate(to) });
+const nowTxt = () => t('exec.asOf', { t: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date()) });
 
 /* ---------- the numbers the operations notes asked for ---------- */
 const DAY_DIV = 25;          /* the daily target is the monthly target over 25 working days (450 ÷ 25 = 18) */
@@ -3082,17 +3114,24 @@ function summaryHTML() {
   const s = stats(), al = collectAlerts();
   const pct = v => (v === null || v === undefined ? '—' : Math.round(v * 100) + '%');
   const cnt = (arr, f) => arr.filter(f).length;
-  const kp = [[t('kpi.emps'), s.emps], [t('rep.vehicles'), s.vehs], [t('kpi.fleet'), pct(s.readyPct)], [t('print.compliance'), pct(s.compPct)], [t('kpi.pending'), s.pending], [t('kpi.maintOpen'), cnt(DB.maint, m => ['requested', 'open', 'purchased'].includes(m.status))], [t('kpi.orders'), nf(s.totalOrders)], [t('page.alerts'), s.alerts]];
+  /* performance: the current month to date; everything else: as of now */
+  const ep = s.perf;
+  const kpPerf = [[t('kpi.orders'), ep.has ? nf(ep.orders) : '—'], [t('g.monAch'), pct(ep.monAch)], [t('g.dayAch'), pct(ep.dayAch)], [t('exec.ridersWorked'), ep.has ? nf(ep.riders) : '—']];
+  const kp = [[t('kpi.emps'), s.emps], [t('rep.vehicles'), s.vehs], [t('kpi.fleet'), pct(s.readyPct)], [t('print.compliance'), pct(s.compPct)], [t('kpi.pending'), s.pending], [t('kpi.maintOpen'), cnt(DB.maint, m => ['requested', 'open', 'purchased'].includes(m.status))], [t('page.alerts'), s.alerts]];
   const bar = (parts) => { const tot = parts.reduce((a, p) => a + p[1], 0) || 1; return `<div class="bar">${parts.map(p => `<i style="width:${p[1] / tot * 100}%;background:${p[2]}"></i>`).join('')}</div><div class="legend">${parts.map(p => `<span><i style="background:${p[2]}"></i>${esc(p[0])} · ${p[1]}</span>`).join('')}</div>`; };
+  /* amounts: approved and pending only; a rejected request is counted but carries no money */
+  const amt = l => { const v = l.reduce((x, r) => x + Number(r.amount || 0), 0); return v ? esc(SAR(v)) : '—'; };
   const types = ['leave', 'advance', 'balance', 'custody', 'parts', 'custody_maint', 'expense', 'iqama_renew', 'license_renew', 'hire_courier', 'notice', 'general', 'task'];
-  const reqRows = types.map(ty => { const a = DB.requests.filter(r => r.type === ty); return a.length ? `<tr><td>${esc(t('rtype.' + ty))}</td><td>${a.length}</td><td>${cnt(a, r => r.status === 'pending')}</td><td>${cnt(a, r => r.status === 'approved' || r.status === 'done')}</td><td>${cnt(a, r => r.status === 'rejected')}</td><td>${a.reduce((x, r) => x + Number(r.amount || 0), 0) ? esc(SAR(a.reduce((x, r) => x + Number(r.amount || 0), 0))) : '—'}</td></tr>` : ''; }).join('');
+  const reqRows = types.map(ty => { const a = DB.requests.filter(r => r.type === ty); return a.length ? `<tr><td>${esc(t('rtype.' + ty))}</td><td>${a.length}</td><td>${cnt(a, r => r.status === 'pending')}</td><td>${cnt(a, r => r.status === 'approved' || r.status === 'done')}</td><td>${cnt(a, r => r.status === 'rejected')}</td><td>${amt(a.filter(r => r.status === 'approved' || r.status === 'done'))}</td><td>${amt(a.filter(r => r.status === 'pending'))}</td></tr>` : ''; }).join('');
   const mCost = DB.maint.reduce((x, m) => x + Number(m.cost || 0), 0);
-  const body = `<h2>${esc(t('print.keyFigures'))}</h2><div class="kpis">${kp.map(([k, v]) => `<div><b>${esc(String(v))}</b><span>${esc(k)}</span></div>`).join('')}</div>
+  const kpis = l => `<div class="kpis">${l.map(([k, v]) => `<div><b>${esc(String(v))}</b><span>${esc(k)}</span></div>`).join('')}</div>`;
+  const body = `<h2>${esc(t('exec.perfHead', { p: periodTxt(ep.from, ep.to) }))}</h2>${kpis(kpPerf)}<p style="margin:6px 0 0;font-size:10.5px;color:#64748b">${esc(ep.has ? t('exec.lastHs', { d: ep.last ? fmtDate(ep.last) : '—' }) : t('exec.noHs'))}</p>
+    <h2>${esc(t('exec.nowHead'))}</h2>${kpis(kp)}
     <div class="two"><div><h2>${esc(t('rep.health'))}</h2>${s.tracked ? bar([[t('rep.valid'), s.healthy, '#22b07d'], [t('rep.soon'), s.soon, '#f0a020'], [t('rep.expired'), s.expired, '#e5484d']]) : `<div class="empty">${esc(t('print.none'))}</div>`}</div>
     <div><h2>${esc(t('pipe.title'))}</h2>${DB.maint.length ? bar([['requested', 'requested', '#6aa8ff'], ['open', 'open', '#f0a020'], ['purchased', 'purchased', '#1ec8bd'], ['closed', 'closed', '#22b07d']].map(([k, , c]) => [t('mst.' + k), cnt(DB.maint, m => m.status === k), c])) + `<div class="legend" style="margin-top:4px">${esc(t('mnt.cost'))}: <b>${esc(SAR(mCost))}</b></div>` : `<div class="empty">${esc(t('print.none'))}</div>`}</div></div>
-    <h2>${esc(t('rep.flow'))}</h2>${reqRows ? `<table class="list"><thead><tr><th>${esc(t('req.type'))}</th><th>${esc(t('print.count'))}</th><th>${esc(t('st.pending'))}</th><th>${esc(t('st.approved'))}</th><th>${esc(t('st.rejected'))}</th><th>${esc(t('req.amount'))}</th></tr></thead><tbody>${reqRows}</tbody></table>` : `<div class="empty">${esc(t('print.none'))}</div>`}
+    <h2>${esc(t('rep.flow'))}</h2>${reqRows ? `<table class="list"><thead><tr><th>${esc(t('req.type'))}</th><th>${esc(t('print.count'))}</th><th>${esc(t('st.pending'))}</th><th>${esc(t('st.approved'))}</th><th>${esc(t('st.rejected'))}</th><th>${esc(t('exec.amtApproved'))}</th><th>${esc(t('exec.amtPending'))}</th></tr></thead><tbody>${reqRows}</tbody></table>` : `<div class="empty">${esc(t('print.none'))}</div>`}
     <h2>${esc(t('radar.title'))}</h2>${al.length ? `<table class="list"><thead><tr><th>${esc(t('print.subject'))}</th><th>${esc(t('docs.doc'))}</th><th>${esc(t('docs.expiry'))}</th><th>${esc(t('docs.status'))}</th></tr></thead><tbody>${al.slice(0, 25).map(a => `<tr><td>${esc(a.who)}</td><td>${esc(t(a.doc))}</td><td>${esc(fmtDate(a.date))}</td><td>${pill(a.days < 0 ? t('exp.expired', { n: -a.days }) : t('exp.left', { n: a.days }), a.days < 0 ? 'bad' : a.days <= 30 ? 'warn' : 'info')}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${esc(t('print.none'))}</div>`}`;
-  return docHTML({ title: t('print.summary'), ref: `RPT-SUMMARY-${today()}`, sub: t('print.summarySub'), body });
+  return docHTML({ title: t('print.summary'), ref: `RPT-SUMMARY-${today()}`, sub: `${t('exec.perfHead', { p: periodTxt(ep.from, ep.to) })} · ${t('exec.issued', { t: nowTxt() })}`, body });
 }
 A_.pdfReport = d => {
   if (!repAllowed(d.k)) { toast(t('sync.denied'), 'bad'); return; }
@@ -3555,6 +3594,21 @@ hero.clear|Everything is on course. No document expires in the next 30 days.|ك�
 g.fleet|Fleet readiness|جاهزية الأسطول
 g.compliance|Compliance|الامتثال
 g.target|Target reached|تحقيق المستهدف
+g.monAch|Month achievement|تحقيق الشهر
+g.dayAch|Day achievement|تحقيق اليوم
+exec.period|{a} – {b}|من {a} إلى {b}
+exec.asOf|{t}|{t}
+exec.nowLine|As of now · {t}|حتى الآن · {t}
+exec.perfLine|Performance {p} · newest HungerStation report {d} · {n} couriers worked|الأداء {p} · آخر تقرير هنقرستيشن {d} · {n} مندوب اشتغلوا
+exec.noHsMonth|Performance {p} · no HungerStation report this month yet|الأداء {p} · لا يوجد تقرير هنقرستيشن لهذا الشهر بعد
+exec.noHs|No HungerStation report this month yet|لا يوجد تقرير هنقرستيشن لهذا الشهر بعد
+exec.perfHead|Performance: {p}|الأداء: {p}
+exec.nowHead|As of now|الوضع حتى الآن
+exec.lastHs|Newest HungerStation report in the period: {d}. Month = orders since the 1st ÷ monthly target; day = orders per worked day ÷ (target ÷ 25); averaged over couriers who worked.|آخر تقرير هنقرستيشن في الفترة: {d}. تحقيق الشهر = طلبات المندوب من أول الشهر ÷ المستهدف الشهري، وتحقيق اليوم = طلباته لكل يوم عمل ÷ (المستهدف ÷ 25)، والمتوسط على المناديب الذين اشتغلوا.
+exec.ridersWorked|Couriers who worked|المناديب الذين اشتغلوا
+exec.amtApproved|Approved amount|المبلغ المعتمد
+exec.amtPending|Pending amount|المبلغ المعلّق
+exec.issued|issued {t}|صدر في {t}
 kpi.emps|Employees|الموظفون
 kpi.fleet|Vehicles ready|المركبات الجاهزة
 kpi.pending|Pending approvals|موافقات معلقة
