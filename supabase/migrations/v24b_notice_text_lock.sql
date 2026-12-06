@@ -1,4 +1,4 @@
--- v24b (waiting for the owner's approval, not applied): nobody changes the reason of a notice once it is issued,
+-- v24b (approved by the owner and applied on 2026-12-06): nobody changes the reason of a notice once it is issued,
 -- and the English copy is added once, by HR. Today the employee named in a pending notice could rewrite its text through the API.
 create or replace function public.guard_notice_text()
 returns trigger language plpgsql security definer set search_path = public as $$

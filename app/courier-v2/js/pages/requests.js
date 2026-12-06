@@ -12,7 +12,7 @@ const tone = s => (s === 'approved' || s === 'done' || s === 'closed' ? 'ok' : s
 const MAX_FILE = 10 * 1024 * 1024;
 
 function reqRow(r) {
-  const meta = [r.id, r.type === 'leave' && r.days ? t('f.daysN', { n: r.days }) : '', r.amount ? sar(r.amount) : '', r.type === 'notice' && r.noticeKind ? t('notice.' + r.noticeKind) : '', r.type === 'notice' && Number(r.deduct) > 0 ? sar(r.deduct) : ''].filter(Boolean).join(' · ');
+  const meta = [r.id, r.type === 'leave' && r.days ? t('f.daysN', { n: r.days }) : '', r.amount ? sar(r.amount) : '', r.type === 'notice' && r.noticeKind ? t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning')) : '', r.type === 'notice' && Number(r.deduct) > 0 ? sar(r.deduct) : ''].filter(Boolean).join(' · ');
   const pay = r.pay && r.pay.status === 'sent' ? `<span class="chip y">${esc(t('pay.confirm'))}</span>` : '';
   return `<button type="button" class="item" data-act="reqDetail" data-id="${esc(r.id)}">
     <span class="item-ic">${ic(TYPE_IC[r.type] || 'file')}</span>
@@ -169,7 +169,7 @@ export function reqDetail(id) {
   if (r.type === 'leave') rows.push(kv(t('rd.period'), `${t('lk.' + r.leaveKind)} · ${fmtDate(r.fromDate)} → ${fmtDate(r.to)} (${t('f.daysN', { n: r.days })})`));
   if (r.amount) rows.push(kv(t('rd.amount'), sar(r.amount)));
   if (r.type === 'notice') {
-    rows.push(kv(t('rd.kind'), t('notice.' + (r.noticeKind === 'deduction' ? 'deduction' : 'warning'))));
+    rows.push(kv(t('rd.kind'), t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning'))));
     if (Number(r.deduct) > 0) rows.push(kv(t('rd.deduct'), sar(r.deduct)), kv(t('rd.dedState'), r.ded ? (r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')) : t('ded.waiting')));
   }
   if (r.type === 'advance' && r.ded) rows.push(kv(t('rd.dedState'), r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')));

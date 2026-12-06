@@ -37,6 +37,25 @@ with sync_playwright() as p:
     pg.fill('#modalRoot textarea', 'Repeated absence'); pg.click('#modalRoot button[type="submit"]'); pg.wait_for_timeout(400)
     h = pg.evaluate("() => { const h = LAST_PRINT; document.getElementById('pvov')?.remove(); return h; }")
     check('then prints the English copy with it, and keeps it', 'Repeated absence' in h and 'غياب متكرر' not in h and pg.evaluate("() => DB.requests.find(x => x.id === 'REQ-9901').detailsEn") == 'Repeated absence')
+    # the real shape of a deduction notice (REQ-0010): a "warning" with 600 SAR deducted, approved by the CEO then HR
+    pg.evaluate("() => A_.addEmp()"); pg.wait_for_timeout(300)
+    check('the employee form has an optional "name in English" field', pg.locator('#f-nameEn').count() == 1 and 'الاسم بالإنجليزي' in pg.inner_text('#modalRoot'))
+    pg.evaluate("() => closeModal()")
+    txt = pg.evaluate(r'''() => {
+      const e = DB.employees.find(x => x.id === 'E-901'); e.nameEn = 'Test Courier';
+      if (!DB.employees.find(x => x.id === 'E-903')) DB.employees.push({ id: 'E-903', name: 'علي احمد', nameEn: 'Ali Ahmed', job: 'مدير الموارد البشرية', dept: 'hr', annual: 21 });
+      const r = { id: 'REQ-9910', type: 'notice', status: 'approved', date: '2026-12-05', files: [], from: 'المدير التنفيذي', empId: 'E-901', subjectName: 'مندوب تجريبي', details: 'خصم تعثر', detailsEn: 'Deduction for default', noticeKind: 'warning', deduct: 600,
+        ded: { at: '2026-12-05', by: 'ceo', month: '2026-12', amount: 600, status: 'done' }, workflow: [{ at: '2026-12-04', by: 'ceo', auto: true, role: 'ceo', status: 'done' }, { at: '2026-12-05', by: 'علي احمد', role: 'hrx', status: 'done' }] };
+      DB.requests.push(r);
+      const txt = l => { const d = document.createElement('div'); d.innerHTML = withLang(l, () => noticeFormHTML(r)).replace(/<style[\s\S]*?<\/style>/g, ''); return d.textContent.replace(/\s+/g, ' '); };
+      return { en: txt('en'), ar: txt('ar') }; }''')
+    import re
+    arab = re.findall(r'[؀-ۿ]+', txt['en'])
+    latin = [w for w in re.findall(r'[A-Za-z]{2,}', txt['ar']) if w not in ('oceanrise', 'PL', 'LOGISTICS', 'Logistics', 'REQ')]
+    check('English deduction notice has no Arabic left (name, reason, job, issuer, approvers)', not arab, ' '.join(arab))
+    check('English copy: title "Deduction notice", Test Courier, Ali Ahmed, 600 SAR', all(x in txt['en'] for x in ['Deduction notice', 'Test Courier', 'Ali Ahmed', '600', 'Deduction for default', 'including a deduction of 600']))
+    check('Arabic deduction notice has no English left', not latin, ' '.join(latin))
+    check('Arabic copy: إشعار خصم, the Arabic name and reason', all(x in txt['ar'] for x in ['إشعار خصم', 'مندوب تجريبي', 'خصم تعثر', 'علي احمد', 'المدير التنفيذي']))
     check('no page errors', not errs, errs[:3])
     b.close()
 srv.shutdown()

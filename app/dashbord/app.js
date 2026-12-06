@@ -512,7 +512,7 @@ function reqMeta(r) {
   if (r.subjectName) meta.push(`${ic('user')}${esc(r.subjectName)}`);
   if (r.refLabel) meta.push(`${ic('shield')}${esc(r.refLabel)}`);
   if (r.count) meta.push(`${ic('users')}${esc(t('hire.countN', { n: r.count }))}`);
-  if (r.noticeKind) meta.push(`${ic('bell')}${esc(t('notice.' + r.noticeKind))}${r.deduct ? ' · ' + SAR(r.deduct) : ''}`);
+  if (r.noticeKind) meta.push(`${ic('bell')}${esc(t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning')))}${r.deduct ? ' · ' + SAR(r.deduct) : ''}`);
   if (r.ded) meta.push(dedChip(r));
   if (r.dept) meta.push(`${ic('layout')}${esc(t('dept.' + r.dept))}`);
   if ((r.files || []).length) meta.push(`${ic('paperclip')}${r.files.length}`);
@@ -541,7 +541,7 @@ A_.reqDetail = d => {
   if (r.vendor) kv.push([t('req.vendor'), r.vendor]);
   if (r.holderName) kv.push([t('req.holder'), r.holderName]);
   if (r.category) kv.push([t('exp.cat'), t('ecat.' + r.category)]);
-  if (r.type === 'notice') { kv.push([t('req.subject'), `${r.subjectName || '—'} (${r.empId || '—'})`], [t('notice.kind'), t('notice.' + r.noticeKind)], [t('notice.deduct'), Number(r.deduct) > 0 ? SAR(r.deduct) : '—']); if (r.ded) kv.push([t('ded.state'), dedChip(r), true]); }
+  if (r.type === 'notice') { kv.push([t('req.subject'), `${r.subjectName || '—'} (${r.empId || '—'})`], [t('notice.kind'), t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning'))], [t('notice.deduct'), Number(r.deduct) > 0 ? SAR(r.deduct) : '—']); if (r.ded) kv.push([t('ded.state'), dedChip(r), true]); }
   if (r.items) kv.push([t('req.items'), `<span style="white-space:pre-line">${esc(r.items)}</span>`, true]);
   if (r.type === 'task' && r.assignee) kv.push([t('task.assignee'), r.assignee]);
   if (r.assignedName) kv.push([t('req.assigned'), r.assignedName]);
@@ -773,6 +773,7 @@ function empForm(id) {
   const f = [
     { section: t('emp.secPersonal'), desc: t('emp.secPersonalD'), icon: 'user', tone: 't-cy' },
     { id: 'name', label: t('emp.name'), req: true, value: e.name, wide: true },
+    { id: 'nameEn', label: t('emp.nameEn'), value: e.nameEn, wide: true, hint: t('emp.nameEnH') },
     { id: 'nationality', label: t('emp.nat'), type: 'select', req: true, opts: [['non', t('emp.nat.non')], ['sa', t('emp.nat.sa')]], value: e.nationality || 'non' },
     ...(id ? [] : [{ id: 'kind', label: t('emp.kind'), type: 'select', req: true, opts: [['courier', t('emp.kind.courier')], ['staff', t('emp.kind.staff')]], value: 'courier', hint: t('emp.kindH') }]),
     { id: 'phone', label: t('emp.phone'), type: 'tel', value: e.phone, ph: '05XXXXXXXX' }, { id: 'email', label: t('emp.email'), type: 'email', value: e.email },
@@ -2783,7 +2784,7 @@ frp.emptyD|Confirmed payments and settlements appear here.|المدفوعات و
    The database writes r.ded = { status: 'due', amount, at } on the last approval; finance marks it 'done' with the payroll month.
    Operations can see notices and deductions but never approve, reject or delegate them. */
 const dedReqs = () => DB.requests.filter(r => ['notice', 'advance'].includes(r.type) && r.status === 'approved' && r.ded && Number(r.ded.amount) > 0);
-const dedKind = r => r.type === 'advance' ? t('rtype.advance') : t('notice.' + r.noticeKind);
+const dedKind = r => r.type === 'advance' ? t('rtype.advance') : t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning'));
 const dedWho = r => r.subjectName || claimantOfReq(r).name;
 const dedChip = r => !r.ded ? '' : r.ded.status === 'done' ? chip(t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : ''), 'ok') : chip(t('ded.due'), 'warn');
 const monthKey = (d, k) => { const x = new Date(d.getFullYear(), d.getMonth() + k, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
@@ -2817,19 +2818,20 @@ function empDedHTML(e) {
 /* print in a chosen language (Arabic or English), whatever the dashboard language is */
 function withLang(l, fn) { const old = LANG; LANG = l === 'ar' ? 'ar' : 'en'; try { return fn(); } finally { LANG = old; } }
 function noticeFormHTML(r) {
-  const e = emp(r.empId), kind = r.noticeKind === 'deduction' ? 'deduction' : 'warning', amt = Number(r.deduct) || 0;
+  /* a notice that deducts from the salary is a deduction notice, whatever type was picked */
+  const e = emp(r.empId), amt = Number(r.deduct) || 0, kind = r.noticeKind === 'deduction' || amt > 0 ? 'deduction' : 'warning';
   const info = [[t('req.id'), r.id], [t('req.date'), fmtDate(r.date)], [t('notice.kind'), t('notice.' + kind)], [t('req.status'), t('st.' + r.status)]];
-  const who = [[t('nf.name'), r.subjectName || (e && e.name) || '—'], [t('print.empNo'), r.empId || '—'], [t('emp.job'), e ? trLabel(e.job) : '—'], [t('emp.dept'), e && e.dept ? t('dept.' + e.dept) : '—']];
+  const who = [[t('nf.name'), (LANG === 'en' && e && e.nameEn) || r.subjectName || (e && e.name) || '—'], [t('print.empNo'), r.empId || '—'], [t('emp.job'), e ? trLabel(e.job) : '—'], [t('emp.dept'), e && e.dept ? t('dept.' + e.dept) : '—']];
   const ded = amt > 0 ? [[t('notice.deduct'), SAR(money(amt))], [t('ded.state'), r.ded ? (r.ded.status === 'done' ? `${t('ded.done')}${r.ded.month ? ' · ' + r.ded.month : ''}` : t('ded.due')) : t('ded.waiting')]] : null;
   const body = `<h2>${esc(t('nf.info'))}</h2>${kvRows(info)}
     <h2>${esc(t('nf.employee'))}</h2>${kvRows(who)}
     ${ded ? `<h2>${esc(t('nf.deduction'))}</h2>${kvRows(ded)}` : ''}
     <h2>${esc(t('nf.reason'))}</h2><div class="box" dir="${LANG === 'en' && r.detailsEn ? 'ltr' : 'auto'}">${esc((LANG === 'en' && r.detailsEn) || r.details || '—')}</div>
-    <h2>${esc(t('nf.issued'))}</h2>${kvRows([[t('nf.issuedBy'), trLabel(r.from)], [t('req.date'), fmtDate(r.date)]])}
+    <h2>${esc(t('nf.issued'))}</h2>${kvRows([[t('nf.issuedBy'), personTxt(r.from)], [t('req.date'), fmtDate(r.date)]])}
     ${pathTable(r)}
     <h2>${esc(t('nf.ackT'))}</h2><div class="box">${esc(t(amt > 0 ? 'nf.ackDed' : 'nf.ack', { a: SAR(money(amt)) }))}</div>
     ${sigBoxes([t('nf.empSign'), t('wf.hrx'), t('wf.ceo')])}`;
-  return docHTML({ title: t('nf.title.' + kind), ref: r.id, sub: r.subjectName || '', body });
+  return docHTML({ title: t('nf.title.' + kind), ref: r.id, sub: who[0][1] === '—' ? '' : who[0][1], body });
 }
 /* the English copy prints the English reason; a notice saved before that field existed asks for it once (HR only) */
 A_.printNotice = d => {
@@ -2856,6 +2858,13 @@ A_.printNotice = d => {
 const ROLE_TXT = [['المدير التنفيذي', 'CEO'], ['مدير الموارد البشرية', 'HR manager'], ['مسؤول شؤون الموظفين', 'Personnel officer'], ['مسؤول العلاقات الحكومية', 'Government relations officer'],
   ['مدير العمليات', 'Operations manager'], ['مشرف العمليات', 'Operations supervisor'], ['مدير الأسطول', 'Fleet manager'], ['مشرف الأسطول', 'Fleet supervisor'], ['مدير المالية', 'Finance manager'],
   ['المسؤول المالي', 'Finance officer'], ['المحاسب', 'Accountant'], ['أمين الصندوق', 'Cashier'], ['الموظف', 'Employee'], ['المندوب', 'Courier'], ['مندوب', 'Courier'], ['مندوب توصيل', 'Delivery courier'], ['سائق', 'Driver']];
+/* a person's name in the copy's language: the English name from the employee record when it has one */
+function personTxt(v) {
+  const s2 = String(v ?? '').trim(); if (!s2) return v;
+  const tr = trLabel(s2); if (tr !== s2) return tr;
+  if (LANG === 'en') { const e = DB.employees.find(x => x.name === s2 && x.nameEn); if (e) return e.nameEn; }
+  return s2;
+}
 function trLabel(v) {
   const s2 = String(v ?? '').trim(); if (!s2) return v;
   const hit = ROLE_TXT.find(([a, en]) => s2 === a || s2.toLowerCase() === en.toLowerCase());
@@ -2886,6 +2895,8 @@ nf.employee|Employee|بيانات الموظف
 nf.name|Name|الاسم
 nf.deduction|Deduction|الخصم
 nf.reason|Reason|السبب
+emp.nameEn|Name in English|الاسم بالإنجليزي
+emp.nameEnH|Used on English printouts|يُستخدم في المطبوعات الإنجليزية
 notice.reasonEn|Reason in English|السبب بالإنجليزي
 notice.reasonEnHint|Printed on the English copy and shown to employees whose app is in English|يُطبع في النسخة الإنجليزية ويظهر للموظف اللي تطبيقه بالإنجليزي
 notice.reasonEnReq|Write the reason in English too|اكتب السبب بالإنجليزي أيضاً
@@ -2987,7 +2998,7 @@ const stTone = s => (['approved', 'done', 'closed'].includes(s) ? 'ok' : ['rejec
 const filesList = fs => (fs && fs.length ? `<table class="list"><thead><tr><th>${esc(t('print.file'))}</th><th>${esc(t('print.kind'))}</th><th>${esc(t('print.size'))}</th></tr></thead><tbody>${fs.map(f => `<tr><td>${esc(f.name)}</td><td>${esc(f.kind && f.kind !== 'attach' ? t('fk.' + f.kind) : t('fk.attach'))}</td><td>${esc(fmtSize(f.size))}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${esc(t('print.none'))}</div>`);
 function pathTable(r) {
   const wf = r.workflow || []; if (!wf.length) return '';
-  return `<h2>${esc(t('req.flow'))}</h2><table class="list"><thead><tr><th>#</th><th>${esc(t('print.step'))}</th><th>${esc(t('print.approver'))}</th><th>${esc(t('docs.status'))}</th><th>${esc(t('req.date'))}</th><th>${esc(t('req.note'))}</th></tr></thead><tbody>${wf.map((w, i) => `<tr><td>${i + 1}</td><td>${esc(t('wf.' + w.role))}</td><td>${esc(dash(w.by))}</td><td>${w.status === 'done' ? pill(t('wfs.done'), 'ok') : w.status === 'rejected' ? pill(t('wfs.rejected'), 'bad') : pill(t('wfs.' + w.status), 'warn')}</td><td>${esc(w.at ? fmtDate(w.at) : '—')}</td><td>${esc(dash(w.note))}</td></tr>`).join('')}</tbody></table>`;
+  return `<h2>${esc(t('req.flow'))}</h2><table class="list"><thead><tr><th>#</th><th>${esc(t('print.step'))}</th><th>${esc(t('print.approver'))}</th><th>${esc(t('docs.status'))}</th><th>${esc(t('req.date'))}</th><th>${esc(t('req.note'))}</th></tr></thead><tbody>${wf.map((w, i) => `<tr><td>${i + 1}</td><td>${esc(t('wf.' + w.role))}</td><td>${esc(dash(personTxt(w.by)))}</td><td>${w.status === 'done' ? pill(t('wfs.done'), 'ok') : w.status === 'rejected' ? pill(t('wfs.rejected'), 'bad') : pill(t('wfs.' + w.status), 'warn')}</td><td>${esc(w.at ? fmtDate(w.at) : '—')}</td><td>${esc(dash(w.note))}</td></tr>`).join('')}</tbody></table>`;
 }
 const sigBoxes = labels => `<div class="sig" style="--n:${labels.length}">${labels.map(l => `<div><b>${esc(l)}</b><small>${esc(t('print.nameSign'))}</small><i></i><u>${esc(t('print.dateLine'))}</u></div>`).join('')}</div>`;
 

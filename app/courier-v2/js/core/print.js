@@ -28,8 +28,9 @@ export const reasonOf = r => (lang() === 'en' && r.detailsEn) || r.details;
 const kv = rows => `<table class="nd-kv">${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td dir="auto">${esc(v ?? '—')}</td></tr>`).join('')}</table>`;
 
 export function noticeDoc(r) {
-  const kind = r.noticeKind === 'deduction' ? 'deduction' : 'warning';
+  /* a notice that deducts from the salary is a deduction notice, whatever type was picked */
   const amt = Number(r.deduct) || 0;
+  const kind = r.noticeKind === 'deduction' || amt > 0 ? 'deduction' : 'warning';
   const e = S.emp && S.emp.id === r.empId ? S.emp : null;
   const ded = r.ded ? (r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')) : t('ded.waiting');
   const flow = (r.workflow || []).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(t('wf.' + w.role))}</td><td dir="auto">${esc(trLabel(w.by) || '—')}</td><td>${esc(t('wfs.' + w.status))}</td><td>${esc(w.at ? fmtDate(w.at) : '—')}</td></tr>`).join('');
@@ -38,7 +39,7 @@ export function noticeDoc(r) {
     <header class="nd-head"><img src="icons/logo-print.png" alt="oceanrise"><div class="nd-wm" dir="ltr"><b>ocean<em>rise</em></b><small>3PL LOGISTICS</small></div>
       <div class="nd-title"><h1>${esc(t('nf.title.' + kind))}</h1><span class="nd-ref" dir="ltr">${esc(r.id)}</span></div></header>
     <h2>${esc(t('nf.info'))}</h2>${kv([[t('nf.ref'), r.id], [t('nf.date'), fmtDate(r.date)], [t('rd.kind'), t('notice.' + kind)], [t('nf.status'), t('st.' + r.status)]])}
-    <h2>${esc(t('nf.employee'))}</h2>${kv([[t('nf.name'), r.subjectName || (e && e.name) || '—'], [t('nf.empNo'), r.empId || '—'], [t('nf.job'), trLabel(e && e.job) || '—']])}
+    <h2>${esc(t('nf.employee'))}</h2>${kv([[t('nf.name'), (lang() === 'en' && e && e.nameEn) || r.subjectName || (e && e.name) || '—'], [t('nf.empNo'), r.empId || '—'], [t('nf.job'), trLabel(e && e.job) || '—']])}
     ${amt > 0 ? `<h2>${esc(t('nf.deduction'))}</h2>${kv([[t('rd.deduct'), sar(amt)], [t('rd.dedState'), ded]])}` : ''}
     <h2>${esc(t('nf.reason'))}</h2><div class="nd-box" dir="auto">${esc(reasonOf(r) || '—')}</div>
     <h2>${esc(t('nf.issuedBy'))}</h2>${kv([[t('nf.issuedBy'), trLabel(r.from) || '—'], [t('nf.date'), fmtDate(r.date)]])}
