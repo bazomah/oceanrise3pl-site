@@ -273,9 +273,13 @@ with sync_playwright() as p:
         page.click('[data-act="noticePrint"]'); page.wait_for_selector('#nd-view .nd')
         doc = page.inner_text('#nd-view .nd')
         other = 'Deduction notice' if lang == 'ar' else 'إشعار خصم'
+        check(f'[{lang}] the employee name is in the app language', ('مندوب تجريبي' in doc and 'Test Courier' not in doc) if lang == 'ar' else ('Test Courier' in doc and 'مندوب تجريبي' not in doc))
+        check(f'[{lang}] a warning that deducts from the salary prints as a deduction notice', title in doc)
+        check(f'[{lang}] the reason is in the app language', ('غياب متكرر' in doc and 'Repeated absence' not in doc) if lang == 'ar' else ('Repeated absence' in doc and 'غياب متكرر' not in doc))
+        check(f'[{lang}] details sheet shows the reason in the app language', ('غياب متكرر' in sheet) if lang == 'ar' else ('Repeated absence' in sheet and 'غياب متكرر' not in sheet))
         check(f'[{lang}] printed notice is fully in the app language', title in doc and amount in doc and ack in doc and other not in doc and page.evaluate("document.querySelector('#nd-view .nd').dir") == ('rtl' if lang == 'ar' else 'ltr'))
         if lang == 'en':
-            check('[en] job title and issuer shown in English, reason kept as written', 'Delivery courier' in doc and 'HR manager' in doc and 'مندوب توصيل' not in doc and 'مدير الموارد البشرية' not in doc, doc[:500])
+            check('[en] job title and issuer shown in English', 'Delivery courier' in doc and 'HR manager' in doc and 'مندوب توصيل' not in doc and 'مدير الموارد البشرية' not in doc, doc[:500])
         else:
             check('[ar] job title and issuer shown in Arabic', 'مندوب توصيل' in doc and 'مدير الموارد البشرية' in doc)
         page.emulate_media(media='print')

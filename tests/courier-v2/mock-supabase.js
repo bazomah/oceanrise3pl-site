@@ -4,12 +4,12 @@
   const calls = (window.__calls = []);
   const db = {
     profiles: [cfg.profile || { id: 'u-1', name: 'مندوب تجريبي', role: 'courier', status: 'active', emp_id: 'TEST-01', username: 'test-01', must_change: false }],
-    employees: [{ id: 'TEST-01', data: { id: 'TEST-01', name: 'مندوب تجريبي', job: 'مندوب توصيل', annual: 21, vehicleId: cfg.noVehicle ? '' : 'TV-01', iqamaExpiry: '2026-12-10', driverExpiry: '2026-11-20' } }],
+    employees: [{ id: 'TEST-01', data: { id: 'TEST-01', name: 'مندوب تجريبي', nameEn: 'Test Courier', job: 'مندوب توصيل', annual: 21, vehicleId: cfg.noVehicle ? '' : 'TV-01', iqamaExpiry: '2026-12-10', driverExpiry: '2026-11-20' } }],
     vehicles: [{ id: 'TV-01', data: { id: 'TV-01', type: 'هايلكس', plate: 'TEST 123', registrationExpiry: '2027-06-01', inspectionExpiry: '2026-12-25' } }],
     requests: [
       { id: 'REQ-0001', created_at: '2026-11-01', data: { id: 'REQ-0001', type: 'leave', status: 'approved', leaveKind: 'annual', days: 3, empId: 'TEST-01', date: '2026-11-01', fromDate: '2026-11-05', to: '2026-11-07', details: 'إجازة', workflow: [{ role: 'hrm', status: 'done', at: '2026-11-02' }] } },
       { id: 'REQ-0002', created_at: '2026-11-20', data: { id: 'REQ-0002', type: 'advance', status: 'approved', amount: 500, empId: 'TEST-01', date: '2026-11-20', details: 'سلفة', pay: { status: 'sent', method: 'transfer' }, workflow: [{ role: 'ceo', status: 'done', at: '2026-11-21' }, { role: 'fim', status: 'done', at: '2026-11-22' }] } },
-      ...(cfg.notice ? [{ id: 'REQ-0007', created_at: '2026-12-01', data: { id: 'REQ-0007', type: 'notice', status: 'approved', noticeKind: 'deduction', deduct: 300, empId: 'TEST-01', subjectName: 'مندوب تجريبي', from: 'مدير الموارد البشرية', date: '2026-12-01', details: 'غياب متكرر', ded: { status: 'due', amount: 300, at: '2026-12-02' },
+      ...(cfg.notice ? [{ id: 'REQ-0007', created_at: '2026-12-01', data: { id: 'REQ-0007', type: 'notice', status: 'approved', noticeKind: 'warning', deduct: 300, empId: 'TEST-01', subjectName: 'مندوب تجريبي', from: 'مدير الموارد البشرية', date: '2026-12-01', details: 'غياب متكرر', detailsEn: 'Repeated absence', ded: { status: 'due', amount: 300, at: '2026-12-02' },
         workflow: [{ role: 'hrx', status: 'done', by: 'مدير الموارد البشرية', at: '2026-12-01' }, { role: 'ceo', status: 'done', by: 'المدير التنفيذي', at: '2026-12-02' }] } }] : []),
       ...(cfg.custody ? [{ id: 'REQ-0009', created_at: '2026-12-03', data: { id: 'REQ-0009', type: 'custody', status: 'approved', amount: 400, empId: 'TEST-01', date: '2026-12-03', details: 'عهدة مشتريات', pay: { status: 'done', method: 'cash', amount: 400, voucher: { no: 'RV-00003', status: 'issued' } }, workflow: [{ role: 'ceo', status: 'done' }, { role: 'fim', status: 'done' }] } }] : []),
     ],
