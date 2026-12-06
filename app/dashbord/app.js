@@ -2014,7 +2014,7 @@ A_.hsFollowClose = d => openModal({
 /* ---------- today: the app now, and HungerStation's latest day (weakness 1) ---------- */
 const OPT = { key: '', data: null, busy: false };
 function optEnsure(force) {
-  const key = [SRV.on ? SRV.stamp : 'local', CUR, Math.floor(Date.now() / 120000)].join('|');
+  const key = [SRV.on ? SRV.stamp : 'local', CUR, Math.floor(Date.now() / 60000)].join('|');
   if (!force && (key === OPT.key || OPT.busy)) return;
   OPT.key = key;
   if (!SRV.on || !sb) { OPT.data = null; return; }
@@ -2022,6 +2022,8 @@ function optEnsure(force) {
   sb.rpc('ops_today').then(x => { OPT.busy = false; OPT.data = x.error ? null : x.data; setTimeout(render, 0); }, () => { OPT.busy = false; });
 }
 A_.optRefresh = () => { optEnsure(true); CASH.key = ''; };
+/* starting or ending a shift does not change the data stamp, so the open "today" screen asks again every minute */
+setInterval(() => { if (SRV.on && UI.page === 'ops' && (UI.tab.ops || 'today') === 'today' && !document.hidden) optEnsure(); }, 60000);
 function opsTodayHTML() {
   optEnsure(); cashEnsure();
   const d = OPT.data;
@@ -2031,7 +2033,7 @@ function opsTodayHTML() {
   const none = cs.filter(c => !c.shift && !c.leave), silent = inShift.filter(c => c.silent >= 30), ended = cs.filter(c => c.shift === 'ended');
   const yd = iso(new Date(pdate(d.today).getTime() - 864e5));
   const st = c => (c.shift === 'active' ? chip(t('opt.inShift', { t: hm(c.started) }), 'ok') : c.shift === 'ended' ? chip(t('opt.ended', { a: hm(c.started), b: hm(c.ended) }), 'info') : c.leave ? chip(t('opt.onLeave'), 'info') : chip(t('opt.notStarted'), 'bad'));
-  const nowRows = cs.slice().sort((a, b) => ((a.shift ? 2 : a.leave ? 1 : 0) - (b.shift ? 2 : b.leave ? 1 : 0)) || (a.name < b.name ? -1 : 1)).map(c => `<tr><td><div class="person">${avatar(c.name || '')}<div><b>${esc(c.name || '—')}</b><small class="mut" style="display:block">${esc(c.emp || '')}${c.rider ? ' · #' + esc(c.rider) : ''}</small></div></div></td><td>${st(c)}</td><td>${c.shift === 'active' ? (c.silent >= 30 ? chip(t('opt.silent', { n: c.silent }), 'bad') : `<span class="mut">${esc(c.loc_at ? hm(c.loc_at) : '—')}</span>`) : '—'}</td></tr>`).join('');
+  const nowRows = cs.slice().sort((a, b) => ((a.shift ? 2 : a.leave ? 1 : 0) - (b.shift ? 2 : b.leave ? 1 : 0)) || (a.name < b.name ? -1 : 1)).map(c => `<tr><td><div class="person">${avatar(c.name || '')}<div><b>${esc(c.name || '—')}</b>${c.test ? ' ' + chip(t('opt.test'), 'info') : ''}<small class="mut" style="display:block">${esc(c.emp || '')}${c.rider ? ' · #' + esc(c.rider) : ''}</small></div></div></td><td>${st(c)}</td><td>${c.shift === 'active' ? (c.silent >= 30 ? chip(t('opt.silent', { n: c.silent }), 'bad') : `<span class="mut">${esc(c.loc_at && c.loc_at >= c.started ? hm(c.loc_at) : '—')}</span>`) : '—'}</td></tr>`).join('');
   const byR = new Map((d.hs || []).map(x => [x.rider, x])), late = (d.hs || []).filter(x => x.no_shows || x.lost_h || x.app_h === undefined || Math.abs((x.app_h || 0) - (x.actual_h || 0)) >= HDIFF_WARN);
   const hsRows = late.map(x => { const df = x.app_h !== undefined ? r2(x.app_h - (x.actual_h || 0)) : undefined; return `<tr class="clk" data-act="hsRider" data-r="${esc(x.rider)}" style="cursor:pointer"><td><b>${esc(riderName(x.rider))}</b><small class="mut" style="display:block">#${esc(x.rider)}</small></td><td>${x.no_shows ? chip(nf(x.no_shows), 'bad') : '0'}</td><td>${x.lost_h ? chip(n2(x.lost_h), 'warn') : '0'}</td><td>${n2(x.planned_h)}</td><td>${n2(x.actual_h)}</td><td>${n2(x.app_h)}</td><td>${df !== undefined ? `<b dir="ltr" style="color:${Math.abs(df) >= HDIFF_WARN ? 'var(--bad)' : 'var(--ok)'}">${df > 0 ? '+' : ''}${nf(df)}</b>` : chip(t('opt.noApp'), 'warn')}</td><td>${n2(x.completed)}</td></tr>`; }).join('');
   const hsCardHTML = card(chead(d.hs_date ? t('opt.hsDay', { d: fmtDate(d.hs_date) }) : t('opt.hsNone'), t('opt.hsDaySub', { n: late.length, all: (d.hs || []).length, h: HDIFF_WARN }), d.hs_date && d.hs_date !== yd ? chip(t('opt.notYday'), 'warn') : '')
@@ -2076,6 +2078,7 @@ opt.offD|The today screen reads the app shifts and locations, which live on the 
 opt.todayIs|Today {d} · Riyadh time|اليوم {d} · بتوقيت الرياض
 opt.refresh|Refresh|تحديث
 opt.couriers|Active couriers|المناديب النشطون
+opt.test|Test|تجربة
 opt.asOf|as of {t}|حتى الساعة {t}
 opt.nowIn|In a shift now|في الشفت الآن
 opt.endedN|{n} ended their shift today|{n} أنهوا شفتهم اليوم

@@ -26,7 +26,7 @@
       viol: [{ r: '555', d: '2026-12-02', k: 'x1', i: 'تأخير في الاستلام', a: 'تنبيه المندوب', ...(S.closed['555|2026-12-02|x1'] || {}) }].sort((a, b) => !!a.closed - !!b.closed) }),
     ops_today: () => ok({ today: '2026-12-05', hs_date: '2026-12-04', now: '2026-12-05T09:00:00Z',
       couriers: [
-        { uid: 'c1', emp: 'E-555', name: 'سعيد المندوب', rider: '555', shift: 'active', started: '2026-12-05T05:00:00Z', silent: 45 },
+        { uid: 'c1', emp: 'E-555', name: 'سعيد المندوب', rider: '555', shift: 'active', started: '2026-12-05T05:00:00Z', silent: 45, test: true, loc_at: '2026-12-04T20:00:00Z' },
         { uid: 'c2', emp: 'E-111', name: 'خالد المندوب', rider: '111', leave: true },
         { uid: 'c3', emp: 'E-333', name: 'ماجد المندوب', rider: '333' }
       ],
