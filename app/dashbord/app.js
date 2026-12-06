@@ -5267,13 +5267,13 @@ const LT_PAPER_CSS = `
 .lp .psig small{display:block;color:#6b7c93;font-size:9pt}
 .lp .pby b{display:block;font-size:11pt}.lp .pby span{display:block;color:#516479;font-size:9.5pt}
 .lp .psg{flex:1;max-width:66mm;text-align:center}.lp .psg i{display:block;border-top:1px solid #8aa0b5;margin-top:4px}
-.lp .psg .simg{height:16mm;display:flex;align-items:flex-end;justify-content:center}.lp .psg .simg img{max-height:16mm;max-width:60mm;object-fit:contain}
+.lp .psg .simg{height:28mm;display:flex;align-items:flex-end;justify-content:center}.lp .psg .simg img{max-height:28mm;max-width:66mm;object-fit:contain;mix-blend-mode:multiply}
 .lp .psg b{display:block;font-size:11pt;margin-top:4px}.lp .psg span{display:block;color:#516479;font-size:9.5pt}
 .lp .pst{width:30mm;height:30mm;border:1.5px dashed #b9cde0;border-radius:50%;display:grid;place-items:center;text-align:center;color:#9aaec2;font-size:8.5pt;flex-shrink:0}
 .lp .pst.has{border:0}.lp .pst img{width:30mm;height:30mm;object-fit:contain}
 .lp .pceo{width:54mm;text-align:center;flex-shrink:0}.lp .pceo i{display:block;border-top:1px solid #8aa0b5;margin-top:2px}
 .lp .pceo .pci{position:relative;height:31mm}.lp .pceo .pci .st{position:absolute;inset:0;margin:auto;width:31mm;height:31mm;object-fit:contain;opacity:.9}
-.lp .pceo .pci .cs{position:absolute;inset-inline:0;bottom:1mm;margin:auto;max-height:17mm;max-width:50mm;object-fit:contain;z-index:1}
+.lp .pceo .pci .cs{position:absolute;inset-inline:0;bottom:1mm;margin:auto;max-height:27mm;max-width:54mm;object-fit:contain;z-index:1;mix-blend-mode:multiply}
 .lp .pceo b{display:block;font-size:11pt;margin-top:4px}.lp .pceo span{display:block;color:#516479;font-size:9.5pt}
 .lp .pfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #d6e4f0;font-size:8pt;line-height:1.5;color:#6b7c93}
 .lp .pwmk{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;font:900 90pt/1 "Sora",Arial,sans-serif;color:rgba(192,57,43,.08);transform:rotate(-24deg)}
