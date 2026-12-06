@@ -123,7 +123,7 @@ export async function upload(bucket, path, file, type, metadata) {
 /* ---------- notifications ---------- */
 export async function inbox(uid) {
   const r = await sb.from('notification_recipients')
-    .select('notification_id,read_at,created_at,notifications(id,title,body,kind,created_at,sender_name,ref_type,ref_id)')
+    .select('notification_id,read_at,created_at,notifications(id,title,body,kind,created_at,sender_name,ref_type,ref_id,meta)')
     .eq('user_id', uid).order('created_at', { ascending: false }).limit(200);
   if (r.error) throw r.error;
   return (r.data || []).filter(x => x.notifications).map(x => ({ ...x.notifications, read_at: x.read_at }));

@@ -92,7 +92,7 @@ const D = {
 
     'nt.title': 'الإشعارات', 'nt.sub': 'رسائل الإدارة إليك. اضغط على الإشعار لقراءته.', 'nt.unread': '{n} غير مقروء', 'nt.allRead': 'جميعها مقروءة', 'nt.readAll': 'تحديد الكل كمقروء',
     'nt.empty': 'لم تصلك إشعارات حتى الآن.', 'nt.loading': 'جارٍ التحميل…', 'nt.from': 'من', 'nt.now': 'الآن', 'nt.min': 'قبل {n} دقيقة', 'nt.hour': 'قبل {n} ساعة', 'nt.day': 'قبل {n} يوم',
-    'nk.circular': 'تعميم', 'nk.admin': 'إداري', 'nk.general': 'عام', 'nk.task_new': 'مهمة جديدة', 'nk.task_update': 'تحديث مهمة', 'nk.schedule': 'جدول', 'nk.loc_stale': 'تنبيه الموقع',
+    'nk.circular': 'تعميم', 'nk.admin': 'إداري', 'nk.general': 'عام', 'nk.task_new': 'مهمة جديدة', 'nk.task_update': 'تحديث مهمة', 'nk.schedule': 'جدول', 'nk.loc_stale': 'تنبيه الموقع', 'nk.cash_limit': 'تنبيه النقد', 'nk.request_update': 'رد على طلب', 'nk.notice': 'إنذار أو خصم', 'nk.maint_update': 'بلاغ صيانة',
 
     'al.title': 'التنبيهات', 'al.sub': 'مواعيد الوثائق والمركبة والأمور التي تحتاج إلى انتباهك.', 'al.expired': 'منتهي أو عاجل', 'al.soon': 'ينتهي قريبًا', 'al.empty': 'لا توجد تنبيهات حاليًا. كل شيء سليم.',
     'al.expiredOn': 'انتهت في {d}', 'al.expiresOn': 'تنتهي في {d}', 'al.inDays': 'بعد {n} يوم', 'al.today': 'اليوم', 'al.ago': 'منتهية',
@@ -195,7 +195,7 @@ const D = {
 
     'nt.title': 'Notifications', 'nt.sub': 'Messages from management. Tap one to read it.', 'nt.unread': '{n} unread', 'nt.allRead': 'All read', 'nt.readAll': 'Mark all as read',
     'nt.empty': 'No notifications yet.', 'nt.loading': 'Loading…', 'nt.from': 'From', 'nt.now': 'now', 'nt.min': '{n} min ago', 'nt.hour': '{n} h ago', 'nt.day': '{n} days ago',
-    'nk.circular': 'Circular', 'nk.admin': 'Admin', 'nk.general': 'General', 'nk.task_new': 'New task', 'nk.task_update': 'Task update', 'nk.schedule': 'Schedule', 'nk.loc_stale': 'Location reminder',
+    'nk.circular': 'Circular', 'nk.admin': 'Admin', 'nk.general': 'General', 'nk.task_new': 'New task', 'nk.task_update': 'Task update', 'nk.schedule': 'Schedule', 'nk.loc_stale': 'Location reminder', 'nk.cash_limit': 'Cash reminder', 'nk.request_update': 'Request answer', 'nk.notice': 'Warning or deduction', 'nk.maint_update': 'Maintenance report',
 
     'al.title': 'Alerts', 'al.sub': 'Document and vehicle dates, and things that need you.', 'al.expired': 'Expired or urgent', 'al.soon': 'Expiring soon', 'al.empty': 'No alerts right now. All good.',
     'al.expiredOn': 'Expired on {d}', 'al.expiresOn': 'Expires on {d}', 'al.inDays': 'in {n} days', 'al.today': 'today', 'al.ago': 'expired',
@@ -218,6 +218,11 @@ export function setLang(l) {
   LANG = l === 'en' ? 'en' : 'ar';
   try { localStorage.setItem('or_cv2_lang', LANG); } catch (e) {}
   applyDir();
+  shareLang();
+}
+/* the service worker shows phone notifications in the app's language; it cannot read localStorage, so the app keeps a copy in Cache Storage */
+export function shareLang() {
+  try { if (self.caches) caches.open('or-cv2-prefs').then(c => c.put('/__lang', new Response(LANG))).catch(() => {}); } catch (e) {}
 }
 export function applyDir() {
   const h = document.documentElement;
