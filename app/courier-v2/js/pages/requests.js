@@ -5,7 +5,7 @@ import { CONFIG } from '../config.js';
 import { t, fmtDate, sar } from '../core/i18n.js';
 import { $, esc, today, daysBetween, uid12 } from '../core/util.js';
 import { ic, chip, empty, toast, openSheet, closeSheet, setBusy } from '../core/ui.js';
-import { openNotice } from '../core/print.js';
+import { openNotice, reasonOf } from '../core/print.js';
 
 const TYPE_IC = { leave: 'calendar', advance: 'receipt', custody: 'briefcase', general: 'file', balance: 'calendar', parts: 'wrench', custody_maint: 'wallet', expense: 'receipt', notice: 'bell', iqama_renew: 'file', license_renew: 'file', hire_courier: 'file' };
 const tone = s => (s === 'approved' || s === 'done' || s === 'closed' ? 'ok' : s === 'rejected' || s === 'declined' ? 'bad' : 'warn');
@@ -173,7 +173,7 @@ export function reqDetail(id) {
     if (Number(r.deduct) > 0) rows.push(kv(t('rd.deduct'), sar(r.deduct)), kv(t('rd.dedState'), r.ded ? (r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')) : t('ded.waiting')));
   }
   if (r.type === 'advance' && r.ded) rows.push(kv(t('rd.dedState'), r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')));
-  rows.push(kv(t('rd.details'), r.details || '—'));
+  rows.push(kv(t('rd.details'), (r.type === 'notice' ? reasonOf(r) : r.details) || '—'));
   if (r.type === 'custody' && r.pay && r.pay.status === 'done') {
     rows.push(kv(t('clr.title'), t('clr.st.' + (r.clear ? r.clear.status : 'none'))));
     if (r.clear) rows.push(kv(t('clr.spent'), sar(r.clear.spent)));

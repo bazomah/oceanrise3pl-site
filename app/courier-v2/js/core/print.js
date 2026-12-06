@@ -6,7 +6,7 @@ import { esc } from './util.js';
 import { ic } from './ui.js';
 
 /* job titles and role names saved as text (e.g. "المدير التنفيذي", "مندوب") are shown in the notice's language;
-   names of people and the reason typed by HR stay exactly as written */
+   names of people stay exactly as written; the reason has an Arabic and an English copy */
 const ROLE_LBL = {
   ceo: ['المدير التنفيذي', 'General manager', 'CEO'], hr_manager: ['مدير الموارد البشرية', 'HR manager'], hr: ['مدير الموارد البشرية', 'HR manager'],
   hr_officer: ['مسؤول شؤون الموظفين', 'Personnel officer'], gov_relations: ['مسؤول العلاقات الحكومية', 'Government relations officer'],
@@ -23,6 +23,8 @@ export function trLabel(v) {
   for (const j of JOBS) if (s === j[0] || low === j[1].toLowerCase()) return j[i];
   return v;
 }
+/* the reason in the app's language: English when HR wrote it in English, otherwise as written */
+export const reasonOf = r => (lang() === 'en' && r.detailsEn) || r.details;
 const kv = rows => `<table class="nd-kv">${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td dir="auto">${esc(v ?? '—')}</td></tr>`).join('')}</table>`;
 
 export function noticeDoc(r) {
@@ -38,7 +40,7 @@ export function noticeDoc(r) {
     <h2>${esc(t('nf.info'))}</h2>${kv([[t('nf.ref'), r.id], [t('nf.date'), fmtDate(r.date)], [t('rd.kind'), t('notice.' + kind)], [t('nf.status'), t('st.' + r.status)]])}
     <h2>${esc(t('nf.employee'))}</h2>${kv([[t('nf.name'), r.subjectName || (e && e.name) || '—'], [t('nf.empNo'), r.empId || '—'], [t('nf.job'), trLabel(e && e.job) || '—']])}
     ${amt > 0 ? `<h2>${esc(t('nf.deduction'))}</h2>${kv([[t('rd.deduct'), sar(amt)], [t('rd.dedState'), ded]])}` : ''}
-    <h2>${esc(t('nf.reason'))}</h2><div class="nd-box" dir="auto">${esc(r.details || '—')}</div>
+    <h2>${esc(t('nf.reason'))}</h2><div class="nd-box" dir="auto">${esc(reasonOf(r) || '—')}</div>
     <h2>${esc(t('nf.issuedBy'))}</h2>${kv([[t('nf.issuedBy'), trLabel(r.from) || '—'], [t('nf.date'), fmtDate(r.date)]])}
     ${flow ? `<h2>${esc(t('nf.flow'))}</h2><table class="nd-list"><thead><tr><th>#</th><th>${esc(t('nf.step'))}</th><th>${esc(t('nf.by'))}</th><th>${esc(t('nf.status'))}</th><th>${esc(t('nf.date'))}</th></tr></thead><tbody>${flow}</tbody></table>` : ''}
     <h2>${esc(t('nf.ackT'))}</h2><div class="nd-box">${esc(t(amt > 0 ? 'nf.ackDed' : 'nf.ack', { a: sar(amt) }))}</div>

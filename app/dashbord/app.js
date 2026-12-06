@@ -546,6 +546,7 @@ A_.reqDetail = d => {
   if (r.type === 'task' && r.assignee) kv.push([t('task.assignee'), r.assignee]);
   if (r.assignedName) kv.push([t('req.assigned'), r.assignedName]);
   kv.push([t('req.details'), r.type === 'task' ? `${r.title} — ${r.details || ''}` : r.details || '—']);
+  if (r.type === 'notice') kv.push([t('notice.reasonEn'), r.detailsEn ? `<span dir="ltr">${esc(r.detailsEn)}</span>` : '—', true]);
   if (r.note) kv.push([t('req.note'), r.note]);
   const hist = (r.workflow || []).filter(w => w.at).map(w => `<div class="kv"><span>${esc(t('wf.' + w.role))} · ${esc(w.by)} · ${esc(fmtDate(w.at))}</span><b>${esc(t('wfs.' + w.status))}${w.note ? ' — ' + esc(w.note) : ''}</b></div>`).join('');
   const alog = (r.assignLog || []).map(l => `<div class="kv"><span>${esc(t('req.assignLog'))} · ${esc(l.by)} · ${esc(fmtDate(l.date))}</span><b>${esc(l.to || t('assign.none'))}</b></div>`).join('');
@@ -605,6 +606,7 @@ A_.newReq = d => {
       { id: 'maintId', label: t('req.maint'), type: 'select', opts: mOpts, value: d && d.maintId, wide: true, for: ['parts', 'custody_maint'] },
       ...(DB.employees.length ? [{ id: 'holder', label: t('req.holder'), type: 'select', opts: [['', t('cust.other')], ...empOpts()], for: ['custody_maint'] }] : []),
       { id: 'details', label: t('req.details'), type: 'textarea', req: true, wide: true, max: 250 },
+      { id: 'detailsEn', label: t('notice.reasonEn'), type: 'textarea', req: true, wide: true, max: 250, hint: t('notice.reasonEnHint'), for: ['notice'] },
       { id: 'items', label: t('parts.items'), type: 'textarea', wide: true, max: 400, ph: t('parts.itemsPh'), for: ['parts'] },
       { id: 'vendor', label: t('mnt.vendor'), for: ['parts'] },
       { id: 'amount', label: `${t('req.amount')} (${t('sar')})`, type: 'number', min: 0, for: ['advance', 'custody', 'parts', 'custody_maint', 'expense'] },
@@ -646,7 +648,8 @@ A_.newReq = d => {
         rec = { type: 'custody_maint', from: userName(user()), empId: h ? h.id : '', holderName: h ? h.name : '', details: v.details, maintId: v.maintId, amount: Number(v.amount) };
       } else if (ty === 'iqama_renew' || ty === 'notice') {
         const s2 = v.subject ? emp(v.subject) : null; if (!s2) return t('err.needEmp');
-        rec = { type: ty, from: userName(user()), empId: s2.id, subjectName: s2.name, details: v.details, ...(ty === 'notice' ? { noticeKind: v.nkind, deduct: Number(v.deduct) || 0 } : {}) };
+        rec = { type: ty, from: userName(user()), empId: s2.id, subjectName: s2.name, details: v.details, ...(ty === 'notice' ? { noticeKind: v.nkind, deduct: Number(v.deduct) || 0, detailsEn: String(v.detailsEn || '').trim() } : {}) };
+        if (ty === 'notice' && !rec.detailsEn) return t('notice.reasonEnReq');
       } else if (ty === 'license_renew') {
         if (!v.ref) return t('err.required');
         rec = { type: ty, from: userName(user()), empId: '', ref: v.ref, refLabel: (refOpts.find(o => o[0] === v.ref) || [])[1] || v.ref, details: v.details };
@@ -2816,19 +2819,48 @@ function withLang(l, fn) { const old = LANG; LANG = l === 'ar' ? 'ar' : 'en'; tr
 function noticeFormHTML(r) {
   const e = emp(r.empId), kind = r.noticeKind === 'deduction' ? 'deduction' : 'warning', amt = Number(r.deduct) || 0;
   const info = [[t('req.id'), r.id], [t('req.date'), fmtDate(r.date)], [t('notice.kind'), t('notice.' + kind)], [t('req.status'), t('st.' + r.status)]];
-  const who = [[t('nf.name'), r.subjectName || (e && e.name) || '—'], [t('print.empNo'), r.empId || '—'], [t('emp.job'), e ? e.job : '—'], [t('emp.dept'), e && e.dept ? t('dept.' + e.dept) : '—']];
+  const who = [[t('nf.name'), r.subjectName || (e && e.name) || '—'], [t('print.empNo'), r.empId || '—'], [t('emp.job'), e ? trLabel(e.job) : '—'], [t('emp.dept'), e && e.dept ? t('dept.' + e.dept) : '—']];
   const ded = amt > 0 ? [[t('notice.deduct'), SAR(money(amt))], [t('ded.state'), r.ded ? (r.ded.status === 'done' ? `${t('ded.done')}${r.ded.month ? ' · ' + r.ded.month : ''}` : t('ded.due')) : t('ded.waiting')]] : null;
   const body = `<h2>${esc(t('nf.info'))}</h2>${kvRows(info)}
     <h2>${esc(t('nf.employee'))}</h2>${kvRows(who)}
     ${ded ? `<h2>${esc(t('nf.deduction'))}</h2>${kvRows(ded)}` : ''}
-    <h2>${esc(t('nf.reason'))}</h2><div class="box">${esc(r.details || '—')}</div>
-    <h2>${esc(t('nf.issued'))}</h2>${kvRows([[t('nf.issuedBy'), r.from], [t('req.date'), fmtDate(r.date)]])}
+    <h2>${esc(t('nf.reason'))}</h2><div class="box" dir="${LANG === 'en' && r.detailsEn ? 'ltr' : 'auto'}">${esc((LANG === 'en' && r.detailsEn) || r.details || '—')}</div>
+    <h2>${esc(t('nf.issued'))}</h2>${kvRows([[t('nf.issuedBy'), trLabel(r.from)], [t('req.date'), fmtDate(r.date)]])}
     ${pathTable(r)}
     <h2>${esc(t('nf.ackT'))}</h2><div class="box">${esc(t(amt > 0 ? 'nf.ackDed' : 'nf.ack', { a: SAR(money(amt)) }))}</div>
     ${sigBoxes([t('nf.empSign'), t('wf.hrx'), t('wf.ceo')])}`;
   return docHTML({ title: t('nf.title.' + kind), ref: r.id, sub: r.subjectName || '', body });
 }
-A_.printNotice = d => { const r = DB.requests.find(x => x.id === d.id); if (r) printHTML(withLang(d.l, () => noticeFormHTML(r))); };
+/* the English copy prints the English reason; a notice saved before that field existed asks for it once (HR only) */
+A_.printNotice = d => {
+  const r = DB.requests.find(x => x.id === d.id); if (!r) return;
+  const go = () => printHTML(withLang(d.l, () => noticeFormHTML(r)));
+  if (d.l !== 'en' || r.detailsEn || !canEdit('people')) return go();
+  openModal({
+    title: t('notice.reasonEnAdd'), desc: `${r.id} · ${r.details || ''}`, size: 'sm', submit: t('nf.printEn'),
+    fields: [{ id: 'en', label: t('notice.reasonEn'), type: 'textarea', req: true, wide: true, max: 250, hint: t('notice.reasonEnHint') }],
+    onSubmit: v => {
+      const en = String(v.en || '').trim(); if (!en) return t('notice.reasonEnReq');
+      closeModal();
+      if (!SRV.on) { r.detailsEn = en; save(); go(); return true; }
+      (async () => {
+        const x = await sb.rpc('notice_reason_en', { p_id: r.id, p_text: en });
+        if (x.error) { toast(t('sync.denied'), 'bad'); return; }
+        r.detailsEn = en; go(); pull(true);
+      })();
+      return true;
+    }
+  });
+};
+/* job titles and role names saved as Arabic text are printed in the copy's language; people's names stay as written */
+const ROLE_TXT = [['المدير التنفيذي', 'CEO'], ['مدير الموارد البشرية', 'HR manager'], ['مسؤول شؤون الموظفين', 'Personnel officer'], ['مسؤول العلاقات الحكومية', 'Government relations officer'],
+  ['مدير العمليات', 'Operations manager'], ['مشرف العمليات', 'Operations supervisor'], ['مدير الأسطول', 'Fleet manager'], ['مشرف الأسطول', 'Fleet supervisor'], ['مدير المالية', 'Finance manager'],
+  ['المسؤول المالي', 'Finance officer'], ['المحاسب', 'Accountant'], ['أمين الصندوق', 'Cashier'], ['الموظف', 'Employee'], ['المندوب', 'Courier'], ['مندوب', 'Courier'], ['مندوب توصيل', 'Delivery courier'], ['سائق', 'Driver']];
+function trLabel(v) {
+  const s2 = String(v ?? '').trim(); if (!s2) return v;
+  const hit = ROLE_TXT.find(([a, en]) => s2 === a || s2.toLowerCase() === en.toLowerCase());
+  return hit ? hit[LANG === 'ar' ? 0 : 1] : v;
+}
 defineI18n(`
 wf.hrx|HR manager|مدير الموارد البشرية
 fin.tab.deductions|Deductions|الخصومات
@@ -2854,6 +2886,10 @@ nf.employee|Employee|بيانات الموظف
 nf.name|Name|الاسم
 nf.deduction|Deduction|الخصم
 nf.reason|Reason|السبب
+notice.reasonEn|Reason in English|السبب بالإنجليزي
+notice.reasonEnHint|Printed on the English copy and shown to employees whose app is in English|يُطبع في النسخة الإنجليزية ويظهر للموظف اللي تطبيقه بالإنجليزي
+notice.reasonEnReq|Write the reason in English too|اكتب السبب بالإنجليزي أيضاً
+notice.reasonEnAdd|Add the reason in English|أضف السبب بالإنجليزي
 nf.issued|Issued by|جهة الإصدار
 nf.issuedBy|Issued by|أصدره
 nf.ackT|Employee acknowledgement|إقرار الموظف
