@@ -37,6 +37,8 @@ with sync_playwright() as p:
     check('today tiles: 3 couriers, 1 in shift, 1 not started, 1 on leave, 1 location silent', all(s in v for s in ['المناديب النشطون', 'في الشفت الآن', 'لم يبدأ', 'في إجازة', 'الموقع منقطع']) and 'بلا موقع منذ 45 دقيقة' in v, v[:400])
     check('HungerStation day 04 Dec: 2 of 2 need a look, +2.5 app hours and one without an app shift', 'تقرير هنقرستيشن ليوم' in v and '2 من 2 مندوب' in v and '+2.5' in v and 'لا شفت في التطبيق' in v)
     check('cash above 500 card lists خالد with 900', 'نقد أعلى من 500 ريال' in v and '900' in v)
+    row = pg.evaluate("() => [...document.querySelectorAll('#view table')][0].textContent")
+    check('a test shift is listed in shift with a "test" tag', 'سعيد المندوب' in row and 'تجربة' in row and 'في الشفت منذ' in row, row[:200])
     pg.screenshot(path=os.path.join(OUT, '1-today.png'), full_page=True)
 
     # ---------- performance
