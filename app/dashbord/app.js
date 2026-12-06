@@ -679,19 +679,23 @@ A_.leaveFor = d => {
 };
 
 /* ---------- renew helper ---------- */
-function renewModal({ title, desc, current, onDone, kindOpts }) {
+/* periods offered: most documents 6 to 36 months; the residency (iqama) 3 to 12 months, and a typed date must stay inside that range */
+const RENEW_MONTHS = { def: { opts: ['6', '12', '24', '36'], value: '12' }, iqama: { opts: ['3', '6', '9', '12'], value: '12', min: 3, max: 12 } };
+function renewModal({ title, desc, current, onDone, kindOpts, months }) {
+  const M = RENEW_MONTHS[months] || RENEW_MONTHS.def;
   openModal({
     title, desc, submit: t('act.renew'),
     fields: [
       ...(kindOpts ? [{ id: 'kind', label: t('renew.which'), type: 'select', opts: kindOpts, wide: true }] : []),
-      { id: 'months', label: t('renew.extend'), type: 'select', opts: [['6', t('renew.m6')], ['12', t('renew.m12')], ['24', t('renew.m24')], ['36', t('renew.m36')], ['', t('renew.custom')]], value: '12' },
-      { id: 'date', label: t('renew.newDate'), type: 'date', hint: t('renew.hint') },
+      { id: 'months', label: t('renew.extend'), type: 'select', opts: [...M.opts.map(m => [m, t('renew.m' + m)]), ['', t('renew.custom')]], value: M.value },
+      { id: 'date', label: t('renew.newDate'), type: 'date', hint: M.min ? t('renew.hintRange', { a: M.min, b: M.max }) : t('renew.hint') },
       { id: 'note', label: t('renew.note'), wide: true }
     ],
     onSubmit: v => {
-      let nd = v.date;
-      if (!nd) { if (!v.months) return t('err.newdate'); nd = addMonths(typeof current === 'function' ? current(v.kind) : current, v.months); }
+      let nd = v.date; const base = typeof current === 'function' ? current(v.kind) : current;
+      if (!nd) { if (!v.months) return t('err.newdate'); nd = addMonths(base, v.months); }
       if (nd <= today()) return t('err.future');
+      if (M.min && v.date && (nd < addMonths(base || today(), M.min) || nd > addMonths(base || today(), M.max))) return t('err.renewRange', { a: M.min, b: M.max });
       onDone(nd, v); save(); toast(t('toast.renewed')); render();
     }
   });
@@ -842,7 +846,7 @@ A_.adjBalance = d => {
 };
 A_.renewDoc = d => {
   const e = emp(d.id); const f = DOC_KINDS[d.k];
-  renewModal({ title: `${t('act.renew')} · ${t('doc.' + d.k)}`, desc: e.name, current: e[f], onDone: nd => { e[f] = nd; (e.history = e.history || []).push({ date: today(), doc: d.k, to: nd }); } });
+  renewModal({ title: `${t('act.renew')} · ${t('doc.' + d.k)}`, desc: e.name, current: e[f], months: d.k === 'iqama' ? 'iqama' : '', onDone: nd => { e[f] = nd; (e.history = e.history || []).push({ date: today(), doc: d.k, to: nd }); } });
 };
 function pgPeople() {
   const tab = UI.tab.people || 'employees';
@@ -3633,7 +3637,11 @@ leave.reqs|Leave requests|طلبات الإجازة
 leave.reqsSub|Latest requests and their progress|آخر الطلبات وتقدمها
 renew.which|Which document|أي وثيقة
 renew.extend|Extend by|التمديد بمقدار
+renew.m3|3 months|3 أشهر
 renew.m6|6 months|6 أشهر
+renew.m9|9 months|9 أشهر
+renew.hintRange|Or pick the new expiry date: between {a} and {b} months after the current one|أو اختر تاريخ الانتهاء الجديد: من {a} إلى {b} شهراً بعد التاريخ الحالي
+err.renewRange|The residency renews for {a} to {b} months only|تجديد الإقامة من {a} أشهر إلى {b} شهراً فقط
 renew.m12|12 months|12 شهراً
 renew.m24|24 months|24 شهراً
 renew.m36|36 months|36 شهراً
