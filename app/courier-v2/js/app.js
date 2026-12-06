@@ -3,7 +3,7 @@
 import { CONFIG } from './config.js';
 import * as api from './core/api.js';
 import { S, reset, loadAll, loadPerf, loadShift, loadTop3, inboxUnread, alertCount } from './core/store.js';
-import { t, applyDir, setLang, lang } from './core/i18n.js';
+import { t, applyDir, setLang, lang, shareLang } from './core/i18n.js';
 import { $, esc, online } from './core/util.js';
 import { ic, toast, openSheet, closeSheet, sheetOpen } from './core/ui.js';
 import * as push from './core/push.js';
@@ -174,9 +174,9 @@ document.addEventListener('click', e => {
 (async function boot() {
   /* clickjacking guard (GitHub Pages cannot send frame-ancestors headers) */
   if (window.top !== window.self) { document.documentElement.style.display = 'none'; try { window.top.location.replace(window.self.location.href); } catch (e) {} return; }
-  applyDir();
+  applyDir(); shareLang();
   push.registerSW(m => {
-    if (m.type === 'push') Inbox.load().then(c => c && softRender());
+    if (m.type === 'push') { Inbox.load().then(c => c && softRender()); if (S.me) loadAll().then(c => c && softRender()).catch(() => {}); }
     if (m.type === 'open' && m.nid) openNotification(m.nid);
     if (m.type === 'resubscribe') push.sync();
   });

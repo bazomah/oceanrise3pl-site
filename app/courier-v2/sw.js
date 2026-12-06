@@ -1,14 +1,14 @@
 /* Ocean Rise courier app (v2) · service worker (scope /app/courier-v2/)
    App files: network first (a new release shows up at once), cached copy only when offline.
    Supabase (sessions, records, files) is never cached. */
-const VERSION = 'v2-9';
+const VERSION = 'v2-10';
 const SHELL = 'or-cv2-shell-' + VERSION;
 const STATIC = 'or-cv2-static-v1';
 const BASE = '/app/courier-v2/';
 const SHELL_FILES = [
   BASE, BASE + 'manifest.webmanifest',
-  BASE + 'css/base.css?v=9', BASE + 'css/components.css?v=9', BASE + 'css/pages.css?v=9',
-  BASE + 'js/app.js?v=9', BASE + 'js/config.js',
+  BASE + 'css/base.css?v=10', BASE + 'css/components.css?v=10', BASE + 'css/pages.css?v=10',
+  BASE + 'js/app.js?v=10', BASE + 'js/config.js',
   BASE + 'js/core/api.js', BASE + 'js/core/i18n.js', BASE + 'js/core/location.js', BASE + 'js/core/print.js', BASE + 'js/core/push.js', BASE + 'js/core/store.js', BASE + 'js/core/ui.js', BASE + 'js/core/util.js',
   BASE + 'js/pages/alerts.js', BASE + 'js/pages/home.js', BASE + 'js/pages/inbox.js', BASE + 'js/pages/login.js', BASE + 'js/pages/requests.js', BASE + 'js/pages/shift.js', BASE + 'js/pages/top3.js',
   BASE + 'icons/icon-192.png', BASE + 'icons/maskable-192.png', BASE + 'icons/badge-96.png', BASE + 'icons/favicon-32.png', BASE + 'icons/apple-touch-icon.png'
@@ -68,9 +68,13 @@ self.addEventListener('push', e => {
   const nid = typeof d.nid === 'string' && /^[0-9a-f-]{36}$/i.test(d.nid) ? d.nid : '';
   const url = BASE + (nid ? '?n=' + nid : '');
   e.waitUntil((async () => {
-    await self.registration.showNotification(String(d.title || 'Ocean Rise').slice(0, 120), {
-      body: String(d.body || '').slice(0, 300), icon: BASE + 'icons/maskable-192.png', badge: BASE + 'icons/badge-96.png',
-      tag: nid || undefined, lang: 'ar', dir: 'rtl', data: { url, nid }, vibrate: [80, 40, 80]
+    /* the app's language (kept in Cache Storage by the app): English notices when the app is in English */
+    let lg = 'ar';
+    try { const c = await caches.open('or-cv2-prefs'); const r = await c.match('/__lang'); if (r && (await r.text()) === 'en') lg = 'en'; } catch (err) { /* Arabic */ }
+    const en = lg === 'en' && d.title_en;
+    await self.registration.showNotification(String((en ? d.title_en : d.title) || 'Ocean Rise').slice(0, 120), {
+      body: String((en ? d.body_en : d.body) || '').slice(0, 300), icon: BASE + 'icons/maskable-192.png', badge: BASE + 'icons/badge-96.png',
+      tag: nid || undefined, lang: en ? 'en' : 'ar', dir: en ? 'ltr' : 'rtl', data: { url, nid }, vibrate: [80, 40, 80]
     });
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     list.forEach(c => c.postMessage({ type: 'push', nid }));

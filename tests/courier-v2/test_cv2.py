@@ -295,6 +295,21 @@ with sync_playwright() as p:
     check('other requests have no notice print button', page.locator('[data-act="noticePrint"]').count() == 0)
     ctx.close()
 
+    # 7f) answers from the management reach the inbox in the app language, and the phone notification language is shared with the service worker
+    for lang, title, other, label in [('ar', 'صدر بحقك إشعار خصم', 'A deduction notice', 'إنذار أو خصم'), ('en', 'A deduction notice was issued to you', 'صدر بحقك', 'Warning or deduction')]:
+        ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'notify': True})
+        page.add_init_script(f"try{{localStorage.setItem('or_cv2_lang','{lang}')}}catch(e){{}}")
+        page.goto(BASE + '#/inbox'); page.wait_for_selector('.item.nt', timeout=8000)
+        lst = page.inner_text('#view')
+        check(f'[{lang}] deduction notice in the inbox in the app language', title in lst and other not in lst, lst[:200])
+        page.click('.item.nt[data-id="33333333-3333-3333-3333-333333333333"]'); page.wait_for_selector('#sheet .nbody')
+        sh = page.inner_text('#sheet')
+        check(f'[{lang}] opened notice: text and label in the app language', label in sh and (('300 ريال' in sh) if lang == 'ar' else ('300 SAR' in sh and 'Absent 3 days' in sh)), sh[:200])
+        shared = page.evaluate("caches.open('or-cv2-prefs').then(c => c.match('/__lang')).then(r => r ? r.text() : null)")
+        check(f'[{lang}] app language shared for phone notifications', shared == lang, str(shared))
+        check(f'[{lang}] no console errors', not real_errors(errs), ' | '.join(real_errors(errs)[:2]))
+        ctx.close()
+
     # 7b) general custody: the holder submits a clearance from the app
     ctx, page, errs = new_page(b, {'signedIn': True, 'backendReady': True, 'custody': True})
     page.goto(BASE + '#/alerts'); page.wait_for_selector('#view .item', timeout=8000)

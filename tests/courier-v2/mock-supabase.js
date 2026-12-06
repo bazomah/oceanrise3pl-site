@@ -16,6 +16,7 @@
     maint: [],
     notification_recipients: [
       { notification_id: 'n1', read_at: null, created_at: new Date().toISOString(), notifications: { id: '11111111-1111-1111-1111-111111111111', title: 'حدّث موقعك · Update your location', body: '🏆 لم يصلنا موقعك منذ 35 دقيقة وأنت في الشفت.\n🥇 المركز الأول: 500 ريال\n\n🏆 We have not received your location for 35 minutes.\n🥇 1st Place: SAR 500', kind: 'loc_stale', created_at: new Date().toISOString(), sender_name: 'العمليات' } },
+      ...(cfg.notify ? [{ notification_id: 'n3', read_at: null, created_at: new Date().toISOString(), notifications: { id: '33333333-3333-3333-3333-333333333333', title: 'صدر بحقك إشعار خصم', body: 'إشعار خصم بمبلغ 300 ريال من راتبك.\nالسبب: غياب 3 أيام متتالية', kind: 'notice', created_at: new Date().toISOString(), sender_name: 'النظام · System', meta: { ref: 'REQ-0007', title_en: 'A deduction notice was issued to you', body_en: 'A deduction of 300 SAR from your salary.\nReason: Absent 3 days in a row' } } }] : []),
       { notification_id: 'n2', read_at: '2026-11-29T10:00:00Z', created_at: '2026-11-29T09:00:00Z', notifications: { id: '22222222-2222-2222-2222-222222222222', title: 'تعميم', body: 'نص التعميم', kind: 'circular', created_at: '2026-11-29T09:00:00Z', sender_name: 'الإدارة' } }
     ]
   };
