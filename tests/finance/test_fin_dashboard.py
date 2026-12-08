@@ -126,6 +126,30 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'export.png'), full_page=False)
     pg.evaluate("() => { UI.tab.finance = 'report'; render(true); }"); pg.wait_for_timeout(200)
     pg.screenshot(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'report.png'), full_page=False)
+    # ---------- finance opens and downloads files kept on the payment, the clearance and the settlement ----------
+    r = pg.evaluate("""async () => {
+      const o = { opened: [], fail: 0 }; as('finance_manager');
+      const D = 'data:application/pdf;base64,JVBERi0xLjQK';
+      const mk = n => ({ id: 'F-t' + n, name: n + '.pdf', type: 'application/pdf', size: 9, kind: 'attach', data: D });
+      const c = DB.requests.find(x => x.id === CUS);
+      c.payment = { ...(c.payment || {}), files: [mk('pay')] }; c.clear = { ...(c.clear || {}), files: [mk('clr')] }; c.settle = { ...(c.settle || {}), files: [mk('set')] }; c.files = [mk('req')];
+      const click = HTMLAnchorElement.prototype.click, wo = window.open; window.open = () => null; HTMLAnchorElement.prototype.click = function () { o.opened.push((this.download ? 'dl:' : 'view:') + this.href.slice(0, 5)); };
+      const tst = window.toast; window.toast = (m, k) => { if (k === 'bad') o.fail++; };
+      for (const n of ['req', 'pay', 'clr', 'set']) { await openFileAct('F-t' + n, false); await openFileAct('F-t' + n, true); }
+      await openFileAct('F-nothere', false);
+      HTMLAnchorElement.prototype.click = click; window.open = wo; window.toast = tst;
+      A_.reqDetail({ id: c.id }); const m = document.querySelector('.modal'); o.btns = m ? m.querySelectorAll('[data-act=openFile],[data-act=dlFile]').length : 0; closeModal();
+      return o; }""")
+    check('finance opens and downloads request, payment, clearance and settlement files', len(r['opened']) == 8 and sum(x.startswith('dl:') for x in r['opened']) == 4, json.dumps(r))
+    check('a missing file says so instead of doing nothing', r['fail'] == 1, json.dumps(r))
+    # the live site (served as text here: the test browser saves PDFs instead of showing them): the file sits in storage and opens through a short-lived signed link
+    pg.context.route('https://files.test/**', lambda r: r.fulfill(status=200, content_type='text/plain', body=b'file'))
+    with pg.expect_popup() as pop:
+        pg.evaluate("""() => { const c = DB.requests.find(x => x.id === CUS);
+          c.payment.files = [{ id: 'F-tlive', name: 'live.pdf', type: 'application/pdf', size: 9, kind: 'attach', path: 'staff/req/F-tlive-live.pdf' }];
+          window.__sbKeep = sb; sb = { storage: { from: () => ({ createSignedUrl: async (p) => { await new Promise(r => setTimeout(r, 300)); return { data: { signedUrl: 'https://files.test/' + p } }; } }) } };
+          return openFileAct('F-tlive', false).finally(() => { sb = window.__sbKeep; }); }""")
+    pp = pop.value; pp.wait_for_timeout(1000); check('"View" on a stored file opens it in a new tab even after waiting for the link', pp.url.startswith('https://files.test/staff/req/F-tlive'), pp.url); pp.close()
     check('no script errors', not errs, ' | '.join(errs[:3]))
     b.close()
 srv.shutdown()
