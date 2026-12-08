@@ -1431,18 +1431,38 @@ function filesHTML(files) {
   if (!files || !files.length) return '';
   return `<div class="fchips2">${files.map(f => `<span class="fchip ${esc(f.kind || '')}"><i>${ic('file')}</i><b title="${esc(f.name)}">${esc(f.name)}</b>${f.kind && f.kind !== 'attach' ? `<em>${esc(t('fk.' + f.kind))}</em>` : ''}<small>${fmtSize(f.size)}</small><button type="button" data-act="openFile" data-id="${esc(f.id)}" title="${esc(t('file.view'))}">${ic('eye')}</button><button type="button" data-act="dlFile" data-id="${esc(f.id)}" title="${esc(t('file.download'))}">${ic('download')}</button></span>`).join('')}</div>`;
 }
-const allFiles = () => [...DB.requests.flatMap(r => r.files || []), ...DB.maint.flatMap(m => [...(m.files || []), ...((m.invoice && m.invoice.files) || [])])];
+/* every file attached anywhere inside a request or maintenance record: the request itself, the payment
+   receipt, the custody clearance, the settlement, the invoice. Finance opens most of these. */
+function allFiles() {
+  const out = [], seen = new Set();
+  const walk = (v, d) => {
+    if (!v || typeof v !== 'object' || d > 6 || seen.has(v)) return; seen.add(v);
+    if (Array.isArray(v)) { v.forEach(x => walk(x, d + 1)); return; }
+    if (typeof v.id === 'string' && v.id.startsWith('F-') && (v.path || v.data)) { out.push(v); return; }
+    for (const k in v) walk(v[k], d + 1);
+  };
+  walk(DB.requests, 0); walk(DB.maint, 0);
+  return out;
+}
 async function fileUrl(f, dl) {
   if (f.path) { const r = await sb.storage.from('attachments').createSignedUrl(f.path, 300, dl ? { download: f.name } : undefined); if (r.error) throw r.error; return r.data.signedUrl; }
-  return URL.createObjectURL(await (await fetch(f.data)).blob());
+  // local copy kept as a data: address; build the file here (the page does not let fetch read data: addresses)
+  const [head, body = ''] = String(f.data || '').split(','), bin = atob(body), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([u8], { type: (head.match(/^data:([^;]+)/) || [])[1] || f.type || 'application/octet-stream' }));
 }
 async function openFileAct(id, dl) {
-  const f = allFiles().find(x => x.id === id); if (!f) return;
+  const f = allFiles().find(x => x.id === id); if (!f) { toast(t('file.fail'), 'bad'); return; }
+  // open the tab while the click is still fresh: browsers (Safari above all) block a tab opened after waiting for the link
+  let w = null;
+  if (!dl && f.path) { try { w = window.open('', '_blank'); if (w) { w.opener = null; w.document.title = f.name; } } catch (e) { w = null; } }
   try {
-    const a = document.createElement('a'); a.href = await fileUrl(f, dl);
+    const url = await fileUrl(f, dl);
+    if (w && !w.closed) { w.location.href = url; return; }
+    const a = document.createElement('a'); a.href = url;
     if (dl) a.download = f.name; else { a.target = '_blank'; a.rel = 'noopener'; }
     document.body.appendChild(a); a.click(); a.remove();
-  } catch (e) { console.warn(e); toast(t('file.fail'), 'bad'); }
+  } catch (e) { console.warn(e); if (w && !w.closed) w.close(); toast(t('file.fail'), 'bad'); }
 }
 A_.openFile = d => openFileAct(d.id, false);
 A_.dlFile = d => openFileAct(d.id, true);
