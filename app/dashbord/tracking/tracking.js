@@ -28,7 +28,7 @@ const D = {
     a_evOff: 'عطّل {n} خدمة الموقع {t}', a_evOn: 'أعاد {n} تشغيل خدمة الموقع {t}', today: 'اليوم',
     activeT: 'المناوبات الجارية', noActive: 'لا يوجد مندوب في مناوبة حاليًا', fit: 'عرض الكل', open: 'التفاصيل',
     route: 'مسار المناوبة', points: '{n} نقطة', noRoute: 'لا توجد نقاط مسار لهذه المناوبة',
-    timeline: 'الأحداث', ev_start: 'بدء المناوبة', ev_end: 'انتهاء المناوبة', ev_off: 'تعطيل خدمة الموقع', ev_on: 'إعادة تشغيل خدمة الموقع', ev_gap: 'انقطاع التحديث {m} دقيقة',
+    timeline: 'الأحداث', ev_start: 'بدء المناوبة', ev_end: 'انتهاء المناوبة', ev_auto: 'أُغلقت تلقائياً بعد 11 ساعة', ev_off: 'تعطيل خدمة الموقع', ev_on: 'إعادة تشغيل خدمة الموقع', ev_gap: 'انقطاع التحديث {m} دقيقة',
     photos: 'صور المركبة: البداية والنهاية', removed: 'حُذفت تلقائيًا بعد 7 أيام', notYet: 'لم تُلتقط بعد', photoErr: 'تعذّر عرض الصورة',
     side_front: 'الأمامية', side_right: 'اليمنى', side_back: 'الخلفية', side_left: 'اليسرى', test: 'تجريبي',
     from: 'من', to: 'إلى', all: 'الكل', status: 'الحالة', st_active: 'جارية', st_ended: 'منتهية', search: 'عرض', noRows: 'لا توجد مناوبات في هذه الفترة', rows: '{n} مناوبة',
@@ -47,7 +47,7 @@ const D = {
     a_evOff: '{n} switched location off {t}', a_evOn: '{n} switched location back on {t}', today: 'Today',
     activeT: 'Running shifts', noActive: 'No courier is on shift right now', fit: 'Show all', open: 'Details',
     route: 'Shift route', points: '{n} points', noRoute: 'No route points for this shift',
-    timeline: 'Events', ev_start: 'Shift started', ev_end: 'Shift ended', ev_off: 'Location switched off', ev_on: 'Location back on', ev_gap: 'No updates for {m} min',
+    timeline: 'Events', ev_start: 'Shift started', ev_end: 'Shift ended', ev_auto: 'Closed automatically after 11 hours', ev_off: 'Location switched off', ev_on: 'Location back on', ev_gap: 'No updates for {m} min',
     photos: 'Car photos: start and end', removed: 'Deleted automatically after 7 days', notYet: 'Not taken yet', photoErr: 'Could not show the photo',
     side_front: 'Front', side_right: 'Right', side_back: 'Back', side_left: 'Left', test: 'Test',
     from: 'From', to: 'To', all: 'All', status: 'Status', st_active: 'Running', st_ended: 'Ended', search: 'Show', noRows: 'No shifts in this period', rows: '{n} shifts',
@@ -234,7 +234,7 @@ async function openShift(id) {
   d.ev.forEach(e => tl.push({ at: e.at, k: e.kind === 'loc_off' ? 'off' : 'on' }));
   for (let i = 1; i < d.pts.length; i++) { const g = mins(d.pts[i - 1].at, d.pts[i].at); if (g >= CFG.gapMin) tl.push({ at: d.pts[i - 1].at, k: 'gap', m: g }); }
   if (!end && d.pts.length) { const g = mins(d.pts[d.pts.length - 1].at); if (g >= CFG.gapMin) tl.push({ at: d.pts[d.pts.length - 1].at, k: 'gap', m: g }); }
-  if (end) tl.push({ at: end, k: 'end' });
+  if (end) tl.push({ at: end, k: s.auto_closed ? 'auto' : 'end' });
   tl.sort((a, b) => new Date(a.at) - new Date(b.at));
   const evTxt = e => e.k === 'gap' ? t('ev_gap', { m: e.m }) : t('ev_' + e.k);
   const ph = (kind, side) => d.photos.find(p => p.kind === kind && p.side === side);
@@ -272,7 +272,7 @@ async function openShift(id) {
     window.L.polyline(ll, { color: '#2ee6d6', weight: 4, opacity: 0.9 }).addTo(dmap);
     window.L.circleMarker(ll[0], { radius: 7, color: '#0a8a5c', fillColor: '#3be8a0', fillOpacity: 1 }).bindTooltip(t('ev_start')).addTo(dmap);
     window.L.circleMarker(ll[ll.length - 1], { radius: 7, color: end ? '#d23c2a' : '#2a68ee', fillColor: end ? '#ff7a6b' : '#6aa8ff', fillOpacity: 1 })
-      .bindTooltip(end ? t('ev_end') : t('lastSeen', { t: fmtT(d.pts[d.pts.length - 1].at) })).addTo(dmap);
+      .bindTooltip(end ? t(s.auto_closed ? 'ev_auto' : 'ev_end') : t('lastSeen', { t: fmtT(d.pts[d.pts.length - 1].at) })).addTo(dmap);
     dmap.invalidateSize();
     if (ll.length === 1) dmap.setView(ll[0], 15); else dmap.fitBounds(window.L.latLngBounds(ll), { padding: [24, 24], maxZoom: 16 });
   }

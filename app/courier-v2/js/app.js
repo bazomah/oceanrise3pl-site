@@ -176,7 +176,7 @@ document.addEventListener('click', e => {
   if (window.top !== window.self) { document.documentElement.style.display = 'none'; try { window.top.location.replace(window.self.location.href); } catch (e) {} return; }
   applyDir(); shareLang();
   push.registerSW(m => {
-    if (m.type === 'push') { Inbox.load().then(c => c && softRender()); if (S.me) loadAll().then(c => c && softRender()).catch(() => {}); }
+    if (m.type === 'push') { Inbox.load().then(c => c && softRender()); if (S.me) { loadAll().then(c => c && softRender()).catch(() => {}); loadShift().then(() => { loc.sync(); softRender(); }).catch(() => {}); } }
     if (m.type === 'open' && m.nid) openNotification(m.nid);
     if (m.type === 'resubscribe') push.sync();
   });
