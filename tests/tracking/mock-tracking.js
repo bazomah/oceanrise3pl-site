@@ -7,7 +7,7 @@
     { id: 'sh-1', user_id: 'u1', emp_id: 'E-001', emp_name: 'مندوب المناديب', vehicle_id: 'V-T01', vehicle_label: 'هيونداي i10 · ص 1', status: 'active', started_at: m(185), ended_at: null, is_test: true },
     { id: 'sh-2', user_id: 'u2', emp_id: 'E-007', emp_name: 'سالم العتيبي', vehicle_id: 'V-002', vehicle_label: 'هايلكس · ب ط 4412', status: 'active', started_at: m(95), ended_at: null, is_test: false },
     { id: 'sh-3', user_id: 'u3', emp_id: 'E-009', emp_name: 'فهد القحطاني', vehicle_id: 'V-003', vehicle_label: 'دينا · ر س 771', status: 'active', started_at: m(40), ended_at: null, is_test: false },
-    { id: 'sh-0', user_id: 'u2', emp_id: 'E-007', emp_name: 'سالم العتيبي', vehicle_id: 'V-002', vehicle_label: 'هايلكس · ب ط 4412', status: 'ended', started_at: m(60 * 26), ended_at: m(60 * 17), is_test: false }
+    { id: 'sh-0', user_id: 'u2', emp_id: 'E-007', emp_name: 'سالم العتيبي', vehicle_id: 'V-002', vehicle_label: 'هايلكس · ب ط 4412', status: 'ended', started_at: m(60 * 28), ended_at: m(60 * 17), is_test: false, auto_closed: true }
   ];
   const locs = [
     { user_id: 'u1', lat: 24.7136, lng: 46.6753, acc: 12, state: 'on', updated_at: m(1) },

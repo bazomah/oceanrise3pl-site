@@ -89,7 +89,7 @@ ul.alist,ul.slist{list-style:none;margin:0;padding:0;display:flex;flex-direction
 ol.tl{list-style:none;margin:0;padding:0;border-inline-start:2px solid var(--gb)}
 ol.tl li{display:flex;gap:12px;align-items:baseline;padding:5px 12px;position:relative}
 ol.tl li::before{content:"";position:absolute;inset-inline-start:-6px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--mut)}
-ol.tl li.start::before{background:var(--ok)}ol.tl li.end::before{background:var(--bl)}ol.tl li.off::before{background:var(--bad)}ol.tl li.on::before{background:var(--ok)}ol.tl li.gap::before{background:var(--warn)}
+ol.tl li.start::before{background:var(--ok)}ol.tl li.end::before{background:var(--bl)}ol.tl li.auto::before{background:var(--warn)}ol.tl li.off::before{background:var(--bad)}ol.tl li.on::before{background:var(--ok)}ol.tl li.gap::before{background:var(--warn)}
 ol.tl li.off span:last-child{color:var(--bad);font-weight:600}ol.tl li.gap span:last-child{color:var(--warn)}
 .cmp{display:flex;flex-direction:column;gap:8px}
 .cmph,.cmpr{display:grid;grid-template-columns:64px 1fr 1fr;gap:8px;align-items:center}
