@@ -82,6 +82,26 @@ with sync_playwright() as p:
     check('approval leaves 200 to return', r['settle'] == 'return/200/due', r['settle'])
     check('finance records the return, holder confirms (CEO cannot)', r['sent'] == 'sent' and r['empAckSet'] and not r['ceoAckSet'])
     check('collect voucher issued and listed', r['final'] == 'settled/collect/issued' and r['inVouchers'])
+    # ---------- employee spent more than the custody: owed to staff until finance pays it ----------
+    r = pg.evaluate("""() => {
+      const o = {}; const owed = () => { as('finance_manager'); UI.page = 'finance'; UI.tab.finance = 'payments'; render(true);
+        const k = [...document.querySelectorAll('#view .kpi')].find(x => x.textContent.includes('مستحق للموظفين')); return k ? k.querySelector('.num').textContent.replace(/[^0-9.,]/g, '') : 'none'; };
+      o.before = owed();
+      asEmp(); const c = addRequest({ type: 'custody', from: 'موظف المالية التجريبي', empId: 'E-950', details: 'عهدة زيادة', amount: 1000 });
+      as('ceo'); advanceReq(c.id, 'approve', ''); as('finance_manager'); if (c.status !== 'approved') advanceReq(c.id, 'approve', '');
+      A_.finPay({ id: c.id }); setv('method', 'transfer'); setv('doc', 'voucher'); subm();
+      asEmp(); A_.ackPay({ id: c.id }); subm();
+      c.clear = { status: 'review', spent: 1300, files: [], note: '', at: today(), by: 'موظف المالية التجريبي', byId: 'T-emp950' }; save();
+      as('finance_manager'); A_.clearDecide({ id: c.id }); subm();
+      o.settle = c.settle && (c.settle.dir + '/' + c.settle.amount + '/' + c.settle.status);
+      o.due = owed();
+      as('finance_manager'); A_.finSettle({ id: c.id, src: 'request' }); setv('method', 'cash'); setv('doc', 'voucher'); subm();
+      o.st = c.settle.status; o.afterPay = owed();
+      asEmp(); A_.ackSettle({ id: c.id, src: 'request' }); subm(); o.afterAck = owed();
+      return o; }""")
+    print(json.dumps(r, ensure_ascii=False))
+    check('overspent custody: 300 owed to the employee while unpaid', r['settle'] == 'reimburse/300/due' and float(r['due'].replace(',', '')) - float(r['before'].replace(',', '') or 0) == 300, json.dumps(r))
+    check('once finance pays it, it leaves "owed to staff" (even before the employee confirms)', r['st'] == 'sent' and r['afterPay'] == r['before'] and r['afterAck'] == r['before'], json.dumps(r))
     # ---------- receiver without an account: only the CEO confirms ----------
     r = pg.evaluate("""() => {
       const o = {}; as('fleet_manager');
@@ -120,7 +140,7 @@ with sync_playwright() as p:
     check('download has one line per movement', r['csvRows'] >= 6 and 'رمز الحساب' in r['csvHead'] and 'مركز التكلفة' in r['csvHead'], r['csvHead'])
     check('movement kinds: paid out, returned, deduction, custody spent', all(k in r['kinds'] for k in ['صرف', 'استرداد', 'خصم من الراتب', 'مصروف من عهدة']), r['kinds'])
     check('expense report with type, category and employee sections', r['report'] and r['repCsv'])
-    check('report totals: paid 1950, returned 200, deducted 700', abs(r['out'] - 1950) < 0.01 and abs(r['back'] - 200) < 0.01 and abs(r['ded'] - 700) < 0.01, f"{r['out']} {r['back']} {r['ded']}")
+    check('report totals: paid 3250 (incl. the 1000 overspent custody and its 300 paid back), returned 200, deducted 700', abs(r['out'] - 3250) < 0.01 and abs(r['back'] - 200) < 0.01 and abs(r['ded'] - 700) < 0.01, f"{r['out']} {r['back']} {r['ded']}")
     check('finance manager closes the month; only the CEO sees Reopen', r['closed'] and not r['reopenBtnFin'] and r['reopenBtnCeo'])
     pg.evaluate("() => { document.body.classList.add('authed'); const l = document.querySelector('#loginRoot'); if (l) l.innerHTML = ''; document.querySelectorAll('.toast, #toasts > *').forEach(x => x.remove()); as('finance_manager'); UI.page = 'finance'; UI.tab.finance = 'export'; render(true); }"); pg.wait_for_timeout(200)
     pg.screenshot(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'export.png'), full_page=False)
