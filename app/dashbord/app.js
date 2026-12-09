@@ -2531,8 +2531,9 @@ EXPORTS.vouchers = () => [[t('fin.voucherNo'), t('req.date'), t('req.type'), t('
 function finKpis() {
   const reqs = finReqs(), sum = a => a.reduce((s, x) => s + Number(x.amount || 0), 0);
   const due = reqs.filter(r => payOf(r).status === 'due'), sent = reqs.filter(r => payOf(r).status === 'sent'), done = reqs.filter(r => payOf(r).status === 'done');
-  const setl = DB.maint.filter(m => m.settle);
-  const sSum = (dir, st) => setl.filter(m => m.settle.dir === dir && st.includes(m.settle.status)).reduce((s, m) => s + m.settle.amount, 0);
+  // settlements from maintenance and from custody clearances on requests
+  const setl = [...DB.maint, ...DB.requests].filter(m => m.settle);
+  const sSum = (dir, st) => setl.filter(m => m.settle.dir === dir && st.includes(m.settle.status)).reduce((s, m) => s + Number(m.settle.amount || 0), 0);
   const sentN = sent.length + setl.filter(m => m.settle.status === 'sent').length;
   const list = [
     ['t-co', 'wallet', t('fin.k.due'), SAR(money(sum(due))), t('fin.k.dueFoot', { n: due.length })],
@@ -2540,7 +2541,7 @@ function finKpis() {
     ['t-gr', 'check', t('fin.k.paid'), SAR(money(sum(done))), t('fin.k.paidFoot', { n: done.length })],
     ['t-vi', 'receipt', t('fin.k.vouchers'), String(allVouchers().filter(x => x.v.status === 'issued').length), t('fin.k.vouchersFoot')],
     ['t-sa', 'briefcase', t('fin.k.return'), SAR(money(sSum('return', ['due', 'sent']))), t('fin.k.returnFoot')],
-    ['t-cy', 'user', t('fin.k.owed'), SAR(money(sSum('reimburse', ['due', 'sent']))), t('fin.k.owedFoot')]
+    ['t-cy', 'user', t('fin.k.owed'), SAR(money(sSum('reimburse', ['due']))), t('fin.k.owedFoot')]
   ];
   return `<div class="grid g3 stag">${list.map(([tone, i, k, v, foot]) => `<div class="card glass spot kpi ${tone}"><div class="top"><span>${esc(k)}</span><span class="orb">${ic(i)}</span></div><div class="num" style="font-size:28px">${esc(v)}</div><div class="foot">${esc(foot)}</div></div>`).join('')}</div>`;
 }
@@ -4421,7 +4422,7 @@ fin.k.vouchersFoot|Confirmed by receivers|مؤكدة من المستلمين
 fin.k.return|To collect from staff|مستحق على الموظفين
 fin.k.returnFoot|Unspent custody and parts funds|متبقي عهد وقطع غيار
 fin.k.owed|Owed to staff|مستحق للموظفين
-fin.k.owedFoot|Paid by staff beyond custody|مبالغ دفعوها زيادة عن العهدة
+fin.k.owedFoot|Paid by staff beyond custody, not yet paid back|مبالغ دفعوها زيادة عن العهدة ولم تُصرف لهم بعد
 fin.m.transfer|Bank transfer|تحويل بنكي
 fin.m.cash|Cash|نقداً
 fin.m.cheque|Cheque|شيك
