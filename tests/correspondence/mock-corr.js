@@ -38,6 +38,14 @@
       const b = (S.boxes || []).find(x => x.dept === c.dept); if (!b) return ok({ ok: false, why: 'nobox' }); if (!b.connected) return ok({ ok: false, why: 'unlinked', from: b.email });
       const last = (S.mails || []).filter(m => m.corr_id === p_id).pop();
       return ok({ ok: true, from: b.email, dept: c.dept, status: c.status, lang: c.lang, number: c.number, subject: c.subject, to_external: c.to_external, last_to: last ? last.to : null, last_cc: last ? last.cc : null, files: S.atts.filter(a => a.corr_id === p_id).length }); },
+    /* v32: incoming email */
+    corr_inbox_list: () => { const can = x => ceo() || (x.dept ? my().includes(x.dept) : my().includes('exec'));
+      return ok((S.inbox || []).filter(can).map(x => ({ ...x, body_html: undefined, seen: (x.seenBy || []).includes(me().id) }))); },
+    corr_inbox_open: ({ p_id }) => { const x = (S.inbox || []).find(y => y.id === p_id); const can = ceo() || (x.dept ? my().includes(x.dept) : my().includes('exec'));
+      if (!can) return err('42501', 'not allowed'); (x.seenBy = x.seenBy || []).includes(me().id) || x.seenBy.push(me().id);
+      return ok({ ...x, can_route: ceo() || my().includes('exec'), can_done: x.status === 'new' && !!x.dept && (ceo() || my().includes(x.dept)) }); },
+    corr_inbox_route: ({ p_id, p_dept }) => { if (!(ceo() || my().includes('exec'))) return err('42501', 'not allowed'); const x = S.inbox.find(y => y.id === p_id); x.dept = p_dept; x.routed_name = me().name; return ok({ ...x }); },
+    corr_inbox_done: ({ p_id, p_note }) => { const x = S.inbox.find(y => y.id === p_id); if (!x.dept || !(ceo() || my().includes(x.dept))) return err('42501', 'not allowed'); Object.assign(x, { status: 'done', done_name: me().name, done_note: p_note }); return ok({ ...x }); },
     corr_mails: ({ p_id }) => ok((S.mails || []).filter(m => m.corr_id === p_id).slice().reverse()),
     corr_save: ({ p_id, p }) => {
       if (!p_id) {

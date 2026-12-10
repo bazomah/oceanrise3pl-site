@@ -127,7 +127,7 @@ with sync_playwright() as p:
     # ---------- CEO: everything, settings, report
     as_('u-ceo'); go()
     tabs = pg.inner_text('#view .tabs')
-    check('CEO: search, report and settings tabs', 'البحث والأرشيف' in tabs and 'التقرير الشهري' in tabs and 'الإعدادات' in tabs and 'الوارد' not in tabs, tabs)
+    check('CEO: search, report and settings tabs', 'البحث والأرشيف' in tabs and 'التقرير الشهري' in tabs and 'الإعدادات' in tabs and not any(x.strip() == 'الوارد' for x in tabs.split('\n')) and 'البريد الوارد' in tabs, tabs)
     check('CEO sees all letters', all(n in pg.inner_text('#view') for n in ['م/1448/0001', 'م/1448/0002', 'ع/1448/0001']))
     pg.click('#view .tabs [data-tab="settings"]'); pg.wait_for_timeout(700)
     check('settings: one person per department', pg.locator('#view select[data-coset]').count() == 5 and pg.input_value('#view select[data-coset="hr"]') == 'u-hr')
