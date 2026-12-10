@@ -31,6 +31,14 @@
         refs: S.refs.filter(f => f.to_user === me().id && !f.response).length, pending: S.rows.filter(c => c.status === 'pending' && my().includes(c.dept)).length,
         overdue: S.rows.filter(c => ['sent', 'archived'].includes(c.status) && c.due_date && c.due_date < today() && !c.replied_at && !c.superseded_by && (ceo() || my().includes(c.dept) || targets(c).some(d => my().includes(d)))).length } }),
     corr_people: () => ok(P.map(p => ({ id: p.id, name: p.name, role: p.role }))),
+    /* v30: department mailboxes and outgoing letters by email */
+    mail_boxes: () => ok((S.boxes || []).map(b => ({ ...b, can_link: ceo() || (b.dept !== 'general' && (S.members[b.dept] || []).includes(me().id)) }))),
+    corr_mail_check: ({ p_id }) => { const c = S.rows.find(x => x.id === p_id); if (!c || !my().includes(c.dept)) return ok({ ok: false, why: 'denied' });
+      if (c.kind !== 'out') return ok({ ok: false, why: 'kind' }); if (!['approved', 'sent', 'archived'].includes(c.status)) return ok({ ok: false, why: 'status' });
+      const b = (S.boxes || []).find(x => x.dept === c.dept); if (!b) return ok({ ok: false, why: 'nobox' }); if (!b.connected) return ok({ ok: false, why: 'unlinked', from: b.email });
+      const last = (S.mails || []).filter(m => m.corr_id === p_id).pop();
+      return ok({ ok: true, from: b.email, dept: c.dept, status: c.status, lang: c.lang, number: c.number, subject: c.subject, to_external: c.to_external, last_to: last ? last.to : null, last_cc: last ? last.cc : null, files: S.atts.filter(a => a.corr_id === p_id).length }); },
+    corr_mails: ({ p_id }) => ok((S.mails || []).filter(m => m.corr_id === p_id).slice().reverse()),
     corr_save: ({ p_id, p }) => {
       if (!p_id) {
         if (!my().includes(p.dept)) return err('42501', 'department');
@@ -130,6 +138,14 @@
       download() { return Promise.resolve(ok(new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0))], { type: 'image/png' }))); },
       remove(paths) { paths.forEach(p => delete S.files[b + '/' + p]); return Promise.resolve(ok(paths)); }
     }; } },
+    functions: { invoke(name, o) { const b = o.body; S.invokes = S.invokes || []; S.invokes.push({ name, body: b });
+      if (S.invokeFail) return Promise.resolve({ data: null, error: { message: 'x', context: { json: async () => ({ error: 'zoho' }) } } });
+      if (b.action === 'link_url') return Promise.resolve({ data: { url: 'about:blank#zoho-consent-' + b.dept, email: (S.boxes.find(x => x.dept === b.dept) || {}).email }, error: null });
+      if (b.action === 'send_letter') { const c = S.rows.find(x => x.id === b.id); const bx = S.boxes.find(x => x.dept === c.dept);
+        S.mails = S.mails || []; S.mails.push({ corr_id: b.id, from: bx.email, to: b.to.split(',').join(', '), cc: b.cc || null, mode: b.pdf ? 'pdf' : 'html', files: S.atts.filter(a => a.corr_id === b.id).length, by: me().name, at: new Date().toISOString() });
+        if (c.status === 'approved') { c.status = 'sent'; c.sent_at = new Date().toISOString(); } log(c.id, 'email', b.to);
+        return Promise.resolve({ data: { ok: true, from: bx.email, to: b.to.split(','), mode: b.pdf ? 'pdf' : 'html' }, error: null }); }
+      return Promise.resolve({ data: null, error: { message: 'unknown' } }); } },
     auth: { signOut() { return Promise.resolve({}); }, getSession() { return Promise.resolve({ data: { session: { access_token: 't' } } }); } }
   };
 })();
