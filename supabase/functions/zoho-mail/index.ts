@@ -20,7 +20,7 @@ const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&am
 async function db(path: string, init: RequestInit = {}) {
   return fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...(init.headers || {}) } });
 }
-async function rpcSvc(fn: string, args: unknown) { const r = await db(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) }); return r.ok ? r.json() : null; }
+async function rpcSvc(fn: string, args: unknown) { const r = await db(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) }); if (!r.ok) return null; const t = await r.text(); return t ? JSON.parse(t) : null; }
 async function rpcUser(auth: string, fn: string, args: unknown) {
   const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: ANON, Authorization: auth, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
   return r.ok ? r.json() : null;
@@ -144,6 +144,32 @@ async function sendLetter(auth: string, uid: string, body: any) {
   return json({ ok: true, from: b.email, to, mode, files });
 }
 
+/* ---------- employee notices waiting in emp_mail (every 2 minutes) ---------- */
+async function flush() {
+  const rows: any[] = (await rpcSvc('emp_mail_claim', { p_limit: 25 })) || [];
+  const tokens: Record<string, { b: any; at: string } | null> = {};
+  let ok = 0, bad = 0;
+  for (const m of rows) {
+    let res: { ok: boolean; err: string | null; zoho: string | null };
+    try {
+      if (!(m.dept in tokens)) { const b = await box(m.dept); tokens[m.dept] = b && b.refresh_token ? { b, at: await accessToken(b) } : null; }
+      const t = tokens[m.dept];
+      if (!t) throw new Error('mailbox not linked');
+      const r = await fetch(`${MAIL}/api/accounts/${t.b.account_id}/messages`, { method: 'POST', headers: { Authorization: `Zoho-oauthtoken ${t.at}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fromAddress: t.b.email, toAddress: m.to_email, subject: String(m.subject).slice(0, 250), content: m.body_html, mailFormat: 'html', askReceipt: 'no' }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error('zoho ' + r.status + ' ' + JSON.stringify(j.data || j.status || '').slice(0, 300));
+      res = { ok: true, err: null, zoho: String((j.data && j.data.messageId) || '') };
+    } catch (e) {
+      res = { ok: false, err: String((e as Error).message || e), zoho: null };
+    }
+    // bookkeeping apart from sending: a problem here must never cause a second email
+    if (res.ok) ok++; else bad++;
+    try { await rpcSvc('emp_mail_done', { p_id: m.id, p_ok: res.ok, p_error: res.err, p_zoho: res.zoho }); } catch (_) { /* stays 'sending'; not resent before 15 minutes */ }
+  }
+  return json({ claimed: rows.length, sent: ok, failed: bad });
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const u = new URL(req.url);
@@ -157,6 +183,7 @@ Deno.serve(async req => {
     /* server checks (Vault token) */
     if (st) {
       if ((await rpcSvc('zoho_admin_ok', { p: st })) !== true) return json({ error: 'not allowed' }, 403);
+      if (act === 'flush') return await flush();
       const b = await box(body.dept || 'general');
       if (!b || !b.refresh_token) return json({ error: 'not connected', dept: body.dept || 'general' }, 400);
       const at = await accessToken(b);
