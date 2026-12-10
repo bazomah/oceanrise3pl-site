@@ -36,6 +36,12 @@ const D = {
     loadErr: 'تعذّر تحميل البيانات. تحقق من الاتصال.', close: 'إغلاق', mapNote: 'الخريطة: © مساهمو OpenStreetMap',
     acc: 'دقة {m} م', kb: '{n} KB', minAgo: 'قبل {n} د', hAgo: 'قبل {n} س', now: 'الآن',
     pv_title: 'صور المركبة', pv_compare: 'قارن البداية والنهاية', pv_compareOf: 'الجهة {s}: البداية والنهاية', pv_in: 'تكبير', pv_out: 'تصغير', pv_fit: 'ملاءمة الشاشة', pv_orig: 'الصورة الأصلية', pv_prev: 'الصورة السابقة', pv_next: 'الصورة التالية',
+    hot: 'النقاط الساخنة', hotWhen: 'الوقت', b_now: 'الوقت الحالي', b_morning: 'الصباح 6–11', b_lunch: 'الغداء 11–4', b_afternoon: 'العصر 4–7', b_dinner: 'العشاء 7–12', b_late: 'آخر الليل 12–6',
+    withTest: 'تضمين مناوبات التجربة', hotHow: 'تُحسب من وقفات المناديب (2–20 دقيقة في نفس المكان) خلال آخر 28 يوماً، وتتحدث كل ساعة. تظهر النقطة للمناديب بعد 10 وقفات من مندوبين اثنين على الأقل.',
+    hotStops: '{n} وقفة خلال 28 يوماً', hotUpd: 'آخر تحديث للنقاط {t}', hotNone: 'لا توجد نقاط ساخنة بعد. تبدأ بالظهور بعد ما يشتغل المناديب ويتوقفون عند المطاعم.',
+    lv_high: 'قوية', lv_mid: 'متوسطة', lv_none: 'لا وقفات في هذا الوقت', lv_wait: 'بيانات قليلة · لا تظهر للمناديب بعد',
+    spotsT: 'النقاط', spotLine: '{b} وقفة في هذا الوقت · {c} مندوب · {d} يوم', prod: '{n} طلب/ساعة', covT: 'قرب المناديب من النقاط القوية (آخر 7 أيام)',
+    covNote: 'نسبة مواقع المندوب أثناء المناوبة اللي كانت على بعد 400 م أو أقل من نقطة قوية في الوقت المختار. الأقل في الأعلى.', covLine: '{p}٪ من {n} موقع', covNone: 'لا توجد مواقع خلال آخر 7 أيام', testSpot: 'تجربة',
     pv_hint: 'كبِّر الصورة بعجلة الفأرة أو بإصبعين أو بالنقر المزدوج، واسحبها للتنقل فيها. يعرض زر «قارن» صورتي البداية والنهاية متجاورتين ويكبّرهما معًا.', pv_tap: 'انقر للتكبير'
   },
   en: {
@@ -55,6 +61,12 @@ const D = {
     loadErr: 'Could not load the data. Check the connection.', close: 'Close', mapNote: 'Map: © OpenStreetMap contributors',
     acc: '±{m} m', kb: '{n} KB', minAgo: '{n} min ago', hAgo: '{n} h ago', now: 'now',
     pv_title: 'Car photos', pv_compare: 'Compare start and end', pv_compareOf: '{s}: start and end', pv_in: 'Zoom in', pv_out: 'Zoom out', pv_fit: 'Fit', pv_orig: 'Original photo', pv_prev: 'Previous photo', pv_next: 'Next photo',
+    hot: 'Hotspots', hotWhen: 'Time', b_now: 'Right now', b_morning: 'Morning 6–11', b_lunch: 'Lunch 11–4', b_afternoon: 'Afternoon 4–7', b_dinner: 'Dinner 7–12', b_late: 'Late night 12–6',
+    withTest: 'Include test shifts', hotHow: 'Built from courier stops (2–20 minutes in one place) over the last 28 days, refreshed every hour. Couriers see a spot once it has 10 stops from at least two couriers.',
+    hotStops: '{n} stops in 28 days', hotUpd: 'Hotspots updated {t}', hotNone: 'No hotspots yet. They appear once couriers work and stop at restaurants.',
+    lv_high: 'Strong', lv_mid: 'Medium', lv_none: 'No stops at this time', lv_wait: 'Little data · not shown to couriers yet',
+    spotsT: 'Spots', spotLine: '{b} stops at this time · {c} couriers · {d} days', prod: '{n} orders/hour', covT: 'How close couriers stay to strong spots (last 7 days)',
+    covNote: 'Share of a courier\'s shift locations within 400 m of a strong spot at the chosen time. Lowest first.', covLine: '{p}% of {n} locations', covNone: 'No locations in the last 7 days', testSpot: 'Test',
     pv_hint: 'Zoom with the mouse wheel, two fingers or a double click, and drag to move around. "Compare" shows start and end side by side and zooms them together.', pv_tap: 'Click to zoom'
   }
 };
@@ -72,7 +84,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const iso = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
 /* ---------- state ---------- */
-const S = { tab: 'live', live: [], events: [], history: [], hf: null, at: null, err: false, sel: null, photos: [] };
+const S = { hot: null, hb: 'now', ht: false, tab: 'live', live: [], events: [], history: [], hf: null, at: null, err: false, sel: null, photos: [] };
 let sb = null, map = null, layer = null, fitted = false, timer = null, dmap = null, ready = false;   // ready: signed in and allowed
 
 /* ---------- data (read only; row level security decides what comes back) ---------- */
@@ -134,6 +146,7 @@ function shell() {
       <nav class="tabs" role="tablist">
         <button role="tab" data-tab="live" aria-selected="${S.tab === 'live'}">${esc(t('live'))}</button>
         <button role="tab" data-tab="history" aria-selected="${S.tab === 'history'}">${esc(t('history'))}</button>
+        <button role="tab" data-tab="hot" aria-selected="${S.tab === 'hot'}">${esc(t('hot'))}</button>
       </nav>
       <span class="grow"></span>
       <span class="mut sm" id="stamp"></span>
@@ -315,6 +328,57 @@ function paintHistory() {
     : `<p class="mut empty">${esc(t('noRows'))}</p>`;
 }
 
+/* ---------- hotspots ---------- */
+const BANDS = ['now', 'morning', 'lunch', 'afternoon', 'dinner', 'late'];
+const LV_COLOR = { high: '#22c55e', mid: '#f5b301', none: '#7c8a9a', wait: '#7c8a9a' };
+const spotLv = x => !x.eligible ? 'wait' : x.level;
+async function loadHot() {
+  S.hot = await q(sb.rpc('hotspots_staff', { p_band: S.hb === 'now' ? null : S.hb, p_test: S.ht }));
+  S.at = new Date(); S.err = false;
+}
+function hotView() {
+  $('#main').innerHTML = `<div class="live">
+      <section class="mapwrap card"><div id="map" dir="ltr" role="region" aria-label="${esc(t('hot'))}"></div>
+        <div class="mapbar"><span class="legend xs"><i style="background:${LV_COLOR.high}"></i>${esc(t('lv_high'))}<i style="background:${LV_COLOR.mid}"></i>${esc(t('lv_mid'))}<i class="dash"></i>${esc(t('lv_wait'))}</span><span class="mut xs">${esc(t('mapNote'))}</span></div></section>
+      <aside class="side">
+        <section class="card"><form class="filters" id="hotform">
+          <label>${esc(t('hotWhen'))}<select name="band">${BANDS.map(b => `<option value="${b}" ${S.hb === b ? 'selected' : ''}>${esc(t('b_' + b))}</option>`).join('')}</select></label>
+          <label class="chk"><input type="checkbox" name="test" ${S.ht ? 'checked' : ''}> ${esc(t('withTest'))}</label>
+        </form><p class="mut xs">${esc(t('hotHow'))}</p><p class="xs" id="hothead"></p></section>
+        <section class="card"><h2>${esc(t('spotsT'))}</h2><div id="spots"></div></section>
+        <section class="card"><h2>${esc(t('covT'))}</h2><p class="mut xs">${esc(t('covNote'))}</p><div id="cov"></div></section>
+      </aside></div>`;
+  initMap();
+}
+function paintHot() {
+  const h = S.hot; if (!h || !$('#spots')) return;
+  const spots = h.spots || [];
+  $('#hothead').textContent = [t('hotStops', { n: h.stops28 || 0 }), h.updated ? t('hotUpd', { t: fmtDT(h.updated) }) : ''].filter(Boolean).join(' · ');
+  $('#spots').innerHTML = spots.length ? `<ul class="slist">${spots.map((x, i) => `<li><button data-act="spot" data-i="${i}">
+      <span class="av" style="background:${LV_COLOR[spotLv(x)]}">${i + 1}</span>
+      <span class="grow"><span class="nm"><b>${esc(t(spotLv(x) === 'wait' ? 'lv_wait' : 'lv_' + x.level))}</b>${x.test_only ? `<em class="tag">${esc(t('testSpot'))}</em>` : ''}</span>
+        <span class="mut xs">${esc(t('spotLine', { b: x.band_stops, c: x.couriers, d: x.days }))}${x.prod != null ? ' · ' + esc(t('prod', { n: x.prod })) : ''}</span></span>
+    </button></li>`).join('')}</ul>` : `<p class="mut empty">${esc(t('hotNone'))}</p>`;
+  const cov = h.coverage || [];
+  $('#cov').innerHTML = cov.length ? `<ul class="slist">${cov.map(c => `<li><div class="covr"><span class="grow"><b>${esc(c.name || c.emp || '—')}</b>
+      <span class="mut xs">${esc(t('covLine', { p: c.share ?? 0, n: c.points }))}</span></span><span class="bar"><i style="width:${Math.min(100, c.share || 0)}%"></i></span></div></li>`).join('')}</ul>`
+    : `<p class="mut empty">${esc(t('covNone'))}</p>`;
+  if (!map || !layer) return;
+  layer.clearLayers();
+  const ll = [];
+  spots.forEach((x, i) => {
+    const lv = spotLv(x), col = LV_COLOR[lv];
+    const c = window.L.circle([x.lat, x.lng], { radius: x.radius, color: col, weight: 2, dashArray: lv === 'wait' ? '6 6' : null, fillColor: col, fillOpacity: lv === 'high' ? 0.35 : lv === 'mid' ? 0.22 : 0.08 }).addTo(layer);
+    c.bindTooltip(`<b>${i + 1} · ${esc(t(lv === 'wait' ? 'lv_wait' : 'lv_' + x.level))}</b><br>${esc(t('spotLine', { b: x.band_stops, c: x.couriers, d: x.days }))}${x.prod != null ? '<br>' + esc(t('prod', { n: x.prod })) : ''}`);
+    x._c = c; ll.push([x.lat, x.lng]);
+  });
+  if (ll.length) { map.invalidateSize(); if (ll.length === 1) map.setView(ll[0], 15); else map.fitBounds(window.L.latLngBounds(ll), { padding: [40, 40], maxZoom: 15 }); }
+}
+async function refreshHot() {
+  try { await loadHot(); } catch (e) { console.warn('tracking: hot', e); S.err = true; }
+  paintHot(); stamp();
+}
+
 /* ---------- flow ---------- */
 async function refresh() {
   if (!ready || S.tab !== 'live' || document.hidden || !$('#kpis')) return;
@@ -325,6 +389,7 @@ async function setTab(tab) {
   S.tab = tab; $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   if (map) { map.remove(); map = null; layer = null; }
   if (tab === 'live') { liveView(); await refresh(); }
+  else if (tab === 'hot') { hotView(); await refreshHot(); }
   else { historyView(); try { await loadHistory(); } catch (e) { S.err = true; stamp(); } historyView(); }
 }
 
@@ -332,7 +397,8 @@ document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act],[data-tab]'); if (!el) return;
   if (el.dataset.tab) { setTab(el.dataset.tab); return; }
   const a = el.dataset.act;
-  if (a === 'refresh') { S.tab === 'live' ? refresh() : setTab('history'); }
+  if (a === 'refresh') { S.tab === 'live' ? refresh() : S.tab === 'hot' ? refreshHot() : setTab('history'); }
+  else if (a === 'spot') { const x = S.hot && S.hot.spots[Number(el.dataset.i)]; if (x && map) { map.setView([x.lat, x.lng], 16); if (x._c) x._c.openTooltip(); } }
   else if (a === 'fit') fitAll();
   else if (a === 'open') openShift(el.dataset.id);
   else if (a === 'close') closeShift();
@@ -345,7 +411,12 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!closeViewer()) closeShift(); }
   if (e.key === 'Enter' && e.target.matches('tr[data-act="open"]')) openShift(e.target.dataset.id);
 });
+document.addEventListener('change', e => {
+  const f = e.target.closest('#hotform'); if (!f) return;
+  S.hb = f.band.value; S.ht = f.test.checked; refreshHot();
+});
 document.addEventListener('submit', async e => {
+  if (e.target.id === 'hotform') { e.preventDefault(); return; }
   if (e.target.id !== 'hform') return; e.preventDefault();
   const fd = new FormData(e.target); S.hf = { from: fd.get('from'), to: fd.get('to'), emp: fd.get('emp'), veh: fd.get('veh'), status: fd.get('status') };
   if (S.hf.to < S.hf.from) [S.hf.from, S.hf.to] = [S.hf.to, S.hf.from];

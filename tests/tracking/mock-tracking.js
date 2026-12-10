@@ -40,14 +40,21 @@
   }
   const client = {
     auth: { async getSession() { return { data: { session: cfg.noSession ? null : { access_token: 'a', user: { id: 'staff' } } } }; } },
-    async rpc(name) { calls.push({ rpc: name }); if (name === 'shift_staff') return ok(!cfg.noAccess); return { data: null, error: { code: 'PGRST202' } }; },
+    async rpc(name, args) { calls.push({ rpc: name, args }); if (name === 'shift_staff') return ok(!cfg.noAccess);
+      if (name === 'hotspots_staff') { const t = args && args.p_test; return ok({ band: args.p_band || 'lunch', scope: t ? 'all' : 'real', updated: m(20), stops28: t ? 31 : 27,
+        spots: [
+          { id: 1, lat: 21.556, lng: 39.183, radius: 180, stops: 18, band_stops: 12, couriers: 3, days: 9, prod: 2.4, test_only: false, eligible: true, level: 'high' },
+          { id: 2, lat: 21.530, lng: 39.170, radius: 140, stops: 11, band_stops: 5, couriers: 2, days: 6, prod: null, test_only: false, eligible: true, level: 'mid' },
+          { id: 3, lat: 21.580, lng: 39.160, radius: 120, stops: 4, band_stops: 3, couriers: 1, days: 3, prod: null, test_only: false, eligible: false, level: 'high' },
+          ...(t ? [{ id: 4, lat: 21.600, lng: 39.150, radius: 120, stops: 4, band_stops: 4, couriers: 1, days: 2, prod: null, test_only: true, eligible: true, level: 'high' }] : [])],
+        coverage: [{ uid: 'u2', name: 'سالم العتيبي', emp: 'E-007', points: 300, near: 30, share: 10 }, { uid: 'u1', name: 'مندوب المناديب', emp: 'E-001', points: 280, near: 196, share: 70 }] }); } return { data: null, error: { code: 'PGRST202' } }; },
     from: query,
     storage: { from() { return { async createSignedUrls(paths) { calls.push({ signed: paths.length }); return ok(paths.map(p => ({ path: p, signedUrl: 'https://cvldaddhjgaaqkacdfpe.supabase.co/storage/v1/object/sign/shift-photos/' + p + '?token=t' }))); } }; } }
   };
   window.supabase = { createClient: () => client };
 
   /* Leaflet stand-in: draws pins as absolutely positioned boxes so the page can be checked */
-  const Lc = (window.__L = { markers: 0, polylines: 0, fits: 0, maps: 0, tiles: 0 });
+  const Lc = (window.__L = { markers: 0, polylines: 0, fits: 0, maps: 0, tiles: 0, circles: [] });
   const mk = () => ({ addTo(x) { if (x && x._add) x._add(this); return this; }, bindTooltip() { return this; }, on() { return this; } });
   window.L = {
     map(id) { Lc.maps++; const el = typeof id === 'string' ? document.getElementById(id) : id; el.classList.add('fake-map');
@@ -56,6 +63,6 @@
     layerGroup() { const g = { items: [], el: null, addTo(mp) { g.el = mp.el; return g; }, _add(it) { g.items.push(it); if (it.html && g.el) { const d = document.createElement('div'); d.className = 'fake-pin'; d.style.cssText = `position:absolute;left:${20 + g.items.length * 22}%;top:${30 + g.items.length * 12}%`; d.innerHTML = it.html; g.el.appendChild(d); } },
       clearLayers() { g.items = []; if (g.el) g.el.querySelectorAll('.fake-pin').forEach(x => x.remove()); } }; return g; },
     marker(ll, o) { Lc.markers++; const it = mk(); it.html = o.icon.html; return it; },
-    divIcon(o) { return o; }, polyline() { Lc.polylines++; return mk(); }, circleMarker() { return mk(); }, latLngBounds(p) { return p; }
+    divIcon(o) { return o; }, polyline() { Lc.polylines++; return mk(); }, circleMarker() { return mk(); }, circle(ll, o) { const it = mk(); it.openTooltip = () => it; Lc.circles.push({ ll, color: o.color, dash: !!o.dashArray, r: o.radius }); return it; }, latLngBounds(p) { return p; }
   };
 })();

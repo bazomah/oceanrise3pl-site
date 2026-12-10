@@ -15,8 +15,9 @@ import * as Requests from './pages/requests.js';
 import * as Inbox from './pages/inbox.js';
 import * as Alerts from './pages/alerts.js';
 import * as Top3 from './pages/top3.js';
+import * as Hot from './pages/hot.js';
 
-const PAGES = { home: Home, shift: Shift, requests: Requests, inbox: Inbox, alerts: Alerts, top3: Top3 };
+const PAGES = { home: Home, shift: Shift, requests: Requests, inbox: Inbox, alerts: Alerts, top3: Top3, hot: Hot };
 const TABS = [['home', 'home', 'nav.home'], ['requests', 'file', 'nav.requests'], ['inbox', 'inbox', 'nav.inbox'], ['alerts', 'alert', 'nav.alerts']];
 const root = () => $('#app');
 let mounted = null, authed = false, timers = [];
@@ -34,7 +35,7 @@ function renderNav() {
   const nav = $('#tabs'); if (!nav) return;
   const badge = { inbox: inboxUnread(), alerts: alertCount() };
   nav.innerHTML = TABS.map(([p, i, l]) => {
-    const on = S.page === p || (p === 'home' && S.page === 'top3');
+    const on = S.page === p || (p === 'home' && (S.page === 'top3' || S.page === 'hot'));
     const n = badge[p] || 0;
     return `<a href="#/${p}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(t(l))}</span>${n ? `<em>${n > 9 ? '9+' : n}</em>` : ''}</a>`;
   }).join('');
@@ -54,7 +55,7 @@ function renderPage(scrollTop) {
 /* background changes re-draw the current page only when nothing is being typed or shown on top */
 function softRender() {
   renderNav();
-  if (!authed || S.page === 'shift' || sheetOpen()) return;
+  if (!authed || S.page === 'shift' || S.page === 'hot' || sheetOpen()) return;   // the hotspots page updates itself in place
   const a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
   renderPage(false);
 }
@@ -90,7 +91,7 @@ async function enter() {
   /* the rest arrives in the background */
   api.stamp().then(v => { S.stamp = v; });
   Promise.all([loadPerf(), loadTop3(), Inbox.load()]).then(softRender);
-  loadShift().then(() => { loc.sync(); softRender(); });
+  loadShift().then(() => { loc.sync(); softRender(); if (S.shift.current) Hot.loadHot(true).then(c => c && softRender()); });
   push.init().then(() => push.sync()).then(softRender);
   startTimers();
   if (pendingNid) { const n = pendingNid; pendingNid = null; try { history.replaceState(null, '', CONFIG.base + '#/inbox'); } catch (e) {} openNotification(n); }
@@ -122,11 +123,14 @@ function startTimers() {
   }, 5 * 60000));
   /* the shift clock on the home page */
   timers.push(setInterval(() => { if (authed && !document.hidden && S.page === 'home' && S.shift.current) softRender(); }, 60000));
+  /* hotspots for the home card during a shift (the server keeps them per time of day) */
+  timers.push(setInterval(() => { if (authed && !document.hidden && online() && S.shift.current) Hot.loadHot(false).then(c => c && softRender()); }, 60000));
 }
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !authed) return;
   await loadShift(); loc.sync(); loc.wake(); softRender();
+  if (S.shift.current) Hot.loadHot(false).then(c => c && softRender());
   if (await Inbox.load()) softRender();
 });
 

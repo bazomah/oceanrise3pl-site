@@ -23,7 +23,7 @@
   let session = cfg.signedIn ? { access_token: 'a', refresh_token: 'r', user: { id: db.profiles[0].id } } : null;
   let inserts409 = cfg.firstInsertConflict ? 1 : 0;
   let uploadFails = cfg.uploadFails || 0;   // uploads that fail (network) before they start working again
-  const shift = { current: null };
+  const shift = { current: cfg.activeShift ? { id: 's1', status: 'active', started_at: new Date(Date.now() - 2 * 3600e3).toISOString(), vehicle_id: 'TV-01', vehicle_label: 'هايلكس · TEST 123', is_test: !!cfg.testShift } : null };
   const ok = data => ({ data, error: null });
   const notFound = () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
 
@@ -77,6 +77,7 @@
       if (name === 'fin_clear_submit') { const r = db.requests.find(x => x.id === args.p_id); r.data.clear = { status: 'review', spent: args.p_spent, files: args.p_files }; return ok(r.data.clear); }
       if (!cfg.backendReady && name.startsWith('courier_')) return notFound();
       if (name === 'courier_shift_current') return ok(shift.current);
+      if (name === 'courier_hotspots') return cfg.hotErr ? { data: null, error: { message: 'x' } } : ok(cfg.hot || { band: 'lunch', test: false, spots: [] });
       if (name === 'courier_shift_start') {
         if (cfg.startError) return { data: null, error: { code: '22023', message: cfg.startError } };
         if (args.p_lat == null) return { data: null, error: { code: '22023', message: 'location required' } };

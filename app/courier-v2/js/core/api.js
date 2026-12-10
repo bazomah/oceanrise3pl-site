@@ -64,6 +64,7 @@ export async function myData(empId) {
   return { emp: rows(emps)[0] || null, vehicles: rows(vehs), requests: rows(reqs), maint: rows(mnts) };
 }
 /* a tiny number that changes whenever anything is saved: download again only when it moves */
+export async function hotspots() { const r = await sb.rpc('courier_hotspots'); if (r.error) throw r.error; return r.data || {}; }
 export async function stamp() { const r = await sb.rpc('data_stamp'); return r.error ? null : r.data; }
 
 export async function performance(d1, d2) {

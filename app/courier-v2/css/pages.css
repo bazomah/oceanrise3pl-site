@@ -123,3 +123,17 @@ body.flow .page { padding-bottom: 20px; }
   .nd{box-shadow:none;border-radius:0;max-width:none;padding:0}
   .nd *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* where to go (hotspots) */
+.badge-ic.g { background: #22c55e; color: #fff; }
+.hotcard .row { align-items: center; }
+.hotmap-wrap { padding: 0; overflow: hidden; }
+.hotmap { height: 52vh; min-height: 280px; background: var(--soft); }
+.hotlegend { padding: 8px 12px; }
+.hotlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline: 6px 4px; vertical-align: middle; }
+.hotlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hotlist .row { align-items: center; gap: 10px; }
+.hotlist .grow { display: flex; flex-direction: column; min-width: 0; }
+.hotn { width: 30px; height: 30px; border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+.leaflet-container { font-family: inherit; }
+.hotlist .card { padding: 12px; }
