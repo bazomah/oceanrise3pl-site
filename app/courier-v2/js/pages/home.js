@@ -5,6 +5,7 @@ import { esc, nf, r2 } from '../core/util.js';
 import { ic } from '../core/ui.js';
 import { pushBanner } from '../core/push.js';
 import { podium } from './top3.js';
+import { hotCard } from './hot.js';
 
 export const SERVICES = [
   ['leave', 'calendar', 'svc.leave'], ['advance', 'receipt', 'svc.advance'], ['custody', 'briefcase', 'svc.custody'],
@@ -89,6 +90,7 @@ export function render() {
     <main class="stack16">
       ${shiftCard()}
       ${locationCard()}
+      ${hotCard()}
       <a class="card pad16 stack12 link" href="#/top3" aria-label="${esc(t('top3.open'))}">
         <div class="row between base"><h2 class="t16">${esc(t('top3.title'))}</h2><span class="mut t12">${esc(t('top3.sub'))}</span></div>
         ${podium(true)}
