@@ -170,6 +170,69 @@ async function flush() {
   return json({ claimed: rows.length, sent: ok, failed: bad });
 }
 
+/* ---------- incoming mail -> Correspondence (every 5 minutes) ---------- */
+const SKIP_FROM = /(^|@)(noreply@zoho|no-reply@zoho|mailer-daemon|postmaster)|@zohoaccounts\.com$|@zohocorp\.com$/i;
+const textOf = (h: string) => String(h || '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+const parseFrom = (s: string) => { const m = String(s || '').match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/); return m ? { name: m[1].trim() || null, email: m[2].trim().toLowerCase() } : { name: null, email: String(s || '').trim().toLowerCase() }; };
+async function pullBox(b: any, ours: Set<string>) {
+  const at = await accessToken(b);
+  let folder = b.inbox_folder;
+  if (!folder) {
+    const f = await zget(at, `/api/accounts/${b.account_id}/folders`);
+    folder = ((f.body.data || []).find((x: any) => x.folderType === 'Inbox') || {}).folderId;
+    if (!folder) throw new Error('no inbox folder');
+    await db(`zoho_boxes?dept=eq.${b.dept}`, { method: 'PATCH', body: JSON.stringify({ inbox_folder: String(folder) }) });
+  }
+  // first run: start from now (no old history)
+  if (!b.last_pull) { await db(`zoho_boxes?dept=eq.${b.dept}`, { method: 'PATCH', body: JSON.stringify({ last_pull: new Date().toISOString() }) }); return { box: b.dept, started: true }; }
+  const since = new Date(b.last_pull).getTime();
+  const l = await zget(at, `/api/accounts/${b.account_id}/messages/view?folderId=${folder}&limit=50&sortorder=false`);
+  if (!l.ok) throw new Error('list ' + l.status);
+  const fresh = ((l.body.data || []) as any[]).filter(m => Number(m.receivedTime) > since).sort((a, b2) => Number(a.receivedTime) - Number(b2.receivedTime));
+  let added = 0, skipped = 0, last = since;
+  for (const m of fresh) {
+    last = Math.max(last, Number(m.receivedTime));
+    const from = parseFrom(m.fromAddress || m.sender || '');
+    if (!from.email || SKIP_FROM.test(from.email) || ours.has(from.email)) { skipped++; continue; }
+    const c = await zget(at, `/api/accounts/${b.account_id}/folders/${folder}/messages/${m.messageId}/content`);
+    const html = c.ok && c.body.data ? String(c.body.data.content || '') : '';
+    const row = { box: b.dept, box_email: b.email, dept: b.dept === 'general' ? null : b.dept, zoho_id: String(m.messageId),
+      from_email: from.email, from_name: from.name || m.sender || null, to_emails: m.toAddress || null, cc_emails: m.ccAddress || null,
+      subject: String(m.subject || '').slice(0, 500), summary: (textOf(html) || String(m.summary || '')).slice(0, 1000), body_html: html.slice(0, 400000),
+      received_at: new Date(Number(m.receivedTime)).toISOString() };
+    const ins = await db('corr_inbox?on_conflict=box,zoho_id', { method: 'POST', headers: { Prefer: 'return=representation,resolution=ignore-duplicates' }, body: JSON.stringify(row) });
+    const rec = ins.ok ? (await ins.json())[0] : null;
+    if (!rec) { skipped++; continue; }
+    added++;
+    if (String(m.hasAttachment) === '1' || m.hasAttachment === true) {
+      const ai = await zget(at, `/api/accounts/${b.account_id}/folders/${folder}/messages/${m.messageId}/attachmentinfo`);
+      const list: any[] = (ai.body.data && ai.body.data.attachments) || [];
+      const atts: any[] = [];
+      for (const a of list.slice(0, 10)) {
+        if (Number(a.attachmentSize) > 15 * 1024 * 1024) { atts.push({ name: a.attachmentName, size: Number(a.attachmentSize), skipped: true }); continue; }
+        const d = await fetch(`${MAIL}/api/accounts/${b.account_id}/folders/${folder}/messages/${m.messageId}/attachments/${a.attachmentId}`, { headers: { Authorization: `Zoho-oauthtoken ${at}` } });
+        if (!d.ok) continue;
+        const bytes = new Uint8Array(await d.arrayBuffer());
+        const safe = String(a.attachmentName || 'file').replace(/[\\/:*?"<>|#%]+/g, '-').slice(0, 120);
+        const path = `${rec.id}/${atts.length + 1}-${safe}`;
+        const up = await fetch(`${URL_}/storage/v1/object/corr-inbox/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': d.headers.get('content-type') || 'application/octet-stream', 'x-upsert': 'true' }, body: bytes });
+        if (up.ok) atts.push({ name: a.attachmentName, size: bytes.length, path, mime: d.headers.get('content-type') || '' });
+      }
+      if (atts.length) await db(`corr_inbox?id=eq.${rec.id}`, { method: 'PATCH', body: JSON.stringify({ atts }) });
+    }
+  }
+  if (last > since) await db(`zoho_boxes?dept=eq.${b.dept}`, { method: 'PATCH', body: JSON.stringify({ last_pull: new Date(last).toISOString() }) });
+  return { box: b.dept, added, skipped };
+}
+async function pull() {
+  const r = await db('zoho_boxes?refresh_token=not.is.null&select=*');
+  const boxes: any[] = r.ok ? await r.json() : [];
+  const all = await db('zoho_boxes?select=email'); const ours = new Set<string>(((all.ok ? await all.json() : []) as any[]).map(x => String(x.email).toLowerCase()));
+  const out: any[] = [];
+  for (const b of boxes) { try { out.push(await pullBox(b, ours)); } catch (e) { out.push({ box: b.dept, error: String((e as Error).message || e) }); } }
+  return json({ boxes: out });
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const u = new URL(req.url);
@@ -184,6 +247,7 @@ Deno.serve(async req => {
     if (st) {
       if ((await rpcSvc('zoho_admin_ok', { p: st })) !== true) return json({ error: 'not allowed' }, 403);
       if (act === 'flush') return await flush();
+      if (act === 'pull') return await pull();
       const b = await box(body.dept || 'general');
       if (!b || !b.refresh_token) return json({ error: 'not connected', dept: body.dept || 'general' }, 400);
       const at = await accessToken(b);

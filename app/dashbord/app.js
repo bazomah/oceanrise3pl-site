@@ -237,6 +237,8 @@ Object.assign(ICONS, {
   'trash': '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   'trophy': '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-1.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98 1.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   'send': '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  'reply': '<path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+  'forward': '<path d="m15 17 5-5-5-5"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/>',
   'mail': '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   'chevron-right': '<path d="m9 18 6-6-6-6"/>',
   'ship': '<path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 10v4M12 2v3"/>',
@@ -5218,6 +5220,37 @@ co.lg.return|returned to draft|أعاد للمسودة
 co.lg.approve|approved|اعتمد
 co.lg.send|sent|أرسل
 co.lg.email|emailed to|أرسل بالإيميل إلى
+ib.tab|Email inbox|البريد الوارد
+ib.title|Incoming email|البريد الوارد
+ib.desc|Mail that reaches the department mailboxes, pulled every 5 minutes. Mail to info@ waits for the Executive office to route it.|الإيميلات اللي توصل لإيميلات الإدارات، تنسحب كل 5 دقائق. بريد info@ ينتظر الإدارة التنفيذية تحوّله للإدارة المختصة.
+ib.f.todo|To handle|بانتظار المعالجة
+ib.f.route|To route|بانتظار التحويل
+ib.f.done|Handled|تمت معالجتها
+ib.f.all|All|الكل
+ib.from|From|من
+ib.subject|Subject|الموضوع
+ib.to|Mailbox|الإيميل
+ib.toBox|Received at|وصل إلى
+ib.dept|Department|الإدارة
+ib.date|Received|وصل
+ib.cc|CC|نسخة إلى
+ib.body|Email text|نص الإيميل
+ib.general|General · waiting to be routed|عام · بانتظار التحويل
+ib.st.new|New|جديد
+ib.st.route|To route|بانتظار التحويل
+ib.st.done|Handled|تمت المعالجة
+ib.empty|Nothing here.|لا يوجد شيء هنا.
+ib.noSubject|(no subject)|(بدون موضوع)
+ib.tooBig|too large, kept in Zoho|كبير، موجود في Zoho فقط
+ib.routeTo|Route to|تحويل إلى
+ib.reroute|Move to|نقل إلى
+ib.route|Route|تحويل
+ib.routedToast|Routed to {d}|تم التحويل إلى {d}
+ib.routedBy|Routed by|حوّلها
+ib.doneBy|Handled by|عالجها
+ib.markDone|Mark as handled|تمت المعالجة
+ib.doneNote|Note (optional)|ملاحظة (اختياري)
+ib.reply|Reply with a letter|رد بخطاب
 ml.boxes|Department mailboxes|إيميلات الإدارات
 ml.boxesD|Outgoing letters are emailed from their department's own mailbox (Zoho Mail).|الخطابات الصادرة تُرسل بالإيميل من إيميل الإدارة نفسها (Zoho Mail).
 ml.general|General mailbox|البريد العام
@@ -5432,7 +5465,7 @@ function canCorr() {
   const m = CO.me; return !!m && m.ok && (m.ceo || coMyDepts().length > 0 || m.refs);
 }
 const coCount = () => { const c = (CO.me || {}).counts || {}; return (c.inbox || 0) + (c.refs || 0) + (c.pending || 0) + (c.overdue || 0); };
-function coReset() { Object.assign(CO, { me: null, meAt: 0, meTry: 0, items: [], refs: [], rcpts: [], loaded: false, err: false, at: 0, people: null, admin: null, dele: null, sign: null, report: null, lastIn: null }); CO.who = CUR; delete UI.tab.corr; UI.flt.coMine = ''; }
+function coReset() { Object.assign(IB, { items: [], loaded: false, busy: false, err: false, at: 0, f: 'todo', open: null }); Object.assign(CO, { me: null, meAt: 0, meTry: 0, items: [], refs: [], rcpts: [], loaded: false, err: false, at: 0, people: null, admin: null, dele: null, sign: null, report: null, lastIn: null }); CO.who = CUR; delete UI.tab.corr; UI.flt.coMine = ''; }
 async function corrMeLoad(force) {
   if (!SRV.on || COURIER || !sb || CO.meBusy) return;
   if (!force && CO.meAt && Date.now() - CO.meAt < 20000) return;
@@ -5503,6 +5536,7 @@ function coTabs() {
   if (my.length || m.refs) tabs.push(['inbox', t('co.tab.inbox'), (c.inbox || 0) + (c.refs || 0) || undefined]);
   if (my.length) tabs.push(['mine', t('co.tab.mine'), c.pending || undefined]);
   tabs.push(['all', t('co.tab.all')]);
+  if (m.ceo || my.length) tabs.push(['mail', t('ib.tab'), ibCount() || undefined]);
   if (m.ceo) tabs.push(['report', t('co.tab.report')]);
   if (m.ceo || (m.depts || []).length) tabs.push(['settings', t('co.tab.settings')]);
   return tabs;
@@ -5511,6 +5545,7 @@ function pgCorr() {
   if (CO.who !== CUR) coReset();
   if (!CO.me) { setTimeout(() => corrMeLoad(true), 0); return `<div class="pg">${phead(t('page.corr'), t('co.desc'))}<p class="mut">${esc(t('co.loading'))}</p></div>`; }
   if ((!CO.loaded || (!CO.err && Date.now() - CO.at > 60000)) && !CO.busy && !CED) setTimeout(corrLoad, 0);
+  if ((!IB.loaded || Date.now() - IB.at > 60000) && !IB.busy) setTimeout(ibLoad, 0);
   const m = CO.me, my = coMyDepts(), tabs = coTabs();
   let tab = UI.tab.corr; if (!tabs.some(x => x[0] === tab)) tab = UI.tab.corr = tabs[0][0];
   const acts = my.length ? btn('coNew', t('co.newInt'), { icon: 'plus', data: { k: 'int' } }) + btn('coNew', t('co.newOut'), { cls: 'pri', icon: 'plus', data: { k: 'out' } }) : '';
@@ -5524,6 +5559,7 @@ function pgCorr() {
   else if (tab === 'inbox') body = coInboxHTML();
   else if (tab === 'mine') body = coMineHTML();
   else if (tab === 'all') body = coAllHTML();
+  else if (tab === 'mail') body = ibHTML();
   else if (tab === 'report') body = coReportHTML();
   else if (tab === 'settings') body = coSettingsHTML();
   return `<div class="pg">${phead(t('page.corr'), t('co.desc'), acts)}${notes}${tabsBar('corr', tabs)}${body}</div>`;
@@ -5784,6 +5820,13 @@ ${LT_PAPER_CSS.replace(/\.lp/g, '#ltrov .lp')}
 @media (max-width:1100px){#ltrov .ltwrap{flex-direction:column;align-items:stretch}#ltrov .ltside{width:auto;position:static}#ltrov .ltpage{margin:0 auto}}
 @media (max-width:820px){#ltrov .ltpage{padding:8mm 6mm;min-height:0}#ltrov .lp .plh img{width:52px;height:52px}#ltrov .lp .pwm b{font-size:19px}#ltrov .ltbar h3{font-size:14px}}
 .colist .corow{cursor:pointer}
+.ibchips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}
+.chipbtn{border:1px solid var(--gb);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chipbtn.on{background:var(--cy);border-color:var(--cy);color:#04121f;font-weight:700}.chipbtn.on .mut{color:inherit;opacity:.75}
+.ibl tr.unseen td:first-child b{position:relative}.ibl tr.unseen td:first-child b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cy);margin-inline-end:6px;vertical-align:middle}
+.ibmeta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 18px;margin-bottom:12px}.ibmeta>div{display:flex;flex-direction:column;gap:2px}.ibmeta span.mut{font-size:12px}
+iframe.ibbody{width:100%;height:46vh;min-height:260px;border:1px solid var(--gb);border-radius:12px;background:#fff}
+.ibroute{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}.ibroute .fld{min-width:200px}
 .colist .coid{color:var(--cy);direction:ltr;unicode-bidi:isolate;font-family:var(--f-head);white-space:nowrap}
 .colist .cocut{max-width:300px;overflow:hidden;text-overflow:ellipsis}
 .colist .cochips{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.colist .cochips:empty{display:none}
@@ -5866,6 +5909,69 @@ async function coPrintRow(o) {
   const [sg, st, cs] = await Promise.all([o.sign ? coDataUrl('corr-sign', o.sign) : '', o.stamp ? coDataUrl('corr-sign', o.stamp) : '', o.ceo_sign ? coDataUrl('corr-sign', o.ceo_sign) : '']);
   printHTML(coPrintHTML(o.row, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: sg, stampImg: st, ceoSignImg: cs }));
 }
+/* ---------- incoming email (البريد الوارد): pulled from the department mailboxes every 5 minutes ---------- */
+const IB = { items: [], loaded: false, busy: false, err: false, at: 0, f: 'todo' };
+async function ibLoad() {
+  IB.busy = true;
+  try { const r = await sb.rpc('corr_inbox_list'); if (r.error) throw r.error; IB.items = r.data || []; IB.err = false; }
+  catch (e) { IB.err = true; }
+  IB.busy = false; IB.loaded = true; IB.at = Date.now();
+  if (UI.page === 'corr') render();
+}
+const ibRouter = () => { const m = CO.me || {}; return !!m.ceo || coMyDepts().includes('exec'); };
+const ibTodo = x => x.status === 'new' && (x.dept ? true : ibRouter());
+const ibCount = () => IB.items.filter(x => ibTodo(x) && !x.seen).length;
+const ibWho = x => x.from_name && x.from_name !== x.from_email ? x.from_name : x.from_email;
+function ibHTML() {
+  if (!IB.loaded) return card(`<p class="mut" style="padding:14px 4px">${esc(t('co.loading'))}</p>`);
+  if (IB.err) return `<div class="note warn">${ic('alert')}<div>${esc(t('co.loadFail'))} ${btn('ibReload', t('co.retry'), { cls: 'sm', icon: 'refresh' })}</div></div>`;
+  const F = { todo: ibTodo, route: x => !x.dept, done: x => x.status === 'done', all: () => true };
+  const counts = Object.fromEntries(Object.keys(F).map(k => [k, IB.items.filter(F[k]).length]));
+  const rows = IB.items.filter(F[IB.f] || F.todo);
+  const chips = ['todo', ...(ibRouter() ? ['route'] : []), 'done', 'all'].map(k => `<button type="button" class="chipbtn ${IB.f === k ? 'on' : ''}" data-act="ibF" data-f="${k}">${esc(t('ib.f.' + k))} <span class="mut">${counts[k]}</span></button>`).join('');
+  const list = rows.length ? `<div class="tw"><table class="colist ibl"><thead><tr><th>${esc(t('ib.from'))}</th><th>${esc(t('ib.subject'))}</th><th>${esc(t('ib.to'))}</th><th>${esc(t('ib.date'))}</th><th>${esc(t('co.status'))}</th></tr></thead><tbody>${rows.map(x => `<tr class="corow ${x.seen ? '' : 'unseen'}" data-act="ibOpen" data-id="${x.id}">
+      <td><b>${esc(ibWho(x))}</b><br><small class="mut" dir="ltr">${esc(x.from_email || '')}</small></td>
+      <td><b>${esc(x.subject || t('ib.noSubject'))}</b>${x.files ? ` ${ic('paperclip')}` : ''}<br><small class="mut">${esc(String(x.summary || '').slice(0, 110))}</small></td>
+      <td>${chip(x.dept ? coDept(x.dept) : t('ib.general'), x.dept ? 'info nodot' : 'warn nodot')}<br><small class="mut" dir="ltr">${esc(x.box_email)}</small></td>
+      <td><small>${esc(fmtDate(String(x.received_at).slice(0, 10)))} ${esc(new Date(x.received_at).toLocaleTimeString(LANG === 'ar' ? 'ar-SA' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' }))}</small></td>
+      <td>${x.status === 'done' ? chip(t('ib.st.done'), 'ok') : !x.dept ? chip(t('ib.st.route'), 'warn') : chip(t('ib.st.new'), 'info')}</td></tr>`).join('')}</tbody></table></div>`
+    : `<p class="mut empty" style="padding:18px 4px">${esc(t('ib.empty'))}</p>`;
+  return card(chead(t('ib.title'), t('ib.desc')) + `<div class="ibchips">${chips}${btn('ibReload', '', { cls: 'sm', icon: 'refresh', title: t('co.retry') })}</div>${list}`);
+}
+A_.ibReload = () => { IB.loaded = false; render(); ibLoad(); };
+A_.ibF = d => { IB.f = d.f; render(); };
+A_.ibOpen = async d => {
+  const r = await coRpc('corr_inbox_open', { p_id: Number(d.id) }); if (!r) return;
+  const x = r.data;
+  const it = IB.items.find(y => y.id === x.id); if (it) it.seen = true;
+  const kv = (k, v) => (v ? `<div><span class="mut">${esc(k)}</span><b>${v}</b></div>` : '');
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.7;color:#111;background:#fff;margin:12px;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${x.body_html || esc(x.summary || '')}</body></html>`;
+  const atts = (x.atts || []).length ? `<div class="ltlist">${x.atts.map((a, i) => `<div class="ltli">${ic('paperclip')}<span class="grow">${esc(a.name)} <small class="mut">${esc(fmtSize(a.size))}</small></span>${a.path ? `<a data-act="ibFile" data-p="${esc(a.path)}">${ic('download')}</a>` : `<small class="mut">${esc(t('ib.tooBig'))}</small>`}</div>`).join('')}</div>` : '';
+  const routeSel = x.can_route ? `<div class="ibroute"><label class="fld"><span>${esc(t(x.dept ? 'ib.reroute' : 'ib.routeTo'))}</span><select class="in" id="ibDept">${CO_DEPTS.map(dd => `<option value="${dd.code}" ${dd.code === x.dept ? 'selected' : ''}>${esc(coDept(dd.code))}</option>`).join('')}</select></label>${btn('ibRoute', t('ib.route'), { cls: 'sm pri', icon: 'forward', data: { id: x.id } })}</div>` : '';
+  const myDept = x.dept && coMyDepts().includes(x.dept);
+  openModal({ title: x.subject || t('ib.noSubject'), desc: `${ibWho(x)} · ${x.from_email}`, size: 'lg', noSubmit: true, cancel: t('act.close'),
+    body: `<div class="ibmeta">${kv(t('ib.from'), `${esc(ibWho(x))} <span dir="ltr" class="mut">&lt;${esc(x.from_email)}&gt;</span>`)}${kv(t('ib.toBox'), `<span dir="ltr">${esc(x.box_email)}</span>`)}${kv(t('ib.dept'), esc(x.dept ? coDept(x.dept) : t('ib.general')))}${kv(t('ib.date'), esc(new Date(x.received_at).toLocaleString(LANG === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'Asia/Riyadh', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })))}${kv(t('ib.cc'), x.cc_emails ? `<span dir="ltr">${esc(x.cc_emails)}</span>` : '')}${x.routed_name ? kv(t('ib.routedBy'), esc(x.routed_name)) : ''}${x.status === 'done' ? kv(t('ib.doneBy'), esc(x.done_name || '—') + (x.done_note ? ' · ' + esc(x.done_note) : '')) : ''}</div>
+      <iframe class="ibbody" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="${esc(t('ib.body'))}" srcdoc="${esc(doc)}"></iframe>${atts}${routeSel}`,
+    extraFoot: (myDept ? btn('ibReply', t('ib.reply'), { icon: 'reply', data: { id: x.id } }) : '') + (x.can_done ? btn('ibDone', t('ib.markDone'), { cls: 'pri', icon: 'check', data: { id: x.id } }) : '') });
+  IB.open = x;
+};
+A_.ibFile = async d => {
+  const w = window.open('', '_blank');
+  try { const r = await sb.storage.from('corr-inbox').createSignedUrl(d.p, 300); if (r.error) throw r.error; if (w) w.location.href = r.data.signedUrl; else window.location.href = r.data.signedUrl; }
+  catch (e) { if (w) w.close(); toast(t('err.noaccess'), 'bad'); }
+};
+A_.ibRoute = async d => {
+  const dept = ($('#ibDept') || {}).value; if (!dept) return;
+  if (await coRpc('corr_inbox_route', { p_id: Number(d.id), p_dept: dept })) { closeModal(); toast(t('ib.routedToast', { d: coDept(dept) })); ibLoad(); }
+};
+A_.ibDone = d => openModal({ title: t('ib.markDone'), size: 'sm', submit: t('ib.markDone'), fields: [{ id: 'note', label: t('ib.doneNote'), type: 'textarea', wide: true, max: 1000 }],
+  onSubmit: v => { coRpc('corr_inbox_done', { p_id: Number(d.id), p_note: v.note || '' }).then(x => { if (x) { toast(t('co.doneToast')); ibLoad(); } }); return true; } });
+A_.ibReply = () => {
+  const x = IB.open; if (!x) return; closeModal();
+  const ar = /[\u0600-\u06FF]/.test((x.subject || '') + (x.summary || ''));
+  coEdit(null, { kind: 'out', dept: x.dept, to_external: `${ibWho(x)}\n${x.from_email}`, subject: (ar ? 'رد: ' : 'Re: ') + (x.subject || ''), lang: ar ? 'ar' : 'en' });
+};
+
 /* ---------- outgoing letter by email (from the department's own Zoho mailbox) ---------- */
 const PDF_W = 794, PDF_H = 1123;   // A4 at 96 dpi
 let FONT_CSS = null;
@@ -5964,7 +6070,7 @@ async function coMailOpen(o) {
   const msg = l === 'en' ? `Dear Sir/Madam,\n\nPlease find attached our letter No. ${r.number || ''} regarding: ${r.subject || ''}.\n\nKind regards,\n${coDept(r.dept, 'en')}\nOcean Rise 3PL`
     : `السادة المحترمين،\n\nتجدون مرفقاً خطابنا رقم ${r.number || ''} بخصوص: ${r.subject || ''}.\n\nوتقبلوا خالص التحية،\n${coDept(r.dept, 'ar')}\nأوشن رايز`;
   openModal({ title: t('ml.send'), desc: t('ml.from', { e: k.from }), submit: t('ml.sendBtn'), fields: [
-    { id: 'to', label: t('ml.to'), wide: true, req: true, value: k.last_to || '', ph: 'name@company.com', hint: t('ml.toHint') },
+    { id: 'to', label: t('ml.to'), wide: true, req: true, value: k.last_to || ((String(r.to_external || '').match(/[^\s<>(),;:"]+@[^\s<>(),;:"]+\.[a-z]{2,}/i) || [])[0] || ''), ph: 'name@company.com', hint: t('ml.toHint') },
     { id: 'cc', label: t('ml.cc'), wide: true, value: k.last_cc || '' },
     { id: 'subject', label: t('ml.subject'), wide: true, req: true, max: 250, value: `${r.number || ''} ${r.subject || ''}`.trim() },
     { id: 'message', label: t('ml.message'), type: 'textarea', wide: true, max: 4000, value: msg }],
