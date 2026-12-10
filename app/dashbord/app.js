@@ -237,6 +237,7 @@ Object.assign(ICONS, {
   'trash': '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   'trophy': '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-1.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98 1.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   'send': '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  'mail': '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   'chevron-right': '<path d="m9 18 6-6-6-6"/>',
   'ship': '<path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 10v4M12 2v3"/>',
   'sparkles': '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
@@ -5216,6 +5217,47 @@ co.lg.submit|sent for approval|رفع للاعتماد
 co.lg.return|returned to draft|أعاد للمسودة
 co.lg.approve|approved|اعتمد
 co.lg.send|sent|أرسل
+co.lg.email|emailed to|أرسل بالإيميل إلى
+ml.boxes|Department mailboxes|إيميلات الإدارات
+ml.boxesD|Outgoing letters are emailed from their department's own mailbox (Zoho Mail).|الخطابات الصادرة تُرسل بالإيميل من إيميل الإدارة نفسها (Zoho Mail).
+ml.general|General mailbox|البريد العام
+ml.linked|Linked|مربوط
+ml.unlinked|Not linked|غير مربوط
+ml.linkedBy|by {n} · {d}|بواسطة {n} · {d}
+ml.link|Link|ربط
+ml.relink|Link again|إعادة الربط
+ml.howLink|"Link" opens Zoho: sign in with the department's email itself and approve. Done once per mailbox.|زر "ربط" يفتح Zoho: سجّل الدخول بإيميل الإدارة نفسه ووافق. يتم مرة وحدة لكل إيميل.
+ml.linkOpened|Zoho opened in a new tab: sign in with {e}|انفتح Zoho في صفحة جديدة: سجّل الدخول بـ {e}
+ml.linkErr|Could not open the link page. Try again.|تعذّر فتح صفحة الربط. حاول مرة ثانية.
+ml.send|Send by email|إرسال بالإيميل
+ml.sendBtn|Send|إرسال
+ml.from|From {e}|من {e}
+ml.to|To|إلى
+ml.toHint|One or more emails, separated by commas|إيميل واحد أو أكثر، تفصل بينها فاصلة
+ml.cc|CC|نسخة إلى
+ml.subject|Subject|الموضوع
+ml.message|Message|نص الرسالة
+ml.attachNote|The letter goes as a PDF file, with its {n} attachment(s).|الخطاب يُرفق ملف PDF، ومعه مرفقاته ({n}).
+ml.preparing|Preparing the letter PDF…|جاري تجهيز ملف الخطاب PDF…
+ml.sending|Sending…|جاري الإرسال…
+ml.sentToast|Sent to {to}|تم الإرسال إلى {to}
+ml.noPdfQ|PDF not available on this device|تعذّر تجهيز PDF على هذا الجهاز
+ml.noPdfD|This browser could not turn the letter into a PDF. Send the letter inside the email body instead? (Or send from a computer to attach a PDF.)|هذا المتصفح ما قدر يحوّل الخطاب إلى PDF. ترسل الخطاب داخل نص الإيميل بدلاً منه؟ (أو أرسله من الكمبيوتر عشان ينرفق PDF.)
+ml.sendAnyway|Send in the email body|إرسال داخل نص الإيميل
+ml.history|Sent by email|أُرسل بالإيميل
+ml.sentTo|to {to}|إلى {to}
+ml.asPdf|PDF attached|PDF مرفق
+ml.asHtml|in the email body|داخل نص الإيميل
+ml.files|{n} attachment(s)|{n} مرفقات
+ml.err.to|Enter at least one email|اكتب إيميل واحد على الأقل
+ml.err.email|One of the emails is not valid|أحد الإيميلات غير صحيح
+ml.err.many|At most 15 emails|الحد 15 إيميل
+ml.err.unlinked|The department mailbox {e} is not linked yet. Link it from Correspondence > Settings.|إيميل الإدارة {e} غير مربوط بعد. اربطه من المراسلات ← الإعدادات.
+ml.err.status|Only approved or sent letters can be emailed|يُرسل بالإيميل الخطاب المعتمد أو المرسل فقط
+ml.err.kind|Only outgoing letters are emailed|يُرسل بالإيميل الخطاب الصادر فقط
+ml.err.nobox|This department has no email|هذه الإدارة ليس لها إيميل
+ml.err.denied|Not allowed|غير مسموح
+ml.err.send|Sending failed. Nothing was sent; try again.|تعذّر الإرسال. ما انرسل شي، حاول مرة ثانية.
 co.lg.archive|archived|أرشف
 co.lg.new_version|made a new version|أنشأ نسخة جديدة
 co.lg.superseded|replaced by a newer version|استُبدل بنسخة أحدث
@@ -5531,9 +5573,10 @@ document.addEventListener('change', e => {
 /* ---------- settings: department person and stamp (CEO), my signature, delegation ---------- */
 async function coSettingsLoad() {
   const m = CO.me || {};
-  const jobs = [sb.rpc('corr_people'), sb.rpc('corr_dele_list')];
+  const jobs = [sb.rpc('corr_people'), sb.rpc('corr_dele_list'), sb.rpc('mail_boxes')];
   if (m.ceo) jobs.push(sb.rpc('corr_admin'));
-  const [p, d, a] = await Promise.all(jobs);
+  const [p, d, mb, a] = await Promise.all(jobs);
+  CO.boxes = mb.error ? [] : mb.data || [];
   CO.people = p.error ? [] : p.data || []; CO.dele = d.error ? [] : d.data || [];
   if (a) CO.admin = a.error ? null : a.data;
   if ((m.depts || []).length || m.ceo) { const s = await sb.from('corr_signs').select('path').eq('user_id', m.uid).maybeSingle(); CO.sign = s.error || !s.data ? '' : s.data.path; }
@@ -5565,6 +5608,13 @@ function coSettingsHTML() {
     out += card(chead(t(m.ceo ? 'co.set.ceoSign' : 'co.set.sign'), t(m.ceo ? 'co.set.ceoSignD' : 'co.set.signD')) + `<div class="coimg"><span id="coSignPrev" class="coprev">${esc(t('co.set.none'))}</span>${btn('coUpSign', t('co.set.upload'), { cls: 'sm', icon: 'upload' })}${CO.sign ? btn('coRmSign', t('co.set.remove'), { cls: 'sm bad', icon: 'trash' }) : ''}</div>`);
     if (CO.sign) coSignedUrl('corr-sign', CO.sign).then(u => { const el = $('#coSignPrev'); if (el && u) el.innerHTML = `<img alt="" src="${esc(u)}">`; });
   }
+  if ((m.ceo || (m.depts || []).length) && (CO.boxes || []).length) {
+    out += card(chead(t('ml.boxes'), t('ml.boxesD')) + `<div class="tw"><table class="colist"><tbody>${CO.boxes.map(b => `<tr>
+      <td><b>${esc(b.dept === 'general' ? t('ml.general') : coDept(b.dept))}</b><br><small class="mut" dir="ltr">${esc(b.email)}</small></td>
+      <td>${b.connected ? chip(t('ml.linked'), 'ok') + `<br><small class="mut">${esc(t('ml.linkedBy', { n: b.connected_name || '—', d: b.connected_at ? fmtDate(String(b.connected_at).slice(0, 10)) : '—' }))}</small>` : chip(t('ml.unlinked'), 'warn')}</td>
+      <td style="text-align:end">${b.can_link ? btn('coMailLink', t(b.connected ? 'ml.relink' : 'ml.link'), { cls: 'sm' + (b.connected ? '' : ' pri'), icon: 'link', data: { dept: b.dept } }) : ''}</td></tr>`).join('')}</tbody></table></div>
+      <p class="mut sm">${esc(t('ml.howLink'))}</p>`);
+  }
   if (m.ceo || (m.depts || []).length) {
     const deptOpts = (m.ceo ? CO_DEPTS.map(d => d.code) : m.depts).map(c => `<option value="${esc(c)}">${esc(coDept(c))}</option>`).join('');
     const list = (CO.dele || []).length ? `<div class="tw"><table class="colist"><tbody>${CO.dele.map(x => `<tr><td>${esc(t('co.set.deleRow', { from: x.from || '—', to: x.to || '—', d: coDept(x.dept), s: fmtDate(x.starts), e: fmtDate(x.ends) }))}</td><td style="text-align:end">${btn('coDeleEnd', t('co.set.deleEnd'), { cls: 'sm bad', data: { id: x.id } })}</td></tr>`).join('')}</tbody></table></div>` : `<p class="mut">${esc(t('co.set.deleNone'))}</p>`;
@@ -5589,6 +5639,15 @@ A_.coUpSign = () => coPickImage(async f => {
   if (up.error) { toast(t('co.attachFail'), 'bad'); return; }
   if (await coRpc('corr_set_sign', { p_path: path })) { CO.sign = path; toast(t('co.set.saved')); render(); }
 });
+A_.coMailLink = async d => {
+  const w = window.open('', '_blank');   // opened on the click, so the browser lets it through
+  try {
+    const { data, error } = await sb.functions.invoke('zoho-mail', { body: { action: 'link_url', dept: d.dept } });
+    if (error || !data || !data.url) throw error || new Error('url');
+    if (w && !w.closed) w.location.href = data.url; else window.location.href = data.url;
+    toast(t('ml.linkOpened', { e: data.email }));
+  } catch (e) { if (w && !w.closed) w.close(); toast(t('ml.linkErr'), 'bad'); }
+};
 A_.coRmSign = async () => { if (await coRpc('corr_set_sign', { p_path: null })) { CO.sign = ''; render(); } };
 A_.coUpStamp = () => coPickImage(async f => {
   const path = `stamp/${Date.now()}.${coExt(f)}`;
@@ -5764,8 +5823,9 @@ async function coView(id) {
   const r = await coRpc('corr_open', { p_id: id }); if (!r) return;
   const o = r.data; if (!o || !o.row) return;
   if (o.can && o.can.edit && ['draft', 'pending'].includes(o.row.status) && o.row.status === 'draft') { coEdit(o); return; }
-  CED = { mode: 'view', o };
+  CED = { mode: 'view', o, mails: [] };
   const ov = ltOverlay(); coViewPaint(ov);
+  if (o.row.kind === 'out') sb.rpc('corr_mails', { p_id: o.row.id }).then(x => { if (CED && CED.o === o && !x.error && (x.data || []).length) { CED.mails = x.data; coViewPaint(ov); } });
   const [sg, st, cs] = await Promise.all([o.sign ? coSignedUrl('corr-sign', o.sign) : '', o.stamp ? coSignedUrl('corr-sign', o.stamp) : '', o.ceo_sign ? coSignedUrl('corr-sign', o.ceo_sign) : '']);
   if (CED && CED.o === o && (sg || st || cs)) { CED.signUrl = sg; CED.stampUrl = st; CED.ceoSignUrl = cs; coViewPaint(ov); }
   corrMeLoad(true);
@@ -5783,6 +5843,7 @@ function coViewPaint(ov) {
     can.replied ? coBtn('replied', t('co.markReplied'), 'check') : '',
     can.version ? coBtn('version', t('co.newVersion'), 'layers') : '',
     can.archive ? coBtn('archive', t('co.archive'), 'archive') : '',
+    r.kind === 'out' && ['approved', 'sent', 'archived'].includes(r.status) && coMyDepts().includes(r.dept) ? coBtn('mail', t('ml.send'), 'mail', r.status === 'approved' ? 'pri' : '') : '',
     can.stamp ? coBtn('stamp', t('co.stamp'), 'shield', 'pri') : '',
     can.unstamp ? coBtn('unstamp', t('co.unstamp'), 'x') : '',
     coBtn('print', t('co.print'), 'printer')
@@ -5790,6 +5851,7 @@ function coViewPaint(ov) {
   const kv = (k, v) => (v ? `<span>${esc(k)}</span><b>${v}</b>` : '');
   const details = `<div class="ltkv">${kv(t('co.kind'), esc(r.kind === 'out' ? t('co.k.out') : r.circular ? t('co.k.circ') : t('co.k.int')))}${kv(t('co.dept'), esc(coDept(r.dept)))}${kv(t('co.to'), esc(coToText(r)))}${kv(t('co.priority'), esc(t('co.p.' + r.priority)))}${kv(t('co.status'), chip(t('co.s.' + r.status), coStTone(r.status)))}${kv(t('co.due'), r.due_date ? esc(fmtDate(r.due_date)) + (r.replied_at ? ' · ' + chip(t('co.replied'), 'ok') : coLate(r) ? ' · ' + chip(t('co.overdue'), 'bad') : '') : '')}${kv(t('co.writer'), esc(r.writer_name))}${kv(t('co.approver'), r.approved_name ? esc(r.approved_name) : '')}${kv(t('co.stampCol'), r.stamped_at ? chip(t('co.stamped'), 'ok') + ' ' + esc(t('co.stampedBy', { n: r.stamped_name || '', d: fmtDate(String(r.stamped_at).slice(0, 10)) })) : '')}</div>`;
   const atts = (o.atts || []).length ? `<div class="ltlist">${o.atts.map(a => `<div class="ltli">${ic('paperclip')}<span class="grow">${esc(a.name)}</span><a data-lt="dl" data-p="${esc(a.path)}">${ic('download')}</a></div>`).join('')}</div>` : `<p class="mut sm">—</p>`;
+  const mails = (CED.mails || []).length ? `<div class="ltbox"><h4>${ic('mail')}${esc(t('ml.history'))}</h4><div class="ltlog">${CED.mails.map(m => `<div><b>${esc(m.by || '—')}</b> ${esc(t('ml.sentTo', { to: m.to }))}${m.cc ? ` <span class="mut">(${esc(t('ml.cc'))}: ${esc(m.cc)})</span>` : ''}<br><small class="mut">${esc(fmtDate(String(m.at).slice(0, 10)))} · <span dir="ltr">${esc(m.from)}</span> · ${esc(t(m.mode === 'pdf' ? 'ml.asPdf' : 'ml.asHtml'))}${m.files ? ' · ' + esc(t('ml.files', { n: m.files })) : ''}</small></div>`).join('')}</div></div>` : '';
   const tg = o.targets || [];
   const rcpt = r.kind === 'int' && ['sent', 'archived'].includes(r.status) ? `<div class="ltbox"><h4>${ic('inbox')}${esc(t('co.receipts'))}</h4><div class="ltlist">${tg.map(d => { const x = (o.receipts || []).find(z => z.dept === d); return `<div class="ltli"><span class="grow">${esc(coDept(d))}</span>${x ? chip(t('co.received'), 'ok') + `<small class="mut">${esc(fmtDate(String(x.received_at).slice(0, 10)))}</small>` : chip(t('co.waitingReceipt'), 'warn')}</div>`; }).join('')}</div></div>` : '';
   const refs = (o.refs || []).length ? `<div class="ltbox"><h4>${ic('forward')}${esc(t('co.referrals'))}</h4><div class="ltlist">${o.refs.map(f => `<div class="ltref"><div><b>${esc(f.to_name)}</b> · ${chip(t('co.ins.' + f.instruction), 'info')}</div><small class="mut">${esc(t('co.refBy', { n: f.by_name }))} · ${esc(fmtDate(String(f.at).slice(0, 10)))}</small>${f.note ? `<div>${esc(f.note)}</div>` : ''}${f.response ? `<div class="note" style="margin:0;padding:8px 10px">${esc(f.response)}</div>` : f.to_user === uid ? `<textarea class="in" id="coResp${f.id}" maxlength="5000" placeholder="${esc(t('co.respond'))}"></textarea><button type="button" class="btn sm pri" data-lt="respond" data-id="${f.id}">${esc(t('co.respondSend'))}</button>` : chip(t('co.refWait'), 'warn')}</div>`).join('')}</div></div>` : '';
@@ -5797,19 +5859,156 @@ function coViewPaint(ov) {
   const vers = (o.versions || []).length > 1 ? `<div class="ltbox"><h4>${ic('layers')}${esc(t('co.versions'))}</h4><div class="ltlist">${o.versions.map(v => `<div class="ltli"><a data-lt="open" data-id="${esc(v.id)}">${esc(t('co.version', { n: v.version }))}</a><span class="grow"></span>${chip(t('co.s.' + v.status), coStTone(v.status))}${v.superseded ? chip(t('co.older'), '') : ''}${v.id === r.id ? chip('●', 'info') : ''}</div>`).join('')}</div></div>` : '';
   const log = o.log ? `<div class="ltbox"><h4>${ic('history')}${esc(t('co.log'))}</h4><div class="ltlog">${o.log.map(l => `<div><b>${esc(l.user_name || '—')}</b> ${esc(t('co.lg.' + l.action))}${l.detail && l.detail !== 'manual' && !['view', 'edit', 'create', 'submit', 'send', 'archive'].includes(l.action) ? ` <span>(${esc(l.action === 'receive' ? coDept(l.detail) : l.action === 'refer' ? l.detail.replace(/ · (info|action|reply)$/, (m, k) => ' · ' + t('co.ins.' + k)) : l.detail)})</span>` : ''} <small>${esc(new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(l.at)))}</small></div>`).join('')}</div></div>` : '';
   ov.innerHTML = `<div class="ltbar">${coBtn('back', t('co.back'), coBack())}<h3 class="${r.number ? '' : 'dr'}">${esc(r.number || t('co.s.draft'))}</h3>${chip(t('co.s.' + r.status), coStTone(r.status))}${r.superseded_by ? chip(t('co.older'), '') : ''}<span class="sp"></span></div>
-    <div class="ltscroll"><div class="ltwrap"><aside class="ltside"><div class="ltbox"><div class="ltacts">${acts}</div></div><div class="ltbox"><h4>${ic('info')}${esc(t('co.details'))}</h4>${details}</div><div class="ltbox"><h4>${ic('paperclip')}${esc(t('co.attachments'))}</h4>${atts}</div>${rcpt}${refs}${chain}${vers}${log}</aside>
+    <div class="ltscroll"><div class="ltwrap"><aside class="ltside"><div class="ltbox"><div class="ltacts">${acts}</div></div><div class="ltbox"><h4>${ic('info')}${esc(t('co.details'))}</h4>${details}</div><div class="ltbox"><h4>${ic('paperclip')}${esc(t('co.attachments'))}</h4>${atts}</div>${mails}${rcpt}${refs}${chain}${vers}${log}</aside>
     <div class="ltpage lp" lang="${p.l}" dir="${p.l === 'ar' ? 'rtl' : 'ltr'}">${ltHead(p.l)}${p.main}${p.foot}</div></div></div>`;
 }
 async function coPrintRow(o) {
   const [sg, st, cs] = await Promise.all([o.sign ? coDataUrl('corr-sign', o.sign) : '', o.stamp ? coDataUrl('corr-sign', o.stamp) : '', o.ceo_sign ? coDataUrl('corr-sign', o.ceo_sign) : '']);
   printHTML(coPrintHTML(o.row, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: sg, stampImg: st, ceoSignImg: cs }));
 }
+/* ---------- outgoing letter by email (from the department's own Zoho mailbox) ---------- */
+const PDF_W = 794, PDF_H = 1123;   // A4 at 96 dpi
+let FONT_CSS = null;
+const blobToDataUrl = b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(b); });
+/* the letter fonts, embedded (an image of HTML cannot load fonts by itself): Arabic + Latin only */
+async function letterFonts(href) {
+  if (FONT_CSS !== null) return FONT_CSS;
+  try {
+    const css = await (await fetch(href)).text();
+    const blocks = css.split('/*').slice(1).map(x => ({ sub: x.slice(0, x.indexOf('*/')).trim(), body: x.slice(x.indexOf('*/') + 2) })).filter(b => b.sub === 'arabic' || b.sub === 'latin');
+    const out = await Promise.all(blocks.map(async b => {
+      const m = b.body.match(/url\((https:[^)]+)\)/); if (!m) return '';
+      const du = await blobToDataUrl(await (await fetch(m[1])).blob());
+      return du ? b.body.replace(m[1], du) : '';
+    }));
+    FONT_CSS = out.join('\n');
+  } catch (e) { FONT_CSS = ''; }
+  return FONT_CSS;
+}
+/* a PDF made of page images (JPEG), written by hand: no library needed */
+function pdfFromJpegs(pages) {
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  push('%PDF-1.4\n%\u00e2\u00e3\n');
+  const n = pages.length, obj = (i, body) => { offs[i] = len; push(`${i} 0 obj\n`); body(); push('\nendobj\n'); };
+  obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => push(`<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${n} >>`));
+  pages.forEach((pg, i) => {
+    const po = 3 + i * 3, co = po + 1, io = po + 2, cs = `q 595.28 0 0 841.89 0 0 cm /Im${i} Do Q`;
+    obj(po, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im${i} ${io} 0 R >> >> /Contents ${co} 0 R >>`));
+    obj(co, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(io, () => { push(`<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\nstream\n`); push(pg.bytes); push('\nendstream'); });
+  });
+  const total = 3 + n * 3, xref = len;
+  push(`xref\n0 ${total}\n0000000000 65535 f \n`);
+  for (let i = 1; i < total; i++) push(String(offs[i]).padStart(10, '0') + ' 00000 n \n');
+  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const out = new Uint8Array(len); let p = 0; parts.forEach(b => { out.set(b, p); p += b.length; });
+  return out;
+}
+const u8b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+/* the printed letter, drawn into A4 page images. Returns { pdf: base64, pages } or null when this browser cannot draw it */
+async function letterPdf(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const link = doc.querySelector('link[rel=stylesheet]');
+  const fonts = link ? await letterFonts(link.href) : '';
+  const css = [...doc.querySelectorAll('style')].map(x => x.textContent).join('\n')
+    .replace(/@page\s*\{[^}]*\}/g, '').replace(/@media\s+screen\s*\{/g, '@media all{').replace(/(^|[{},\s])html\s*,\s*body\s*\{/g, '$1.pdfroot{').replace(/(^|[{},\s])body(\s*[{.:\[ >])/g, '$1.pdfroot$2');
+  const body = doc.body;
+  // measure in a hidden frame laid out exactly like the image will be
+  const fr = document.createElement('iframe');
+  fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = `position:fixed;left:-10000px;top:0;width:${PDF_W}px;height:${PDF_H}px;border:0;visibility:hidden`;
+  const inner = `<div class="pdfroot ${esc(body.className)}" lang="${esc(body.getAttribute('lang') || '')}" dir="${esc(doc.documentElement.getAttribute('dir') || 'rtl')}">${body.innerHTML}</div>`;
+  fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${fonts}\n${css}\nhtml,body{margin:0;padding:0;background:#fff}.pdfroot{width:${PDF_W}px;box-sizing:border-box;margin:0;max-width:none;background:#fff}</style></head><body>${inner}</body></html>`;
+  document.body.appendChild(fr);
+  try {
+    await new Promise(res => { fr.onload = res; setTimeout(res, 4000); });
+    const fd = fr.contentDocument;
+    if (fd.fonts) await Promise.race([fd.fonts.ready, new Promise(r => setTimeout(r, 3000))]);
+    const root = fd.querySelector('.pdfroot');
+    const H = Math.max(PDF_H, Math.ceil(root.scrollHeight));
+    const xhtml = new XMLSerializer().serializeToString(root);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PDF_W}" height="${H}"><foreignObject x="0" y="0" width="${PDF_W}" height="${H}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${fonts.replace(/[<>]/g, '')}\n${css.replace(/</g, '&lt;')}\n.pdfroot{width:${PDF_W}px;box-sizing:border-box;margin:0;max-width:none;background:#fff}</style>${xhtml}</div></foreignObject></svg>`;
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);   // a data: address keeps the canvas exportable (a blob: one does not in Chrome)
+    await img.decode();
+    await new Promise(r => setTimeout(r, 120));   // let the embedded fonts settle
+    const S = 2, pages = [], n = Math.ceil(H / PDF_H);
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('canvas'); c.width = PDF_W * S; c.height = PDF_H * S;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(img, 0, i * PDF_H, PDF_W, Math.min(PDF_H, H - i * PDF_H), 0, 0, PDF_W * S, Math.min(PDF_H, H - i * PDF_H) * S);
+      const du = c.toDataURL('image/jpeg', 0.9);   // throws on browsers that refuse drawn HTML
+      const bin = atob(du.slice(du.indexOf(',') + 1)), u8 = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+      pages.push({ w: c.width, h: c.height, bytes: u8 });
+    }
+    return { pdf: u8b64(pdfFromJpegs(pages)), pages: n };
+  } catch (e) { console.warn('letter pdf', e); return null; }
+  finally { fr.remove(); }
+}
+/* fallback: the letter itself in the email body */
+function letterMailHtml(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const css = [...doc.querySelectorAll('style')].map(x => x.textContent).join('\n').replace(/@page\s*\{[^}]*\}/g, '').replace(/@media\s+screen\s*\{/g, '@media all{');
+  return `<style>${css.replace(/</g, '')}</style><div class="lp" lang="${esc(doc.body.getAttribute('lang') || '')}" dir="${esc(doc.documentElement.getAttribute('dir') || 'rtl')}" style="max-width:794px;margin:12px auto;border:1px solid #e5e7eb;padding:24px">${doc.body.innerHTML}</div>`;
+}
+const ML_EMAIL = /^[^\s@<>(),;:"\[\]]+@[^\s@<>(),;:"\[\]]+\.[a-z]{2,}$/i;
+const mlList = v => String(v || '').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+async function coMailOpen(o) {
+  const r = o.row;
+  const c = await coRpc('corr_mail_check', { p_id: r.id }); if (!c) return;
+  const k = c.data || {};
+  if (!k.ok) { toast(t(k.why === 'unlinked' ? 'ml.err.unlinked' : 'ml.err.' + (k.why || 'denied'), { e: k.from || '' }), 'warn'); return; }
+  const l = r.lang === 'en' ? 'en' : 'ar';
+  const msg = l === 'en' ? `Dear Sir/Madam,\n\nPlease find attached our letter No. ${r.number || ''} regarding: ${r.subject || ''}.\n\nKind regards,\n${coDept(r.dept, 'en')}\nOcean Rise 3PL`
+    : `السادة المحترمين،\n\nتجدون مرفقاً خطابنا رقم ${r.number || ''} بخصوص: ${r.subject || ''}.\n\nوتقبلوا خالص التحية،\n${coDept(r.dept, 'ar')}\nأوشن رايز`;
+  openModal({ title: t('ml.send'), desc: t('ml.from', { e: k.from }), submit: t('ml.sendBtn'), fields: [
+    { id: 'to', label: t('ml.to'), wide: true, req: true, value: k.last_to || '', ph: 'name@company.com', hint: t('ml.toHint') },
+    { id: 'cc', label: t('ml.cc'), wide: true, value: k.last_cc || '' },
+    { id: 'subject', label: t('ml.subject'), wide: true, req: true, max: 250, value: `${r.number || ''} ${r.subject || ''}`.trim() },
+    { id: 'message', label: t('ml.message'), type: 'textarea', wide: true, max: 4000, value: msg }],
+    pre: `<div class="note info">${ic('paperclip')}<div>${esc(t('ml.attachNote', { n: k.files || 0 }))}</div></div>`,
+    onSubmit: v => {
+      const to = mlList(v.to), cc = mlList(v.cc);
+      if (!to.length) return t('ml.err.to');
+      if ([...to, ...cc].some(x => !ML_EMAIL.test(x))) return t('ml.err.email');
+      if (to.length + cc.length > 15) return t('ml.err.many');
+      coMailSend(o, { to: to.join(','), cc: cc.join(','), subject: v.subject, message: v.message });
+      return true;
+    } });
+}
+async function coMailSend(o, v) {
+  const r = o.row;
+  toast(t('ml.preparing'));
+  const [sg, st, cs] = await Promise.all([o.sign ? coDataUrl('corr-sign', o.sign) : '', o.stamp ? coDataUrl('corr-sign', o.stamp) : '', o.ceo_sign ? coDataUrl('corr-sign', o.ceo_sign) : '']);
+  const html = coPrintHTML(r, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: sg, stampImg: st, ceoSignImg: cs });
+  const pdf = await letterPdf(html);
+  const go = async body => {
+    toast(t('ml.sending'));
+    let res;
+    try { res = await sb.functions.invoke('zoho-mail', { body: { action: 'send_letter', id: r.id, ...v, ...body } }); } catch (e) { res = { error: e }; }
+    const d = res && res.data;
+    if (res.error || !d || !d.ok) {
+      let why = '';
+      try { const ctx = res.error && res.error.context; if (ctx && ctx.json) { const j = await ctx.json(); why = j.why || j.error || ''; } } catch (e) {}
+      toast(t(why === 'unlinked' ? 'ml.err.unlinked' : why === 'email' ? 'ml.err.email' : 'ml.err.send', { e: '' }), 'bad');
+      return;
+    }
+    toast(t('ml.sentToast', { to: (d.to || []).join('، ') }));
+    await coRefresh(); if (CED) coView(r.id);
+  };
+  if (pdf) return go({ pdf: pdf.pdf, pdfName: `${(r.number || 'letter').replace(/[\\/:*?"<>|]+/g, '-')}.pdf` });
+  confirmBox({ title: t('ml.noPdfQ'), text: t('ml.noPdfD'), ok: t('ml.sendAnyway'), danger: false, onOk: () => go({ html: letterMailHtml(html) }) });
+}
+
 async function coAct(k, d) {
   const o = CED && CED.o; if (!o) return;
   const r = o.row, id = r.id;
   const after = async (msg, openId) => { if (msg) toast(msg); await coRefresh(); if (CED) coView(openId || id); };
   if (k === 'back') return coCloseOv();
   if (k === 'print') return coPrintRow(o);
+  if (k === 'mail') return coMailOpen(o);
   if (k === 'open') return coView(d.id);
   if (k === 'dl') { const u = await coSignedUrl('corr-files', d.p); if (u) window.open(u, '_blank', 'noopener'); else toast(t('err.noaccess'), 'bad'); return; }
   if (k === 'edit') return coEdit(o);
