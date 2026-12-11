@@ -10,9 +10,9 @@
     { id: 'sh-0', user_id: 'u2', emp_id: 'E-007', emp_name: 'سالم العتيبي', vehicle_id: 'V-002', vehicle_label: 'هايلكس · ب ط 4412', status: 'ended', started_at: m(60 * 28), ended_at: m(60 * 17), is_test: false, auto_closed: true }
   ];
   const locs = [
-    { user_id: 'u1', lat: 24.7136, lng: 46.6753, acc: 12, state: 'on', updated_at: m(1) },
-    { user_id: 'u2', lat: 24.7420, lng: 46.6400, acc: 20, state: 'on', updated_at: m(14) },
-    { user_id: 'u3', lat: 24.6900, lng: 46.7200, acc: 30, state: 'denied', updated_at: m(6) }
+    { user_id: 'u1', lat: 24.7136, lng: 46.6753, acc: 12, state: 'on', updated_at: m(1), app: 'android', app_ready: true, app_info: { location: true, gps: true, notifications: true, battery: true } },
+    { user_id: 'u2', lat: 24.7420, lng: 46.6400, acc: 20, state: 'on', updated_at: m(14), app: 'android', app_ready: false, app_info: { location: true, gps: true, notifications: true, battery: false } },
+    { user_id: 'u3', lat: 24.6900, lng: 46.7200, acc: 30, state: 'denied', updated_at: m(6), app: 'web' }
   ];
   const events = [
     { id: 1, shift_id: 'sh-3', user_id: 'u3', emp_id: 'E-009', kind: 'loc_off', at: m(6) },

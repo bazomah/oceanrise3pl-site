@@ -20,6 +20,7 @@
       { notification_id: 'n2', read_at: '2026-11-29T10:00:00Z', created_at: '2026-11-29T09:00:00Z', notifications: { id: '22222222-2222-2222-2222-222222222222', title: 'تعميم', body: 'نص التعميم', kind: 'circular', created_at: '2026-11-29T09:00:00Z', sender_name: 'الإدارة' } }
     ]
   };
+  window.__db = db;
   let session = cfg.signedIn ? { access_token: 'a', refresh_token: 'r', user: { id: db.profiles[0].id } } : null;
   let inserts409 = cfg.firstInsertConflict ? 1 : 0;
   let uploadFails = cfg.uploadFails || 0;   // uploads that fail (network) before they start working again
@@ -84,7 +85,7 @@
         shift.current = { id: 's1', status: 'active', started_at: new Date().toISOString(), vehicle_id: 'TV-01', vehicle_label: 'هايلكس · TEST 123' }; return ok(shift.current);
       }
       if (name === 'courier_shift_end') { shift.current = null; return ok({ status: 'ended' }); }
-      if (name === 'courier_location_ping' || name === 'courier_location_state') return ok(true);
+      if (name === 'courier_location_ping' || name === 'courier_location_state' || name === 'courier_app_report') return ok(true);
       if (name === 'courier_vehicle_free') return ok(!cfg.vehicleBusy);
       if (name === 'courier_top3') return ok({ day: '2026-12-01', list: [{ rank: 1, name: 'فهد' }, { rank: 2, name: 'سالم' }, { rank: 3, name: 'عبدالله' }] });
       return notFound();

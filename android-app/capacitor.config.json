@@ -1,0 +1,17 @@
+{
+  "appId": "com.oceanrise3pl.courier",
+  "appName": "Ocean Rise",
+  "webDir": "www",
+  "server": {
+    "url": "https://oceanrise3pl.com/app/courier-v2/",
+    "androidScheme": "https",
+    "cleartext": false,
+    "allowNavigation": ["oceanrise3pl.com"]
+  },
+  "android": {
+    "useLegacyBridge": true,
+    "appendUserAgent": "OceanRiseApp/1",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

@@ -16,6 +16,8 @@ import * as Inbox from './pages/inbox.js';
 import * as Alerts from './pages/alerts.js';
 import * as Top3 from './pages/top3.js';
 import * as Hot from './pages/hot.js';
+import * as Ready from './pages/ready.js';
+import * as N from './core/native.js';
 
 const PAGES = { home: Home, shift: Shift, requests: Requests, inbox: Inbox, alerts: Alerts, top3: Top3, hot: Hot };
 const TABS = [['home', 'home', 'nav.home'], ['requests', 'file', 'nav.requests'], ['inbox', 'inbox', 'nav.inbox'], ['alerts', 'alert', 'nav.alerts']];
@@ -62,6 +64,7 @@ function softRender() {
 window.addEventListener('hashchange', () => { closeSheet(true); renderPage(true); });
 window.addEventListener('cv2:render', softRender);
 window.addEventListener('cv2:loc', () => { if (S.page === 'home') softRender(); });
+window.addEventListener('cv2:appready', () => { if (S.page === 'home') softRender(); });
 
 /* ---------- sign-in ---------- */
 function showLogin(msg = '', keepUser = '') {
@@ -90,9 +93,10 @@ async function enter() {
   renderShell(); renderPage(true);
   /* the rest arrives in the background */
   api.stamp().then(v => { S.stamp = v; });
-  Promise.all([loadPerf(), loadTop3(), Inbox.load()]).then(softRender);
+  Promise.all([loadPerf(), loadTop3(), Inbox.load()]).then(() => { softRender(); if (N.isApp) phoneNotify(); });
   loadShift().then(() => { loc.sync(); softRender(); if (S.shift.current) Hot.loadHot(true).then(c => c && softRender()); });
   push.init().then(() => push.sync()).then(softRender);
+  Ready.check().then(softRender);
   startTimers();
   if (pendingNid) { const n = pendingNid; pendingNid = null; try { history.replaceState(null, '', CONFIG.base + '#/inbox'); } catch (e) {} openNotification(n); }
 }
@@ -114,8 +118,10 @@ function startTimers() {
     try { if (await loadAll()) softRender(); } catch (e) {}
   }, CONFIG.stampEveryMs));
   timers.push(setInterval(async () => {
-    if (!authed || document.hidden || !online()) return;
-    if (await Inbox.load()) softRender();
+    /* the Android app keeps running during a shift: new messages then show as a phone notification */
+    const bg = N.isApp && S.shift.current;
+    if (!authed || (document.hidden && !bg) || !online()) return;
+    if (await Inbox.load()) { softRender(); if (N.isApp) phoneNotify(); }
   }, CONFIG.inboxEveryMs));
   timers.push(setInterval(async () => {
     if (!authed || document.hidden || !online()) return;
@@ -125,6 +131,18 @@ function startTimers() {
   timers.push(setInterval(() => { if (authed && !document.hidden && S.page === 'home' && S.shift.current) softRender(); }, 60000));
   /* hotspots for the home card during a shift (the server keeps them per time of day) */
   timers.push(setInterval(() => { if (authed && !document.hidden && online() && S.shift.current) Hot.loadHot(false).then(c => c && softRender()); }, 60000));
+}
+/* app only: a phone notification for each new unread message (the first look only remembers what is there) */
+let shownN = null;
+function phoneNotify() {
+  const un = S.inbox.items.filter(i => !i.read_at);
+  if (shownN === null) { shownN = new Set(un.map(i => i.id)); return; }
+  if (!document.hidden) { un.forEach(i => shownN.add(i.id)); return; }
+  un.filter(i => !shownN.has(i.id)).slice(0, 3).forEach(i => {
+    shownN.add(i.id);
+    const en = lang() === 'en' && i.meta && i.meta.title_en;
+    N.notify(Math.abs([...String(i.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 100000, en ? i.meta.title_en : i.title, (en ? i.meta.body_en : '') || i.body || '');
+  });
 }
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
 document.addEventListener('visibilitychange', async () => {
@@ -151,7 +169,7 @@ function openNotification(nid) {
 }
 const NEEDS_NET = new Set(['newReq', 'ackPay', 'ackSettle', 'ackReqSettle', 'clearOpen', 'sfConfirm', 'pushEnable', 'ntReadAll']);
 const ACTIONS = {
-  ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions,
+  ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions, ...Ready.actions,
   logout: () => { closeSheet(true); logout(); },
   toDash: async () => { await api.signOut(); location.href = CONFIG.dashboard; },
   pushEnable: async () => { await push.enable(); softRender(); },
@@ -179,7 +197,9 @@ document.addEventListener('click', e => {
   /* clickjacking guard (GitHub Pages cannot send frame-ancestors headers) */
   if (window.top !== window.self) { document.documentElement.style.display = 'none'; try { window.top.location.replace(window.self.location.href); } catch (e) {} return; }
   applyDir(); shareLang();
-  push.registerSW(m => {
+  /* the Android app loads the live pages itself: no service worker there (it could keep old pages and hide the app bridge) */
+  if (N.isApp) { try { (await navigator.serviceWorker?.getRegistrations?.() || []).forEach(r => r.unregister()); } catch (e) {} }
+  else push.registerSW(m => {
     if (m.type === 'push') { Inbox.load().then(c => c && softRender()); if (S.me) { loadAll().then(c => c && softRender()).catch(() => {}); loadShift().then(() => { loc.sync(); softRender(); }).catch(() => {}); } }
     if (m.type === 'open' && m.nid) openNotification(m.nid);
     if (m.type === 'resubscribe') push.sync();
