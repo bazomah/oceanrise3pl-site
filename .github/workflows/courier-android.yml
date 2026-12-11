@@ -1,6 +1,7 @@
 # Builds the Android app of the courier app (android-app/) and publishes the signed APK
-# to the release "courier-android". The signing key lives only in the repo secrets
-# ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASS (never in files).
+# to the release "courier-android". The signing key is never in files or repo secrets: it lives in
+# Supabase Vault, and the edge function "android-signing" gives it to this workflow only, after
+# checking GitHub's signed OIDC token (this repo, this workflow, branch courier-v2 or main, push or manual run).
 name: Courier Android APK
 on:
   push:
@@ -9,6 +10,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
 concurrency: { group: courier-android, cancel-in-progress: true }
 jobs:
   build:
@@ -36,17 +38,18 @@ jobs:
           grep -q BackgroundGeolocationService manifest.txt && grep -q 'foregroundServiceType' manifest.txt && grep -q ACCESS_FINE_LOCATION manifest.txt && echo "tracking service OK"
       - name: Sign
         id: sign
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
-          if [ -z "$KS_B64" ]; then echo "No signing key in the repo secrets: the APK is built but not signed."; echo "signed=0" >> $GITHUB_OUTPUT; exit 0; fi
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks.jks"
+          TOK=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=oceanrise-android" | jq -r .value)
+          echo "::add-mask::$TOK"
+          if ! curl -sSf -X POST -H "Authorization: Bearer $TOK" https://cvldaddhjgaaqkacdfpe.supabase.co/functions/v1/android-signing -o "$RUNNER_TEMP/k.json"; then
+            echo "Could not get the signing key: the APK is built but not signed."; echo "signed=0" >> $GITHUB_OUTPUT; exit 0; fi
+          KS_PASS=$(jq -r .pass "$RUNNER_TEMP/k.json"); echo "::add-mask::$KS_PASS"; export KS_PASS
+          jq -r .ks "$RUNNER_TEMP/k.json" | base64 -d > "$RUNNER_TEMP/ks.jks"; rm -f "$RUNNER_TEMP/k.json"
           $BT/zipalign -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
           $BT/apksigner sign --ks "$RUNNER_TEMP/ks.jks" --ks-pass env:KS_PASS --ks-key-alias courier --out oceanrise-courier.apk aligned.apk
-          $BT/apksigner verify --print-certs oceanrise-courier.apk | head -3
           rm -f "$RUNNER_TEMP/ks.jks"
+          $BT/apksigner verify --print-certs oceanrise-courier.apk | grep -i "SHA-256"
           echo "signed=1" >> $GITHUB_OUTPUT
       - name: Publish to the release
         if: steps.sign.outputs.signed == '1'
