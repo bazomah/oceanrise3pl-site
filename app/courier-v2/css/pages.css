@@ -137,3 +137,13 @@ body.flow .page { padding-bottom: 20px; }
 .hotn { width: 30px; height: 30px; border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
 .leaflet-container { font-family: inherit; }
 .hotlist .card { padding: 12px; }
+
+/* Android app: phone readiness for background tracking */
+.card.appready { border: 2px solid var(--ink); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.card.appready > .row { display: flex; align-items: center; gap: 12px; }
+.ap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ap-i { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--soft); }
+.ap-dot { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--bad); color: #FFFFFF; }
+.ap-dot .ic { width: 16px; height: 16px; }
+.ap-i.ok .ap-dot { background: var(--accent); color: var(--ink); }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-decoration: underline; color: inherit; cursor: pointer; }

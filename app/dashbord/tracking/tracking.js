@@ -21,6 +21,8 @@ const LANG = (() => { try { return localStorage.getItem('or5_lang') === 'ar' ? '
 const D = {
   ar: {
     title: 'التتبع المباشر', back: 'لوحة الإدارة', live: 'مباشر', history: 'سجل المناوبات', updated: 'آخر تحديث {t}', refresh: 'تحديث',
+    app_ok: 'تطبيق أندرويد · جاهز للتتبع بالخلفية', app_bad: 'تطبيق أندرويد · ناقص: {m}', app_web: 'من المتصفح · يتوقف التتبع إذا طلع من التطبيق',
+    m_location: 'الموقع', m_gps: 'الـ GPS', m_notifications: 'الإشعارات', m_battery: 'توفير البطارية', a_app: 'جوال {n} غير جاهز للتتبع بالخلفية ({m})',
     k_on: 'في مناوبة', k_fresh: 'الموقع محدّث', k_stale: 'متأخر', k_off: 'الموقع معطّل',
     st_fresh: 'محدّث', st_stale: 'متأخر · التطبيق مغلق أو لا توجد إشارة', st_off: 'خدمة الموقع معطّلة في الجوال', st_none: 'لم يصل الموقع بعد',
     lastSeen: 'آخر موقع {t}', since: 'منذ {t}', dur: 'المدة', vehicle: 'المركبة', courier: 'المندوب', start: 'البداية', end: 'النهاية', running: 'جارية',
@@ -46,6 +48,8 @@ const D = {
   },
   en: {
     title: 'Live tracking', back: 'Dashboard', live: 'Live', history: 'Shift history', updated: 'Updated {t}', refresh: 'Refresh',
+    app_ok: 'Android app · ready for background tracking', app_bad: 'Android app · missing: {m}', app_web: 'Browser · tracking stops when the app is left',
+    m_location: 'location', m_gps: 'GPS', m_notifications: 'notifications', m_battery: 'battery saving', a_app: "{n}'s phone is not ready for background tracking ({m})",
     k_on: 'On shift', k_fresh: 'Location live', k_stale: 'Late', k_off: 'Location off',
     st_fresh: 'Live', st_stale: 'Late · app closed or no signal', st_off: 'Location switched off on the phone', st_none: 'No location yet',
     lastSeen: 'Last location {t}', since: 'Since {t}', dur: 'Duration', vehicle: 'Vehicle', courier: 'Courier', start: 'Start', end: 'End', running: 'Running',
@@ -169,6 +173,14 @@ function liveView() {
   initMap();
 }
 
+/* how the courier sends location: the Android app (and is the phone ready?) or the browser */
+const appMissing = l => ['location', 'gps', 'notifications', 'battery'].filter(k => l.app_info && l.app_info[k] === false).map(k => t('m_' + k)).join(LANG === 'ar' ? '، ' : ', ');
+function appLine(r) {
+  const l = r.loc;
+  if (!l || !l.app) return '';
+  if (l.app === 'android') return l.app_ready ? `<span class="xs fresh">${esc(t('app_ok'))}</span>` : `<span class="xs stale">${esc(t('app_bad', { m: appMissing(l) }))}</span>`;
+  return `<span class="mut xs">${esc(t('app_web'))}</span>`;
+}
 function paintLive() {
   const L_ = S.live;
   const n = k => L_.filter(r => r.st === k).length;
@@ -176,7 +188,8 @@ function paintLive() {
     .map(([k, v, c]) => `<div class="kpi ${c}"><b>${v}</b><span>${esc(t(k))}</span></div>`).join('');
   /* alerts: now (off / late) + today's switch-off events */
   const now = L_.filter(r => r.st === 'off' || r.st === 'stale').map(r => ({ sev: r.st, id: r.id,
-    txt: r.st === 'off' ? t('a_off', { n: iso8(nameOf(r)) }) : t('a_stale', { n: iso8(nameOf(r)), m: mins(r.loc.updated_at) }) }));
+    txt: r.st === 'off' ? t('a_off', { n: iso8(nameOf(r)) }) : t('a_stale', { n: iso8(nameOf(r)), m: mins(r.loc.updated_at) }) }))
+    .concat(L_.filter(r => r.loc && r.loc.app === 'android' && r.loc.app_ready === false).map(r => ({ sev: 'stale', id: r.id, txt: t('a_app', { n: iso8(nameOf(r)), m: appMissing(r.loc) }) })));
   const evs = S.events.map(e => ({ sev: e.kind === 'loc_off' ? 'off' : 'ok', id: e.shift_id, txt: t(e.kind === 'loc_off' ? 'a_evOff' : 'a_evOn', { n: iso8(e.name), t: fmtT(e.at) }) }));
   $('#alerts').innerHTML = now.length || evs.length
     ? `<ul class="alist">${now.map(a => `<li class="${a.sev}"><button data-act="open" data-id="${esc(a.id)}">${dot(a.sev)}<span>${esc(a.txt)}</span></button></li>`).join('')}
@@ -186,7 +199,7 @@ function paintLive() {
       <span class="av ${r.st}">${esc(nameOf(r).trim().charAt(0) || '?')}</span>
       <span class="grow"><span class="nm"><b>${esc(nameOf(r))}</b>${r.is_test ? `<em class="tag">${esc(t('test'))}</em>` : ''}</span>
         <span class="mut xs" dir="auto">${esc(r.vehicle_label || r.vehicle_id)}</span>
-        <span class="xs ${r.st}">${dot(r.st)} ${esc(stLabel(r))}${r.loc && r.loc.lat != null ? ' · ' + esc(ago(r.loc.updated_at)) : ''}</span></span>
+        <span class="xs ${r.st}">${dot(r.st)} ${esc(stLabel(r))}${r.loc && r.loc.lat != null ? ' · ' + esc(ago(r.loc.updated_at)) : ''}</span>${appLine(r)}</span>
       <span class="meta"><span class="mut xs">${esc(t('since', { t: fmtT(r.started_at) }))}</span><b class="xs">${esc(durTxt(mins(r.started_at)))}</b></span>
     </button></li>`).join('')}</ul>` : `<p class="mut empty">${esc(t('noActive'))}</p>`;
   paintMap();

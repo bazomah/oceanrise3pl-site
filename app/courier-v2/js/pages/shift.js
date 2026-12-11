@@ -8,6 +8,8 @@ import * as loc from '../core/location.js';
 import { t, fmtDate, fmtTime } from '../core/i18n.js';
 import { $, $$, esc, today, online } from '../core/util.js';
 import { ic, toast, setBusy } from '../core/ui.js';
+import * as N from '../core/native.js';
+import * as Ready from './ready.js';
 
 const SIDES = ['front', 'right', 'back', 'left'];
 const F = { mode: 'start', phase: 'loc', step: 0, shots: {}, pos: null, watch: null, stream: null, root: null, busy: false, snapping: false, folder: null, done: new Set() };
@@ -42,8 +44,15 @@ export async function mount(root) {
   if (F.mode === 'start' && !(S.emp && S.emp.vehicleId && v && v.id === S.emp.vehicleId)) { F.phase = 'noVeh'; paint(); return; }
   /* one running shift per vehicle: say so before any photo is taken */
   if (F.mode === 'start' && !(await vehicleFree())) { F.phase = 'vehBusy'; paint(); return; }
+  /* the Android app: the phone must be able to send location with the app closed */
+  if (F.mode === 'start' && N.isApp && !N.ready(await Ready.check())) { F.phase = 'appReady'; paint(); return; }
   await checkLocation();
 }
+/* back from the phone settings while the readiness screen shows */
+window.addEventListener('cv2:appready', () => {
+  if (!F.root || F.phase !== 'appReady') return;
+  if (N.ready(S.app)) checkLocation(); else paint();
+});
 export function unmount() {
   stopCamera(); stopWatch();
   Object.values(F.shots).forEach(s => URL.revokeObjectURL(s.url)); F.shots = {}; F.root = null;
@@ -212,6 +221,7 @@ function paint(onlyCamera) {
       <p class="t14">${esc(t(F.phase === 'locWeak' ? 'loc.weakD' : 'loc.needD'))}</p>
       ${F.phase === 'locDenied' ? `<ol class="how">${['loc.how1', 'loc.how2', 'loc.how3'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ol>` : ''}
       <button type="button" class="btn yellow big" data-act="sfRetryLoc">${ic('refresh')}${esc(t('act.retry'))}</button></div>`;
+  else if (F.phase === 'appReady') body.innerHTML = `<div class="stack14">${Ready.readyHTML(S.app)}<a class="btn ghost big" href="#/home">${esc(t('act.back'))}</a></div>`;
   else if (F.phase === 'camFail' || F.phase === 'camNone') body.innerHTML = `<div class="flow-msg">${ic('camera', 'big')}<b class="t16">${esc(t(F.phase === 'camNone' ? 'shift.camNone' : 'shift.camFail'))}</b>
       <button type="button" class="btn yellow big" data-act="sfRetryCam">${ic('refresh')}${esc(t('act.retry'))}</button></div>`;
   else if (F.phase === 'camera') {

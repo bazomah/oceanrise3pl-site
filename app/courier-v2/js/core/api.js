@@ -149,6 +149,7 @@ export const shiftCurrent = () => rpc('courier_shift_current');
 export const shiftStart = (photos, pos) => rpc('courier_shift_start', { p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
 export const shiftEnd = (photos, pos) => rpc('courier_shift_end', { p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
 export const locationPing = pos => rpc('courier_location_ping', { p_lat: pos.lat, p_lng: pos.lng, p_acc: pos.acc ?? null });
+export const trackToken = () => rpc('courier_track_token');
 export const locationState = state => rpc('courier_location_state', { p_state: state });
 export const top3 = () => rpc('courier_top3');
 export const vehicleFree = () => rpc('courier_vehicle_free');

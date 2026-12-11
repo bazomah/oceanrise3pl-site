@@ -6,6 +6,8 @@ import { ic } from '../core/ui.js';
 import { pushBanner } from '../core/push.js';
 import { podium } from './top3.js';
 import { hotCard } from './hot.js';
+import { readyHTML } from './ready.js';
+import { isApp } from '../core/native.js';
 
 export const SERVICES = [
   ['leave', 'calendar', 'svc.leave'], ['advance', 'receipt', 'svc.advance'], ['custody', 'briefcase', 'svc.custody'],
@@ -51,7 +53,7 @@ function locationCard() {
   return `<section class="card loc ${cls}" aria-label="${esc(t('loc.title'))}" aria-live="polite">
     <div class="row"><span class="loc-dot" aria-hidden="true">${ic(st === 'denied' ? 'pinOff' : 'pin')}</span>
     <div class="grow"><b class="t15">${esc(t(title))}</b><span class="t12 ${st === 'denied' ? '' : 'mut'}">${esc(sub)}</span></div></div>
-    ${on ? `<p class="loc-note t12">${ic('info')}<span>${esc(t('loc.keepOpen'))}</span></p>` : ''}
+    ${on ? `<p class="loc-note t12">${ic('info')}<span>${esc(t(isApp ? 'loc.appNote' : 'loc.keepOpen'))}</span></p>` : ''}
   </section>`;
 }
 
@@ -88,6 +90,7 @@ export function render() {
       <div class="grow"><span class="mut t13">${esc(t(h < 12 ? 'greet.morning' : 'greet.evening'))}</span><b class="t18">${esc(name)}</b></div>
     </header>
     <main class="stack16">
+      ${readyHTML(S.app)}
       ${shiftCard()}
       ${locationCard()}
       ${hotCard()}

@@ -2,10 +2,15 @@
    - one point about every minute while a shift runs (a timer, so a parked phone still reports)
    - the browser stops location when the app is closed or the screen is locked (Android and iPhone);
      the app then says so, and sends again the moment it is opened
+   - in the Android app (core/native.js) the phone's own tracking service does the work, app screen open or not:
+     it gets a tracking token for this shift, reads the location and sends it every minute (fixed notification);
+     the page only shows what the service reports
    - states shown on the home page: off | searching | on | weak | denied | unsupported */
 import { CONFIG } from '../config.js';
 import { S } from './store.js';
 import * as api from './api.js';
+import * as N from './native.js';
+import { t } from './i18n.js';
 
 const supported = () => 'geolocation' in navigator;
 let watchId = null, tick = null, reported = '', sending = false;
@@ -60,14 +65,45 @@ function onErr(e) {
 
 /* every minute: send the newest point; if the phone has not given one lately, ask for a fresh one first */
 async function minute() {
-  if (!S.shift.current || document.hidden) return;
+  if (!S.shift.current) return;
+  if (document.hidden) return;
   if (!S.loc.last || Date.now() - S.loc.last.at > 75000) {
     try { S.loc.last = await position(30000, 20000); setState('on'); } catch (e) { onErr({ code: e.code === 'denied' ? 1 : 2 }); }
   }
   send(false);
 }
 
+/* ---------- the Android app: the phone's tracking service ---------- */
+let appTick = null, appTried = 0;
+async function appStart() {
+  appTried = Date.now();
+  try {
+    const r = await api.trackToken();
+    if (!r.ready || !r.data) return;   // no running shift on the server
+    await N.trackStart(r.data, { title: t('app.trackT'), message: t('app.trackD') });
+  } catch (e) { setState('weak'); }
+}
+async function appPoll() {
+  if (!S.shift.current) return;
+  const st = await N.trackStatus(); if (!st) return;
+  if (!st.location) { setState('denied'); return; }
+  if (!st.running) { if (Date.now() - appTried > 60000) appStart(); if (S.loc.state !== 'denied') setState('searching'); return; }
+  if (st.fixAt && Date.now() - st.fixAt < 180000) {
+    S.loc.last = { lat: st.lat, lng: st.lng, acc: st.acc, at: st.fixAt };
+    if (st.sentAt) { S.loc.sentAt = st.sentAt; S.loc.failed = false; }
+    else if (st.result && st.result !== 'ok') S.loc.failed = true;
+    setState('on'); changed();
+  } else setState(st.gps ? 'weak' : 'denied');
+}
+
 export function start() {
+  if (N.isApp) {
+    if (appTick) return;
+    if (S.loc.state === 'idle' || S.loc.state === 'off') setState('searching');
+    appStart().then(() => setTimeout(appPoll, 4000));
+    appTick = setInterval(appPoll, 15000);
+    return;
+  }
   if (!supported()) { setState('unsupported'); return; }
   if (watchId !== null) return;
   if (S.loc.state === 'idle' || S.loc.state === 'off') setState('searching');
@@ -75,6 +111,8 @@ export function start() {
   tick = setInterval(minute, CONFIG.locationEveryMs);
 }
 export function stop() {
+  if (appTick) { clearInterval(appTick); appTick = null; }
+  N.trackStop();
   if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
   if (tick) { clearInterval(tick); tick = null; }
   reported = '';
@@ -83,10 +121,11 @@ export function stop() {
 /* follow the shift: on while it runs, off otherwise */
 export function sync() { if (S.shift.current) start(); else stop(); }
 /* the app came back to the screen: send straight away (nothing was sent while it was closed) */
-export function wake() { if (S.shift.current && watchId !== null) minute().then(() => send(true)); }
+export function wake() { if (N.isApp) { if (S.shift.current && appTick) appPoll(); return; } if (S.shift.current && watchId !== null) minute().then(() => send(true)); }
 
 /* the courier switched location back on (or off) in the phone settings */
 (async () => {
+  if (N.isApp) return;
   try {
     const p = await navigator.permissions.query({ name: 'geolocation' });
     p.onchange = () => {
