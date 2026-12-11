@@ -29,14 +29,22 @@ mark screen_off
 for i in $(seq 1 18); do sleep 10; move; done
 adb shell input keyevent KEYCODE_WAKEUP
 mark end
-adb logcat -d -t 400 > $OUT/logcat-test.txt
+adb logcat -d > $OUT/logcat-test.txt
+echo "----- diagnostics (test build)"
+grep -iE "BackgroundGeolocation|ForegroundService|startForeground|FATAL|AndroidRuntime|Capacitor/Console|Capacitor/Plugin|E Capacitor|location" $OUT/logcat-test.txt | grep -v "GnssLocationProvider\|LocationManagerService: request" | tail -60
+grep -iE "ServiceRecord|isForeground|foregroundServiceType|BackgroundGeolocation" $OUT/services.txt | head -20
+echo "beats: $(grep -c '"beat"' $LOG)  fixes: $(grep -c '"fix"' $LOG)"
+grep '"beat"\|"mark"' $LOG | head -40
+echo "----- end diagnostics"
 adb uninstall $PKG
 
 # ---------- part 2: the signed release, as couriers get it (live app) ----------
 adb install -r $GITHUB_WORKSPACE/release-app.apk && echo "release installed" > $OUT/release.txt
 adb shell am start -W -n $PKG/.MainActivity
 sleep 30
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb shell cat /sdcard/ui.xml > $OUT/release-ui.xml
+for i in 1 2 3; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null; adb shell cat /sdcard/ui.xml > $OUT/release-ui.xml; grep -q "تسجيل الدخول\|Sign in" $OUT/release-ui.xml && break; sleep 10; done
+echo "----- release UI text:"; grep -o 'text="[^"]\+"' $OUT/release-ui.xml | head -20
+adb shell dumpsys activity top | grep -iE "ACTIVITY|WebView" | head -5
 adb exec-out screencap -p > $OUT/3-release.png
 adb shell dumpsys package $PKG | grep -E "versionName|versionCode" >> $OUT/release.txt
 adb logcat -d -t 300 > $OUT/logcat-release.txt
