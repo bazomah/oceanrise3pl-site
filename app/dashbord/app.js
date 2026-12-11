@@ -5235,6 +5235,8 @@ ib.dept|Department|الإدارة
 ib.date|Received|وصل
 ib.cc|CC|نسخة إلى
 ib.body|Email text|نص الإيميل
+ib.v.light|Light|نسخة بيضاء
+ib.v.dark|Dark|نسخة سوداء
 ib.general|General · waiting to be routed|عام · بانتظار التحويل
 ib.st.new|New|جديد
 ib.st.route|To route|بانتظار التحويل
@@ -5825,7 +5827,7 @@ ${LT_PAPER_CSS.replace(/\.lp/g, '#ltrov .lp')}
 .chipbtn.on{background:var(--cy);border-color:var(--cy);color:#04121f;font-weight:700}.chipbtn.on .mut{color:inherit;opacity:.75}
 .ibl tr.unseen td:first-child b{position:relative}.ibl tr.unseen td:first-child b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cy);margin-inline-end:6px;vertical-align:middle}
 .ibmeta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 18px;margin-bottom:12px}.ibmeta>div{display:flex;flex-direction:column;gap:2px}.ibmeta span.mut{font-size:12px}
-iframe.ibbody{width:100%;height:46vh;min-height:260px;border:1px solid var(--gb);border-radius:12px;background:#fff}
+iframe.ibbody{width:100%;height:46vh;min-height:260px;border:1px solid var(--gb);border-radius:12px;background:#fff}iframe.ibbody.dk{background:#141414}.ibview{display:flex;gap:6px;justify-content:flex-end;margin:0 0 8px}.ibview .chipbtn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px}.ibview .chipbtn svg{width:14px;height:14px}
 .ibroute{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}.ibroute .fld{min-width:200px}
 .colist .coid{color:var(--cy);direction:ltr;unicode-bidi:isolate;font-family:var(--f-head);white-space:nowrap}
 .colist .cocut{max-width:300px;overflow:hidden;text-overflow:ellipsis}
@@ -5940,18 +5942,32 @@ function ibHTML() {
 }
 A_.ibReload = () => { IB.loaded = false; render(); ibLoad(); };
 A_.ibF = d => { IB.f = d.f; render(); };
+// Email body in a light (white) or dark (black) version. The dark one flips the email's own colours and flips pictures back, so any email reads on a dark background.
+function ibDoc(x, dark) {
+  const base = 'body{font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.7;color:#111;background:#fff;margin:12px;word-wrap:break-word}img{max-width:100%;height:auto}';
+  const dk = dark ? 'html{background:#fff;filter:invert(.92) hue-rotate(180deg)}img,picture,video,svg,canvas,iframe,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)}' : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>${base}${dk}</style></head><body>${x.body_html || esc(x.summary || '')}</body></html>`;
+}
+const ibViewBtns = () => ['light', 'dark'].map(v => `<button type="button" class="chipbtn ${IB.view === v ? 'on' : ''}" data-act="ibView" data-v="${v}">${ic(v === 'dark' ? 'moon' : 'sun')} ${esc(t('ib.v.' + v))}</button>`).join('');
+A_.ibView = d => {
+  if (!IB.open) return;
+  IB.view = d.v === 'dark' ? 'dark' : 'light';
+  const f = document.querySelector('iframe.ibbody'); if (f) { f.srcdoc = ibDoc(IB.open, IB.view === 'dark'); f.classList.toggle('dk', IB.view === 'dark'); }
+  const bar = document.querySelector('.ibview'); if (bar) bar.innerHTML = ibViewBtns();
+};
 A_.ibOpen = async d => {
   const r = await coRpc('corr_inbox_open', { p_id: Number(d.id) }); if (!r) return;
   const x = r.data;
   const it = IB.items.find(y => y.id === x.id); if (it) it.seen = true;
   const kv = (k, v) => (v ? `<div><span class="mut">${esc(k)}</span><b>${v}</b></div>` : '');
-  const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.7;color:#111;background:#fff;margin:12px;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${x.body_html || esc(x.summary || '')}</body></html>`;
+  IB.view = THEME === 'dark' ? 'dark' : 'light';
+  const doc = ibDoc(x, IB.view === 'dark');
   const atts = (x.atts || []).length ? `<div class="ltlist">${x.atts.map((a, i) => `<div class="ltli">${ic('paperclip')}<span class="grow">${esc(a.name)} <small class="mut">${esc(fmtSize(a.size))}</small></span>${a.path ? `<a data-act="ibFile" data-p="${esc(a.path)}">${ic('download')}</a>` : `<small class="mut">${esc(t('ib.tooBig'))}</small>`}</div>`).join('')}</div>` : '';
   const routeSel = x.can_route ? `<div class="ibroute"><label class="fld"><span>${esc(t(x.dept ? 'ib.reroute' : 'ib.routeTo'))}</span><select class="in" id="ibDept">${CO_DEPTS.map(dd => `<option value="${dd.code}" ${dd.code === x.dept ? 'selected' : ''}>${esc(coDept(dd.code))}</option>`).join('')}</select></label>${btn('ibRoute', t('ib.route'), { cls: 'sm pri', icon: 'forward', data: { id: x.id } })}</div>` : '';
   const myDept = x.dept && coMyDepts().includes(x.dept);
   openModal({ title: x.subject || t('ib.noSubject'), desc: `${ibWho(x)} · ${x.from_email}`, size: 'lg', noSubmit: true, cancel: t('act.close'),
     body: `<div class="ibmeta">${kv(t('ib.from'), `${esc(ibWho(x))} <span dir="ltr" class="mut">&lt;${esc(x.from_email)}&gt;</span>`)}${kv(t('ib.toBox'), `<span dir="ltr">${esc(x.box_email)}</span>`)}${kv(t('ib.dept'), esc(x.dept ? coDept(x.dept) : t('ib.general')))}${kv(t('ib.date'), esc(new Date(x.received_at).toLocaleString(LANG === 'ar' ? 'ar-SA' : 'en-GB', { timeZone: 'Asia/Riyadh', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })))}${kv(t('ib.cc'), x.cc_emails ? `<span dir="ltr">${esc(x.cc_emails)}</span>` : '')}${x.routed_name ? kv(t('ib.routedBy'), esc(x.routed_name)) : ''}${x.status === 'done' ? kv(t('ib.doneBy'), esc(x.done_name || '—') + (x.done_note ? ' · ' + esc(x.done_note) : '')) : ''}</div>
-      <iframe class="ibbody" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="${esc(t('ib.body'))}" srcdoc="${esc(doc)}"></iframe>${atts}${routeSel}`,
+      <div class="ibview">${ibViewBtns()}</div><iframe class="ibbody ${IB.view === 'dark' ? 'dk' : ''}" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="${esc(t('ib.body'))}" srcdoc="${esc(doc)}"></iframe>${atts}${routeSel}`,
     extraFoot: (myDept ? btn('ibReply', t('ib.reply'), { icon: 'reply', data: { id: x.id } }) : '') + (x.can_done ? btn('ibDone', t('ib.markDone'), { cls: 'pri', icon: 'check', data: { id: x.id } }) : '') });
   IB.open = x;
 };
