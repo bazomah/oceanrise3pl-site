@@ -40,6 +40,10 @@ PID=$(adb shell pidof $PKG | tr -d '\r')
 adb logcat -d > $OUT/logcat-test.txt
 echo "----- diagnostics (test build) pid=$PID"
 grep -E "TrackService|ForegroundService|FATAL|AndroidRuntime" $OUT/logcat-test.txt | grep -iE "oceanrise|TrackService|FATAL" | tail -30
+echo "--- process deaths / crashes:"
+grep -nE "has died|Fatal signal|lowmemorykiller|Killing [0-9]+:com.oceanrise|ANR in com.oceanrise|crashed service|DEBUG   :|backtrace|Abort message|chromium.*(crash|Renderer)" $OUT/logcat-test.txt | head -30
+L=$(grep -n "crashed service com.oceanrise3pl" $OUT/logcat-test.txt | head -1 | cut -d: -f1)
+if [ -n "$L" ]; then echo "--- 40 lines before the first crash:"; sed -n "$((L-40)),$((L+2))p" $OUT/logcat-test.txt | cut -c1-230; fi
 grep -iE "ServiceRecord|isForeground|foregroundServiceType" $OUT/services.txt | head -10
 echo "pings: $(grep -c '"ping"' $LOG)  beats: $(grep -c '"beat"' $LOG)"
 grep '"mark"\|"beat"' $LOG | cut -c1-220

@@ -24,7 +24,7 @@ check('points keep coming while standing still (2 min)', len(still) >= 1, f'{len
 gaps = [b['rx'] - a['rx'] for a, b in zip(pings, pings[1:]) if a['rx'] < marks.get('end_shift', 1e12)]
 check('no long gap between points (under 2.5 min)', gaps and max(gaps) < 150, f'max gap {max(gaps) if gaps else None:.0f}s' if gaps else 'none')
 sv = rd('services.txt')
-check('tracking runs as a foreground service of type location (Android keeps it alive)', 'TrackService' in sv and re.search(r'isForeground=true', sv) and re.search(r'(foregroundServiceType|types)=0x0*8\b', sv), sv[:400])
+check('tracking runs as a foreground service of type location (Android keeps it alive)', 'TrackService' in sv and re.search(r'isForeground=true', sv) and re.search(r'types=(0x)?0*8\b', sv), sv[:400])
 nt = rd('notifications.txt')
 check('fixed notification "المناوبة شغّالة" is shown', 'المناوبة شغّالة' in nt)
 check('phone notification for a message is shown', 'اختبار رسالة' in nt or 'اختبار رسالة' in rd('notifications-fg.txt'))
@@ -34,5 +34,5 @@ check('fixed notification gone after the shift', 'المناوبة شغّالة'
 ui = rd('release-ui.xml')
 check('signed release installs and opens the live courier app (sign-in page)', ('تسجيل الدخول' in ui or 'Sign in' in ui) and 'release installed' in rd('release.txt'), ui[:200])
 crash = lambda t: re.search(r'FATAL EXCEPTION[^\n]*\n[^\n]*Process: com\.oceanrise3pl\.courier', t)
-check('no app crash (test build and release)', not crash(rd('logcat-test.txt')) and not crash(rd('logcat-release.txt')))
+check('no app crash (test build and release)', not crash(rd('logcat-test.txt')) and not crash(rd('logcat-release.txt')) and 'crashed service com.oceanrise3pl' not in rd('logcat-test.txt'))
 print(f'\n{sum(res)}/{len(res)} passed'); sys.exit(0 if all(res) else 1)
