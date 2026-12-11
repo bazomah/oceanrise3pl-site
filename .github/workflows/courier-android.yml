@@ -35,7 +35,7 @@ jobs:
         run: |
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           $BT/aapt2 dump xmltree --file AndroidManifest.xml android/app/build/outputs/apk/release/app-release-unsigned.apk > manifest.txt
-          grep -q BackgroundGeolocationService manifest.txt && grep -q 'foregroundServiceType' manifest.txt && grep -q ACCESS_FINE_LOCATION manifest.txt && echo "tracking service OK"
+          grep -q TrackService manifest.txt && grep -q 'foregroundServiceType' manifest.txt && grep -q ACCESS_FINE_LOCATION manifest.txt && echo "tracking service OK"
       - name: Sign
         id: sign
         run: |

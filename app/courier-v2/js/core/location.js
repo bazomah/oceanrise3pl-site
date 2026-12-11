@@ -2,8 +2,9 @@
    - one point about every minute while a shift runs (a timer, so a parked phone still reports)
    - the browser stops location when the app is closed or the screen is locked (Android and iPhone);
      the app then says so, and sends again the moment it is opened
-   - in the Android app (core/native.js) location keeps running with the app closed or the screen locked:
-     the phone gives the points, a fixed notification says tracking is on, and they are sent from the phone itself
+   - in the Android app (core/native.js) the phone's own tracking service does the work, app screen open or not:
+     it gets a tracking token for this shift, reads the location and sends it every minute (fixed notification);
+     the page only shows what the service reports
    - states shown on the home page: off | searching | on | weak | denied | unsupported */
 import { CONFIG } from '../config.js';
 import { S } from './store.js';
@@ -47,8 +48,7 @@ async function send(force) {
   if (!force && Date.now() - (S.loc.sentAt || 0) < CONFIG.locationEveryMs - 5000) return;
   sending = true;
   try {
-    const args = { p_lat: p.lat, p_lng: p.lng, p_acc: p.acc ?? null };
-    const r = N.isApp ? await N.rpc(api.sb, 'courier_location_ping', args) : await api.locationPing(p);
+    const r = await api.locationPing(p);
     if (r.ready) { S.loc.sentAt = Date.now(); S.loc.failed = false; changed(); }
   } catch (e) { S.loc.failed = true; changed(); }
   finally { sending = false; }
@@ -66,8 +66,6 @@ function onErr(e) {
 /* every minute: send the newest point; if the phone has not given one lately, ask for a fresh one first */
 async function minute() {
   if (!S.shift.current) return;
-  /* the app: the phone gives a point when the courier moves 10 m; standing still, the last point is still where he is */
-  if (N.isApp) { if (S.loc.last) { S.loc.last = { ...S.loc.last, at: Date.now() }; send(false); } return; }
   if (document.hidden) return;
   if (!S.loc.last || Date.now() - S.loc.last.at > 75000) {
     try { S.loc.last = await position(30000, 20000); setState('on'); } catch (e) { onErr({ code: e.code === 'denied' ? 1 : 2 }); }
@@ -75,14 +73,35 @@ async function minute() {
   send(false);
 }
 
+/* ---------- the Android app: the phone's tracking service ---------- */
+let appTick = null, appTried = 0;
+async function appStart() {
+  appTried = Date.now();
+  try {
+    const r = await api.trackToken();
+    if (!r.ready || !r.data) return;   // no running shift on the server
+    await N.trackStart(r.data, { title: t('app.trackT'), message: t('app.trackD') });
+  } catch (e) { setState('weak'); }
+}
+async function appPoll() {
+  if (!S.shift.current) return;
+  const st = await N.trackStatus(); if (!st) return;
+  if (!st.location) { setState('denied'); return; }
+  if (!st.running) { if (Date.now() - appTried > 60000) appStart(); if (S.loc.state !== 'denied') setState('searching'); return; }
+  if (st.fixAt && Date.now() - st.fixAt < 180000) {
+    S.loc.last = { lat: st.lat, lng: st.lng, acc: st.acc, at: st.fixAt };
+    if (st.sentAt) { S.loc.sentAt = st.sentAt; S.loc.failed = false; }
+    else if (st.result && st.result !== 'ok') S.loc.failed = true;
+    setState('on'); changed();
+  } else setState(st.gps ? 'weak' : 'denied');
+}
+
 export function start() {
   if (N.isApp) {
-    if (N.watching() || tick) return;
+    if (appTick) return;
     if (S.loc.state === 'idle' || S.loc.state === 'off') setState('searching');
-    N.watch(p => { const first = !S.loc.sentAt; S.loc.last = p; setState('on'); if (first) send(true); },
-      e => { if (e && e.code === 'NOT_AUTHORIZED') setState('denied'); else onErr({ code: 2 }); },
-      { title: t('app.trackT'), message: t('app.trackD') }).catch(() => setState('weak'));
-    tick = setInterval(minute, CONFIG.locationEveryMs);
+    appStart().then(() => setTimeout(appPoll, 4000));
+    appTick = setInterval(appPoll, 15000);
     return;
   }
   if (!supported()) { setState('unsupported'); return; }
@@ -92,7 +111,8 @@ export function start() {
   tick = setInterval(minute, CONFIG.locationEveryMs);
 }
 export function stop() {
-  N.unwatch();
+  if (appTick) { clearInterval(appTick); appTick = null; }
+  N.trackStop();
   if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
   if (tick) { clearInterval(tick); tick = null; }
   reported = '';
@@ -101,7 +121,7 @@ export function stop() {
 /* follow the shift: on while it runs, off otherwise */
 export function sync() { if (S.shift.current) start(); else stop(); }
 /* the app came back to the screen: send straight away (nothing was sent while it was closed) */
-export function wake() { if (S.shift.current && (watchId !== null || N.watching())) minute().then(() => send(true)); }
+export function wake() { if (N.isApp) { if (S.shift.current && appTick) appPoll(); return; } if (S.shift.current && watchId !== null) minute().then(() => send(true)); }
 
 /* the courier switched location back on (or off) in the phone settings */
 (async () => {

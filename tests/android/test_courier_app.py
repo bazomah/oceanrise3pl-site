@@ -1,6 +1,7 @@
 """The courier app inside the Android app (android-app/): a fake Capacitor bridge stands in for the phone.
-Checks readiness card, shift start blocked until ready, background watcher with the shift, pings sent from the phone,
-no service worker, phone notification for a new message, and that the browser app is unchanged."""
+Checks readiness card, shift start blocked until ready, the phone's tracking service started with the shift token
+and stopped after, what the home card shows from it, no service worker, phone notification for a new message,
+and that the browser app is unchanged. (The real phone side is tested on an Android emulator in CI.)"""
 import json, os, sys, time, threading, http.server, functools
 from playwright.sync_api import sync_playwright
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); HERE = os.path.dirname(os.path.abspath(__file__))
@@ -13,7 +14,7 @@ class Q(http.server.SimpleHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Q, directory=ROOT)); threading.Thread(target=srv.serve_forever, daemon=True).start()
 FAKE = """(() => {
   const st = window.__NATSTATUS;
-  const N = window.__NAT = { calls: [], http: [], notes: [], cb: null, opts: null, st };
+  const N = window.__NAT = { calls: [], notes: [], st, track: null, stopped: 0, trk: { running: false, location: true, gps: true, fixAt: 0, sentAt: 0, result: '' } };
   window.Capacitor = {
     getPlatform: () => 'android',
     nativePromise(p, m, o) {
@@ -22,11 +23,12 @@ FAKE = """(() => {
       if (p === 'OrDevice' && m === 'battery') { N.st.battery = true; return Promise.resolve(); }
       if (p === 'OrDevice' && m === 'notifications') { N.st.notifications = true; return Promise.resolve({ granted: true }); }
       if (p === 'OrDevice' && m === 'notify') { N.notes.push(o); return Promise.resolve(); }
-      if (p === 'CapacitorHttp') { N.http.push(o); return Promise.resolve({ status: 200, data: true }); }
-      if (p === 'BackgroundGeolocation' && m === 'removeWatcher') { N.cb = null; N.removed = o.id; }
+      if (p === 'OrDevice' && m === 'trackStart') { N.track = o; N.trk.running = true; return Promise.resolve(); }
+      if (p === 'OrDevice' && m === 'trackStop') { N.stopped++; N.trk.running = false; return Promise.resolve(); }
+      if (p === 'OrDevice' && m === 'trackStatus') return Promise.resolve({ ...N.trk });
       return Promise.resolve({});
     },
-    nativeCallback(p, m, o, cb) { N.calls.push(p + '.' + m); N.opts = o; N.cb = cb; return 'w-1'; }
+    nativeCallback() { return 'x'; }
   };
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!window.__hidden });
 })();"""
@@ -70,22 +72,22 @@ with sync_playwright() as p:
     check('once ready, the start goes on to location and camera', wait(pg, "!document.querySelector('#sf-body .appready')"), pg.inner_text('#sf-body')[:200])
     check('no page errors (1)', not errs, ' | '.join(errs[:3])); ctx.close()
 
-    # 2. ready phone with a running shift: background watcher, pings from the phone, home note
+    # 2. ready phone with a running shift: the phone's tracking service gets this shift's token
     ctx, pg, errs = page(b, {**base, 'activeShift': True}, READY)
-    pg.goto(BASE); wait(pg, "!!(window.__NAT && window.__NAT.cb)")
-    o = pg.evaluate('window.__NAT.opts') or {}
-    check('shift running: background watcher started with the fixed notification text', o.get('backgroundMessage') and 'أثناء المناوبة فقط' in o['backgroundMessage'] and o.get('requestPermissions') is True, json.dumps(o, ensure_ascii=False))
+    pg.goto(BASE); wait(pg, "!!(window.__NAT && window.__NAT.track)")
+    o = pg.evaluate('window.__NAT.track') or {}
+    check('shift running: tracking service started with the shift token, server address and the fixed notification text',
+          o.get('token') == 'f' * 48 and o.get('base') == 'https://cvldaddhjgaaqkacdfpe.supabase.co' and o.get('anon', '').startswith('eyJ') and 'أثناء المناوبة فقط' in o.get('text', ''), json.dumps(o, ensure_ascii=False)[:300])
+    check('token asked from the server (courier_track_token)', [c for c in pg.evaluate('window.__calls') if c.get('name') == 'courier_track_token'])
     check('no ready card when the phone is ready', pg.locator('.appready').count() == 0)
-    pg.evaluate("window.__hidden = true; window.__NAT.cb({ latitude: 21.55, longitude: 39.18, accuracy: 9, time: Date.now() })")
-    wait(pg, "window.__NAT.http.length > 0")
-    h = pg.evaluate('window.__NAT.http')
-    check('point sent from the phone itself (works with the screen locked)', h and h[0]['url'].endswith('/rest/v1/rpc/courier_location_ping') and h[0]['data']['p_lat'] == 21.55 and h[0]['headers']['Authorization'] == 'Bearer a', json.dumps(h[:1]))
-    check('the browser ping is not used in the app', not [c for c in pg.evaluate('window.__calls') if c.get('name') == 'courier_location_ping'])
-    pg.evaluate("window.__hidden = false; document.dispatchEvent(new Event('visibilitychange'))"); pg.wait_for_timeout(600)
+    pg.evaluate("Object.assign(window.__NAT.trk, { lat: 21.55, lng: 39.18, acc: 9, fixAt: Date.now() - 5000, sentAt: Date.now() - 3000, result: 'ok' })")
+    wait(pg, "document.querySelector('.card.loc') && document.querySelector('.card.loc').classList.contains('on')", 20000)
     note = pg.inner_text('.card.loc')
-    check('home says tracking keeps going with the app closed', 'يكمل إرسال موقعك حتى لو طلعت من التطبيق' in note, note)
-    pg.evaluate("window.__NAT.cb(undefined, { code: 'NOT_AUTHORIZED' })"); pg.wait_for_timeout(500)
-    check('location taken away: red card + server told "denied"', 'denied' in pg.get_attribute('.card.loc', 'class') and [c for c in pg.evaluate('window.__calls') if c.get('name') == 'courier_location_state' and c['args']['p_state'] == 'denied'])
+    check('home: location on, last sent time from the phone, and the note that it keeps going', 'on' in pg.get_attribute('.card.loc', 'class') and 'يكمل إرسال موقعك حتى لو طلعت من التطبيق' in note, note)
+    check('the page does not send location itself in the app', not [c for c in pg.evaluate('window.__calls') if c.get('name') == 'courier_location_ping'])
+    pg.evaluate("window.__NAT.trk.location = false"); wait(pg, "document.querySelector('.card.loc').classList.contains('denied')", 20000)
+    check('location permission taken away: red card + server told "denied"', 'denied' in pg.get_attribute('.card.loc', 'class') and [c for c in pg.evaluate('window.__calls') if c.get('name') == 'courier_location_state' and c['args']['p_state'] == 'denied'])
+    pg.evaluate("window.__NAT.trk.location = true")
     # new message while the app is in the background -> phone notification (inbox is polled every minute)
     pg.evaluate("""window.__hidden = true; window.__db.notification_recipients.unshift({ notification_id: 'n9', read_at: null, created_at: new Date().toISOString(),
       notifications: { id: '99999999-9999-9999-9999-999999999999', title: 'رد على طلبك', body: 'تمت الموافقة على السلفة', kind: 'request_update', created_at: new Date().toISOString(), sender_name: 'المالية' } })""")
@@ -94,11 +96,11 @@ with sync_playwright() as p:
     check('new message in the background: phone notification (only the new one)', got and len(n) == 1 and n[0]['title'] == 'رد على طلبك', json.dumps(n, ensure_ascii=False))
     check('no page errors (2)', not errs, ' | '.join(errs[:3])); ctx.close()
 
-    # 3. shift ends -> watcher removed
+    # 3. shift over -> tracking service stopped
     ctx, pg, errs = page(b, {**base, 'activeShift': True}, READY)
-    pg.goto(BASE); wait(pg, "!!(window.__NAT && window.__NAT.cb)")
+    pg.goto(BASE); wait(pg, "!!(window.__NAT && window.__NAT.track)")
     pg.evaluate("import('/app/courier-v2/js/core/location.js').then(m => m.stop())"); pg.wait_for_timeout(400)
-    check('shift over: background watcher removed (notification goes away)', pg.evaluate('window.__NAT.removed') == 'w-1')
+    check('shift over: tracking service stopped (notification goes away)', pg.evaluate('window.__NAT.stopped') >= 1 and pg.evaluate('window.__NAT.trk.running') is False)
     ctx.close()
 
     # 4. browser (no app): nothing of this shows

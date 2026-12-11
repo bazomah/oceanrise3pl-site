@@ -21,16 +21,10 @@ perms = ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'FOREGROUND_SERVICE',
 add = ''.join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms if f'android.permission.{p}"' not in m)
 add += '    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
 m = m.replace('</manifest>', add + '</manifest>')
+# our tracking service
+if 'TrackService' not in m:
+    m = m.replace('</application>', '        <service android:name=".TrackService" android:exported="false" android:foregroundServiceType="location" />\n    </application>')
 open(man, 'w', encoding='utf-8').write(m)
-
-# texts of the tracking notification
-sx = os.path.join(res, 'values', 'strings.xml'); s = open(sx, encoding='utf-8').read()
-extra = '''    <string name="capacitor_background_geolocation_notification_channel_name">تتبع المناوبة · Shift tracking</string>
-    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_tracking</string>
-    <string name="capacitor_background_geolocation_notification_color">#22D3EE</string>
-'''
-if 'capacitor_background_geolocation_notification_icon' not in s: s = s.replace('</resources>', extra + '</resources>')
-open(sx, 'w', encoding='utf-8').write(s)
 
 # version: every build installs over the last one
 bg = os.path.join(APP, 'android', 'app', 'build.gradle'); g = open(bg, encoding='utf-8').read()

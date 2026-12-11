@@ -86,6 +86,7 @@
       }
       if (name === 'courier_shift_end') { shift.current = null; return ok({ status: 'ended' }); }
       if (name === 'courier_location_ping' || name === 'courier_location_state' || name === 'courier_app_report') return ok(true);
+      if (name === 'courier_track_token') return ok(shift.current ? 'f'.repeat(48) : null);
       if (name === 'courier_vehicle_free') return ok(!cfg.vehicleBusy);
       if (name === 'courier_top3') return ok({ day: '2026-12-01', list: [{ rank: 1, name: 'فهد' }, { rank: 2, name: 'سالم' }, { rank: 3, name: 'عبدالله' }] });
       return notFound();

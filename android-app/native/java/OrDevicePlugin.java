@@ -167,4 +167,39 @@ public class OrDevicePlugin extends Plugin {
         try { NotificationManagerCompat.from(getContext()).notify(id, b.build()); } catch (SecurityException ignored) {}
         call.resolve();
     }
+
+    /* ---------- shift tracking (TrackService) ---------- */
+    @PluginMethod
+    public void trackStart(PluginCall call) {
+        String token = call.getString("token"), base = call.getString("base"), anon = call.getString("anon");
+        if (token == null || base == null || anon == null) { call.reject("missing"); return; }
+        Intent i = new Intent(getContext(), TrackService.class).setAction(TrackService.START)
+            .putExtra("token", token).putExtra("base", base).putExtra("anon", anon)
+            .putExtra("title", call.getString("title", "Ocean Rise")).putExtra("text", call.getString("text", ""));
+        try { ContextCompat.startForegroundService(getContext(), i); call.resolve(); }
+        catch (Exception e) { call.reject("start failed: " + e.getClass().getSimpleName()); }
+    }
+
+    @PluginMethod
+    public void trackStop(PluginCall call) {
+        if (TrackService.running) {
+            try { getContext().startService(new Intent(getContext(), TrackService.class).setAction(TrackService.STOP)); } catch (Exception ignored) {}
+        }
+        getContext().getSharedPreferences(TrackService.PREFS, Context.MODE_PRIVATE).edit().clear().apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void trackStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("running", TrackService.running);
+        android.location.Location l = TrackService.last;
+        if (l != null) { r.put("lat", l.getLatitude()); r.put("lng", l.getLongitude()); r.put("acc", l.hasAccuracy() ? Math.round(l.getAccuracy()) : 0); }
+        r.put("fixAt", TrackService.lastFixAt);
+        r.put("sentAt", TrackService.lastSentAt);
+        r.put("result", TrackService.lastResult);
+        r.put("location", granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION));
+        r.put("gps", gpsOn());
+        call.resolve(r);
+    }
 }
