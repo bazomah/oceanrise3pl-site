@@ -60,5 +60,22 @@ echo "----- release UI text:"; grep -o 'text="[^"]\+"' $OUT/release-ui.xml | hea
 adb exec-out screencap -p > $OUT/3-release.png
 adb shell dumpsys package $PKG | grep -E "versionName|versionCode" >> $OUT/release.txt
 adb logcat -d > $OUT/logcat-release.txt
+adb uninstall $PKG
+
+# ---------- part 3: the app on the LIVE courier pages, inspected through WebView devtools ----------
+adb install -r -g $GITHUB_WORKSPACE/live-app.apk
+adb shell dumpsys deviceidle whitelist +$PKG
+adb emu geo fix $lon $lat
+adb shell am start -W -n $PKG/.MainActivity
+sleep 20
+PID=$(adb shell pidof $PKG | tr -d '\r')
+adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
+for i in $(seq 1 20); do sleep 5; stay; done &
+python3 $GITHUB_WORKSPACE/android-app/test/live_check.py $OUT || echo "live check failed to run"
+adb shell dumpsys activity services $PKG > $OUT/services-live.txt
+adb logcat -d > $OUT/logcat-live.txt
+echo "----- short link:"
+curl -sL https://oceanrise3pl.com/android/ | grep -o 'releases/download/courier-android/oceanrise-courier.apk' | head -1 > $OUT/shortlink.txt; cat $OUT/shortlink.txt
+curl -sIL https://github.com/bazomah/oceanrise3pl-site/releases/download/courier-android/oceanrise-courier.apk | grep -iE "^HTTP|content-length" | tail -2 | tee $OUT/apk-head.txt
 kill $SRV
 python3 $GITHUB_WORKSPACE/android-app/test/analyze.py $OUT
