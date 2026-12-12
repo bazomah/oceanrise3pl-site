@@ -52,7 +52,7 @@ jobs:
           rm -rf android && npx cap add android && python3 scripts/patch_android.py && npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
           cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/live-app.apk
-          python3 -m pip install --quiet --break-system-packages playwright==1.48.0 || python3 -m pip install --quiet playwright==1.48.0
+          python3 -m pip install --quiet --break-system-packages playwright || python3 -m pip install --quiet playwright
       - name: The published release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh release download courier-android -R ${{ github.repository }} -p oceanrise-courier.apk -O release-app.apk
