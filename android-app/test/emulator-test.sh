@@ -45,6 +45,8 @@ grep -nE "has died|Fatal signal|lowmemorykiller|Killing [0-9]+:com.oceanrise|ANR
 L=$(grep -n "crashed service com.oceanrise3pl" $OUT/logcat-test.txt | head -1 | cut -d: -f1)
 if [ -n "$L" ]; then echo "--- 40 lines before the first crash:"; sed -n "$((L-40)),$((L+2))p" $OUT/logcat-test.txt | cut -c1-230; fi
 grep -iE "ServiceRecord|isForeground|foregroundServiceType" $OUT/services.txt | head -10
+echo "--- the test app's own messages (page console, WebView):"
+grep -E " $PID " $OUT/logcat-test.txt | grep -iE "Console|chromium|Capacitor|cr_|WebView|TrackService" | tail -40 | cut -c1-250
 echo "pings: $(grep -c '"ping"' $LOG)  beats: $(grep -c '"beat"' $LOG)"
 grep '"mark"\|"beat"' $LOG | cut -c1-220
 echo "----- end diagnostics"
