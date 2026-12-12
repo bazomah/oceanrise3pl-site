@@ -112,3 +112,10 @@ body.noscroll .toast { top: 16px; bottom: auto; }
 .netbar.on { background: var(--ok-bg); color: var(--ok); }
 .updbar { position: fixed; z-index: 60; top: 12px; inset-inline: 12px; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 16px; border: 1.5px solid var(--ink); background: var(--bg); font-size: 14px; font-weight: 600; }
 .updbar span { flex: 1; }
+
+/* black and white: anything on the accent (now black) is written in white */
+.btn.yellow, .chip.y, .tabs a.on, .toast.warn, .stat.y, .item-ic.y, .banner, .pill input:checked + span { color: var(--on-accent); }
+.banner .btn.dark { background: var(--on-accent); color: var(--ink); }
+.banner .btn.ghost { color: var(--on-accent); border-color: var(--on-accent); }
+.flow li.current .dot, .steps i.cur { outline-color: var(--line2); }
+.tabs a.on em { background: var(--on-accent); color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }

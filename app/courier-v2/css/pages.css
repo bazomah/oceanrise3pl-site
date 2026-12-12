@@ -23,7 +23,7 @@
 .badge-ic.y { background: var(--accent); }
 .card.loc { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
 .card.loc > .row { display: flex; align-items: center; gap: 12px; }
-.card.loc.wait .loc-dot { background: #FBF6EC; border: 2px dashed var(--ink); }
+.card.loc.wait .loc-dot { background: #F3F3F1; border: 2px dashed var(--ink); }
 .loc-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--soft); color: var(--ink); line-height: 1.5; }
 .loc-note svg { flex-shrink: 0; width: 16px; height: 16px; margin-top: 2px; }
 .card.loc.denied .loc-note { background: #FFFFFF; }
@@ -82,7 +82,7 @@ body.flow .page { padding-bottom: 20px; }
 .thumb.done { border-color: var(--ink); }
 .shutter { align-self: center; width: 78px; height: 78px; border-radius: 50%; border: 4px solid var(--ink); background: #FFFFFF; padding: 5px; }
 .shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--accent); }
-.shutter:active span { background: #B38D4C; }
+.shutter:active span { background: #3A3F45; }
 .shutter.busy span { background: #F3F3F1; border: 3px solid var(--ink); border-top-color: transparent; animation: cv2spin .8s linear infinite; }
 @keyframes cv2spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .shutter.busy span { animation: none; } }
@@ -147,3 +147,11 @@ body.flow .page { padding-bottom: 20px; }
 .ap-dot .ic { width: 16px; height: 16px; }
 .ap-i.ok .ap-dot { background: var(--accent); color: var(--ink); }
 .linkbtn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-decoration: underline; color: inherit; cursor: pointer; }
+
+/* black and white: white text and icons on the black accent */
+.avatar, .badge-ic.y, .card.loc.on .loc-dot, .p1 .pod-av, .p1 .pod-step, .okdot, .ap-i.ok .ap-dot, .auth-top { color: var(--on-accent); }
+.auth-top .brand img { border-color: var(--on-accent); }
+.auth-top .mut, .auth-top span, .auth-top b, .auth-top h1, .auth-top p { color: var(--on-accent); }
+.frame i { border-color: #FFFFFF; }
+.shutter span { background: var(--ink); }
+.shutter:active span { background: #3A3F45; }

@@ -1,5 +1,5 @@
 /* courier v2 · tokens, reset, typography and layout helpers
-   Light by design: white background, one gold accent on near-black ink, no blur, no endless animations. */
+   Light by design: white background, black and white only (the accent is the ink), no blur, no endless animations. */
 :root {
   --bg: #FFFFFF;
   --soft: #F6F6F4;
@@ -8,10 +8,10 @@
   --ink: #0A0F13;
   --ink2: #22272D;
   --muted: #5A5F64;
-  --accent: #C9A15A;
-  --accent-soft: #FBF6EC;
+  --accent: #0A0F13; --on-accent: #FFFFFF;
+  --accent-soft: #F3F3F1;
   --ok-bg: #E3F5E8; --ok: #14532D;
-  --warn-bg: #F6EAD3; --warn: #5C4310;
+  --warn-bg: #EDEDEA; --warn: #22272D;
   --bad-bg: #FDE7E7; --bad: #8A1C1C;
   --r-sm: 12px; --r: 16px; --r-lg: 22px;
   --nav-h: 68px;
