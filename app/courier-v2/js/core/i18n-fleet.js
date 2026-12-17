@@ -1,0 +1,91 @@
+/* strings of the fleet pages: the courier's fault report and the maintenance technician's app */
+import { extend } from './i18n.js';
+
+extend({
+  'tech.app': 'تطبيق الأسطول', 'svc.maint': 'الإبلاغ عن عطل',
+  'nav.tasks': 'البلاغات', 'nav.service': 'الصيانة', 'nav.vehicles': 'المركبات',
+
+  /* courier: report */
+  'flt.title': 'الإبلاغ عن عطل في المركبة', 'flt.choose': 'ما نوع المشكلة؟',
+  'flt.k.breakdown': 'تعطّل على الطريق', 'flt.k.breakdownD': 'توقفت المركبة ولا يمكنك إكمال الطريق. يصل إليك الفني في موقعك.',
+  'flt.k.mechanical': 'عطل ميكانيكي', 'flt.k.mechanicalD': 'المركبة تسير لكن فيها مشكلة تحتاج إلى فحص.',
+  'flt.cat': 'نوع العطل', 'flt.issue': 'صِف ما حدث', 'flt.issuePh': 'مثال: توقفت المركبة فجأة ولم تعد تعمل',
+  'flt.photos': 'صور (اختياري)', 'flt.addPhoto': 'التقاط صورة',
+  'flt.loc': 'موقعك', 'flt.locGetting': 'جارٍ تحديد موقعك…', 'flt.locOk': 'سيُرسل موقعك الحالي إلى الفني (الدقة {m} م).',
+  'flt.locNo': 'تعذّر تحديد موقعك. فعّل خدمة الموقع ثم أعد المحاولة، أو أرسل البلاغ واكتب مكانك في الوصف.', 'flt.locRetry': 'إعادة تحديد الموقع',
+  'flt.send': 'إرسال البلاغ', 'flt.sent': 'وصل بلاغك إلى الفني.', 'flt.back': 'تغيير نوع المشكلة',
+  'cat.no_start': 'لا تعمل', 'cat.battery': 'البطارية', 'cat.tire': 'الإطار', 'cat.overheat': 'ارتفاع الحرارة', 'cat.fuel': 'نفاد الوقود',
+  'cat.engine': 'المحرك', 'cat.brakes': 'المكابح', 'cat.ac': 'التكييف', 'cat.electrical': 'الكهرباء', 'cat.noise': 'صوت غير طبيعي', 'cat.leak': 'تسريب زيت أو ماء', 'cat.other': 'أخرى',
+
+  /* stages */
+  'stg.new': 'بانتظار الفني', 'stg.enroute': 'الفني في الطريق', 'stg.arrived': 'وصل الفني', 'stg.tow': 'تحتاج إلى سحب', 'stg.part': 'بانتظار قطعة غيار',
+  'stg.work': 'في الورشة', 'stg.done': 'تم الإصلاح',
+  'ev.reported': 'استُلم البلاغ', 'ev.enroute': 'توجّه الفني إليك', 'ev.arrived': 'وصل الفني', 'ev.inspected': 'تمت المعاينة', 'ev.finished': 'تم الإصلاح',
+  'ev.service': 'سُجّلت الصيانة', 'ev.service_open': 'دخلت المركبة الورشة',
+  'md.kind': 'النوع', 'md.tech': 'الفني', 'md.fault': 'العطل', 'md.action': 'الإجراء', 'md.part': 'القطعة المطلوبة', 'md.notes': 'ملاحظات الفني', 'md.track': 'مسار البلاغ',
+  'kind.breakdown': 'تعطّل على الطريق', 'kind.mechanical': 'عطل ميكانيكي', 'kind.service': 'صيانة عامة', 'kind.accident': 'حادث', 'kind.old': 'بلاغ صيانة',
+
+  /* technician */
+  'tq.title': 'بلاغات الصيانة', 'tq.sub': 'مرتبة حسب الأولوية', 'tq.empty': 'لا توجد بلاغات مفتوحة.', 'tq.emptyD': 'ستصلك البلاغات الجديدة هنا وفي الإشعارات.',
+  'tq.p1': 'أولوية قصوى · حوادث', 'tq.p2': 'تعطّل على الطريق', 'tq.p3': 'أعطال ميكانيكية', 'tq.p4': 'صيانة وأعطال في الورشة',
+  'tq.mine': 'معك', 'tq.other': 'مع فني آخر', 'tq.since': 'منذ {t}', 'tq.refresh': 'تحديث',
+  'tk.courier': 'المندوب', 'tk.call': 'اتصال', 'tk.vehicle': 'المركبة', 'tk.cat': 'نوع العطل', 'tk.desc': 'وصف المندوب', 'tk.photos': 'صور المندوب',
+  'tk.loc': 'موقع البلاغ', 'tk.live': 'الموقع المباشر للمندوب', 'tk.map': 'فتح في الخرائط', 'tk.noLoc': 'لم يُرسل موقع مع هذا البلاغ.',
+  'tk.enroute': 'أنا في الطريق', 'tk.arrived': 'وصلت إلى الموقع', 'tk.inspect': 'بدء المعاينة', 'tk.finish': 'تم الإصلاح وإغلاق البلاغ',
+  'tk.enrouteOk': 'أُبلغ المندوب أنك في الطريق.', 'tk.arrivedOk': 'أُبلغ المندوب بوصولك.', 'tk.taken': 'هذا البلاغ مع فني آخر.',
+  'tk.finishNote': 'ما الذي أُنجز؟', 'tk.finishOk': 'أُغلق البلاغ.',
+  'in.title': 'معاينة المركبة', 'in.photos': 'صوّر المركبة من الجهات الأربع', 'in.front': 'الأمام', 'in.back': 'الخلف', 'in.right': 'اليمين', 'in.left': 'اليسار', 'in.retake': 'إعادة',
+  'in.fault': 'تقييم العطل', 'in.action': 'الإجراء', 'in.a.fixed': 'أصلحته في الموقع', 'in.a.tow': 'تحتاج إلى سحب', 'in.a.part': 'تحتاج إلى قطعة غيار',
+  'in.part': 'القطعة المطلوبة', 'in.partPh': 'مثال: بطارية 70 أمبير', 'in.notes': 'ملاحظات فنية', 'in.notesPh': 'ما الذي وجدته وما الذي فعلته',
+  'in.save': 'حفظ المعاينة', 'in.need4': 'صوّر الجهات الأربع أولًا.', 'in.needPart': 'اكتب اسم القطعة المطلوبة.', 'in.saved': 'حُفظت المعاينة.',
+  'ft.engine': 'المحرك', 'ft.battery': 'البطارية', 'ft.tire': 'الإطارات', 'ft.electrical': 'الكهرباء', 'ft.brakes': 'المكابح', 'ft.cooling': 'التبريد', 'ft.transmission': 'ناقل الحركة', 'ft.other': 'غيره',
+  'sv.title': 'الصيانة', 'sv.sub': 'سجّل الصيانة العامة والأعطال الخفيفة والمتوسطة', 'sv.new': 'تسجيل صيانة', 'sv.mine': 'آخر أعمالي', 'sv.empty': 'لم تسجّل أي صيانة بعد.',
+  'sv.type': 'نوع العمل', 'sv.t.oil': 'تغيير زيت', 'sv.t.filter': 'تغيير فلتر', 'sv.t.oil_filter': 'زيت وفلتر', 'sv.t.tires': 'إطارات', 'sv.t.light': 'عطل خفيف', 'sv.t.medium': 'عطل متوسط', 'sv.t.other': 'أخرى',
+  'sv.km': 'قراءة العداد (كم)', 'sv.notes': 'التفاصيل', 'sv.notesReq': 'اكتب التفاصيل لهذا النوع من العمل.', 'sv.state': 'الحالة', 'sv.done': 'أُنجزت الآن', 'sv.open': 'ما زالت في الورشة',
+  'sv.save': 'حفظ', 'sv.saved': 'سُجّلت الصيانة في سجل المركبة.', 'sv.pickVeh': 'اختر المركبة.',
+  'vh.title': 'المركبات', 'vh.sub': 'سجل كل مركبة', 'vh.empty': 'لا توجد مركبات.', 'vh.log': 'سجل المركبة', 'vh.maint': 'الصيانة والأعطال', 'vh.last': 'آخر صيانة',
+  'vst.ready': 'جاهزة', 'vst.maintenance': 'في الصيانة', 'vst.out': 'خارج الخدمة',
+  'auth.techOnly': 'تطبيق المندوب والفني'
+}, {
+  'tech.app': 'Fleet app', 'svc.maint': 'Report a fault',
+  'nav.tasks': 'Reports', 'nav.service': 'Maintenance', 'nav.vehicles': 'Vehicles',
+
+  'flt.title': 'Report a vehicle problem', 'flt.choose': 'What kind of problem?',
+  'flt.k.breakdown': 'Breakdown on the road', 'flt.k.breakdownD': 'The vehicle stopped and you cannot go on. The technician comes to you.',
+  'flt.k.mechanical': 'Mechanical fault', 'flt.k.mechanicalD': 'The vehicle still drives but has a problem that needs a check.',
+  'flt.cat': 'Type of fault', 'flt.issue': 'Describe what happened', 'flt.issuePh': 'For example: the vehicle stopped suddenly and does not start',
+  'flt.photos': 'Photos (optional)', 'flt.addPhoto': 'Take a photo',
+  'flt.loc': 'Your location', 'flt.locGetting': 'Finding your location…', 'flt.locOk': 'Your current location goes to the technician (accuracy {m} m).',
+  'flt.locNo': 'Your location could not be found. Turn on location and try again, or send the report and write where you are.', 'flt.locRetry': 'Find my location again',
+  'flt.send': 'Send the report', 'flt.sent': 'Your report reached the technician.', 'flt.back': 'Change the kind of problem',
+  'cat.no_start': 'Does not start', 'cat.battery': 'Battery', 'cat.tire': 'Tyre', 'cat.overheat': 'Overheating', 'cat.fuel': 'Out of fuel',
+  'cat.engine': 'Engine', 'cat.brakes': 'Brakes', 'cat.ac': 'Air conditioning', 'cat.electrical': 'Electrical', 'cat.noise': 'Strange noise', 'cat.leak': 'Oil or water leak', 'cat.other': 'Other',
+
+  'stg.new': 'Waiting for the technician', 'stg.enroute': 'Technician on the way', 'stg.arrived': 'Technician arrived', 'stg.tow': 'Needs towing', 'stg.part': 'Waiting for a part',
+  'stg.work': 'In the workshop', 'stg.done': 'Repaired',
+  'ev.reported': 'Report received', 'ev.enroute': 'Technician on the way', 'ev.arrived': 'Technician arrived', 'ev.inspected': 'Inspected', 'ev.finished': 'Repaired',
+  'ev.service': 'Maintenance recorded', 'ev.service_open': 'Vehicle in the workshop',
+  'md.kind': 'Kind', 'md.tech': 'Technician', 'md.fault': 'Fault', 'md.action': 'Action', 'md.part': 'Part needed', 'md.notes': 'Technician notes', 'md.track': 'Progress',
+  'kind.breakdown': 'Breakdown on the road', 'kind.mechanical': 'Mechanical fault', 'kind.service': 'General maintenance', 'kind.accident': 'Accident', 'kind.old': 'Maintenance report',
+
+  'tq.title': 'Maintenance reports', 'tq.sub': 'Highest priority first', 'tq.empty': 'No open reports.', 'tq.emptyD': 'New reports show up here and in your notifications.',
+  'tq.p1': 'Top priority · accidents', 'tq.p2': 'Breakdowns on the road', 'tq.p3': 'Mechanical faults', 'tq.p4': 'Maintenance and workshop jobs',
+  'tq.mine': 'Yours', 'tq.other': 'With another technician', 'tq.since': '{t} ago', 'tq.refresh': 'Refresh',
+  'tk.courier': 'Courier', 'tk.call': 'Call', 'tk.vehicle': 'Vehicle', 'tk.cat': 'Type of fault', 'tk.desc': 'Courier\'s description', 'tk.photos': 'Courier\'s photos',
+  'tk.loc': 'Report location', 'tk.live': 'Courier\'s live location', 'tk.map': 'Open in maps', 'tk.noLoc': 'No location was sent with this report.',
+  'tk.enroute': 'I am on my way', 'tk.arrived': 'I have arrived', 'tk.inspect': 'Start the inspection', 'tk.finish': 'Repaired: close the report',
+  'tk.enrouteOk': 'The courier was told you are on the way.', 'tk.arrivedOk': 'The courier was told you have arrived.', 'tk.taken': 'Another technician has this report.',
+  'tk.finishNote': 'What was done?', 'tk.finishOk': 'The report is closed.',
+  'in.title': 'Vehicle inspection', 'in.photos': 'Photograph the four sides', 'in.front': 'Front', 'in.back': 'Back', 'in.right': 'Right', 'in.left': 'Left', 'in.retake': 'Retake',
+  'in.fault': 'Fault', 'in.action': 'Action', 'in.a.fixed': 'Fixed on site', 'in.a.tow': 'Needs towing', 'in.a.part': 'Needs a spare part',
+  'in.part': 'Part needed', 'in.partPh': 'For example: 70 Ah battery', 'in.notes': 'Technical notes', 'in.notesPh': 'What you found and what you did',
+  'in.save': 'Save the inspection', 'in.need4': 'Photograph all four sides first.', 'in.needPart': 'Write the name of the part.', 'in.saved': 'Inspection saved.',
+  'ft.engine': 'Engine', 'ft.battery': 'Battery', 'ft.tire': 'Tyres', 'ft.electrical': 'Electrical', 'ft.brakes': 'Brakes', 'ft.cooling': 'Cooling', 'ft.transmission': 'Gearbox', 'ft.other': 'Other',
+  'sv.title': 'Maintenance', 'sv.sub': 'Record general maintenance and light or medium faults', 'sv.new': 'Record maintenance', 'sv.mine': 'My recent work', 'sv.empty': 'You have not recorded any maintenance yet.',
+  'sv.type': 'Type of work', 'sv.t.oil': 'Oil change', 'sv.t.filter': 'Filter change', 'sv.t.oil_filter': 'Oil and filter', 'sv.t.tires': 'Tyres', 'sv.t.light': 'Light fault', 'sv.t.medium': 'Medium fault', 'sv.t.other': 'Other',
+  'sv.km': 'Odometer (km)', 'sv.notes': 'Details', 'sv.notesReq': 'Write the details for this kind of work.', 'sv.state': 'State', 'sv.done': 'Done now', 'sv.open': 'Still in the workshop',
+  'sv.save': 'Save', 'sv.saved': 'Saved in the vehicle\'s log.', 'sv.pickVeh': 'Choose the vehicle.',
+  'vh.title': 'Vehicles', 'vh.sub': 'Each vehicle\'s log', 'vh.empty': 'No vehicles.', 'vh.log': 'Vehicle log', 'vh.maint': 'Maintenance and faults', 'vh.last': 'Last maintenance',
+  'vst.ready': 'Ready', 'vst.maintenance': 'In maintenance', 'vst.out': 'Out of service',
+  'auth.techOnly': 'Courier and technician app'
+});

@@ -6,6 +6,7 @@ import { t, fmtDate, sar } from '../core/i18n.js';
 import { $, esc, today, daysBetween, uid12 } from '../core/util.js';
 import { ic, chip, empty, toast, openSheet, closeSheet, setBusy } from '../core/ui.js';
 import { openNotice, reasonOf } from '../core/print.js';
+import { openFault, courierDetail, stageLabel, stageTone, kindOf } from './fault.js';
 
 const TYPE_IC = { leave: 'calendar', advance: 'receipt', custody: 'briefcase', general: 'file', balance: 'calendar', parts: 'wrench', custody_maint: 'wallet', expense: 'receipt', notice: 'bell', iqama_renew: 'file', license_renew: 'file', hire_courier: 'file' };
 const tone = s => (s === 'approved' || s === 'done' || s === 'closed' ? 'ok' : s === 'rejected' || s === 'declined' ? 'bad' : 'warn');
@@ -21,10 +22,11 @@ function reqRow(r) {
   </button>`;
 }
 function maintRow(m) {
+  const k = kindOf(m);
   return `<button type="button" class="item" data-act="maintDetail" data-id="${esc(m.id)}">
-    <span class="item-ic">${ic('wrench')}</span>
-    <span class="grow"><b class="t14">${esc(String(m.issue || '').slice(0, 60))}</b><span class="mut t12" dir="auto">${esc([m.id, m.plate || m.vehicleId].filter(Boolean).join(' · '))}</span></span>
-    ${chip(t('mst.' + m.status), tone(m.status))}
+    <span class="item-ic ${k === 'breakdown' ? 'y' : ''}">${ic(k === 'breakdown' ? 'alert' : 'wrench')}</span>
+    <span class="grow"><b class="t14">${esc(String(m.issue || '').slice(0, 60))}</b><span class="mut t12" dir="auto">${esc([m.id, k === 'old' ? '' : t('kind.' + k), m.plate || m.vehicleId].filter(Boolean).join(' · '))}</span></span>
+    ${chip(stageLabel(m), stageTone(m))}
   </button>`;
 }
 
@@ -68,6 +70,8 @@ function formFor(type) {
 
 export function openNew(type) {
   type = ['leave', 'advance', 'custody', 'general', 'maint'].includes(type) ? type : 'general';
+  /* vehicle problems: the new report that goes straight to the technician */
+  if (type === 'maint') return openFault();
   const title = { leave: 'svc.leave', advance: 'svc.advance', custody: 'svc.custody', general: 'svc.general', maint: 'svc.maint' }[type];
   const files = [];
   openSheet({
@@ -196,14 +200,7 @@ export function reqDetail(id) {
 }
 export function maintDetail(id) {
   const m = S.maint.find(x => x.id === id); if (!m) return;
-  const rows = [kv(t('rd.status'), t('mst.' + m.status)), kv(t('rd.date'), fmtDate(m.opened)), kv(t('f.vehicle'), m.plate || m.vehicleId || '—'), kv(t('f.priority'), t('pr.' + (m.priority || 'medium'))), kv(t('f.issue'), m.issue || '—')];
-  if (m.declineNote || m.note) rows.push(kv(t('rd.note'), m.declineNote || m.note));
-  const canAck = m.settle && m.settle.status === 'sent';
-  openSheet({
-    title: `${t('svc.maint')} · ${m.id}`,
-    body: `<div class="stack14"><div class="kvs">${rows.join('')}</div>${(m.files || []).length ? `<div class="wrap">${filesHTML(m.files)}</div>` : ''}</div>`,
-    foot: canAck ? `<button type="button" class="btn yellow big" data-act="ackSettle" data-id="${esc(m.id)}">${ic('check')}${esc(t('pay.confirm'))}</button>` : ''
-  });
+  courierDetail(m);
 }
 
 /* confirm receipt: the database checks it is really you, issues the voucher and records the movement */

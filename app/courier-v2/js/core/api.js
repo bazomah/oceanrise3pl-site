@@ -153,3 +153,12 @@ export const trackToken = () => rpc('courier_track_token');
 export const locationState = state => rpc('courier_location_state', { p_state: state });
 export const top3 = () => rpc('courier_top3');
 export const vehicleFree = () => rpc('courier_vehicle_free');
+
+/* ---------- fleet (migration v38): the courier's fault report and the technician's steps ---------- */
+export const faultReport = a => rpc('courier_fault_report', { p_kind: a.kind, p_cat: a.cat, p_issue: a.issue, p_vehicle: a.vehicleId || '', p_plate: a.plate || '', p_files: a.files || [], p_lat: a.lat ?? null, p_lng: a.lng ?? null, p_acc: a.acc ?? null });
+export const techQueue = () => rpc('tech_queue');
+export const techEnroute = id => rpc('tech_enroute', { p_id: id });
+export const techArrived = id => rpc('tech_arrived', { p_id: id });
+export const techInspect = (id, a) => rpc('tech_inspect', { p_id: id, p_photos: a.photos, p_fault: a.fault, p_action: a.action, p_notes: a.notes || '', p_part: a.part || '' });
+export const techFinish = (id, notes) => rpc('tech_finish', { p_id: id, p_notes: notes || '' });
+export const techService = a => rpc('tech_service', { p_vehicle: a.vehicleId, p_type: a.type, p_notes: a.notes || '', p_files: a.files || [], p_km: a.km ?? null, p_done: a.done !== false });
