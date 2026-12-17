@@ -1,0 +1,3 @@
+-- v37: info@ (the general mailbox) sends for every department whose own mailbox is not linked yet
+-- (letters: corr_mail_check returns the general box; employee emails: emp_mail_claim takes them when info@ is linked).
+-- Applied as v37_mail_general_fallback + v37b_emp_mail_general_fallback; see the live functions for the full text.

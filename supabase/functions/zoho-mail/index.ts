@@ -103,7 +103,8 @@ async function sendLetter(auth: string, uid: string, body: any) {
   const to = emails(body.to), cc = emails(body.cc);
   if (!to.length) return json({ error: 'to' }, 400);
   if ([...to, ...cc].some(x => !EMAIL.test(x)) || to.length + cc.length > 15) return json({ error: 'email' }, 400);
-  const b = await box(chk.dept);
+  // the department's own mailbox; while it is not linked, the general mailbox (info@) sends for it
+  const b = await box(chk.box || chk.dept);
   if (!b || !b.refresh_token) return json({ error: 'check', why: 'unlinked' }, 403);
   const at = await accessToken(b);
   const att: any[] = [];
@@ -148,7 +149,11 @@ async function flush() {
   for (const m of rows) {
     let res: { ok: boolean; err: string | null; zoho: string | null };
     try {
-      if (!(m.dept in tokens)) { const b = await box(m.dept); tokens[m.dept] = b && b.refresh_token ? { b, at: await accessToken(b) } : null; }
+      if (!(m.dept in tokens)) {
+        // the department's own mailbox; while it is not linked, the general mailbox (info@) sends for it
+        let b = await box(m.dept); if (!b || !b.refresh_token) b = await box('general');
+        tokens[m.dept] = b && b.refresh_token ? { b, at: await accessToken(b) } : null;
+      }
       const t = tokens[m.dept];
       if (!t) throw new Error('mailbox not linked');
       const r = await fetch(`${MAIL}/api/accounts/${t.b.account_id}/messages`, { method: 'POST', headers: { Authorization: `Zoho-oauthtoken ${t.at}`, 'Content-Type': 'application/json' },

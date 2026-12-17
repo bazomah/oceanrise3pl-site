@@ -35,9 +35,10 @@
     mail_boxes: () => ok((S.boxes || []).map(b => ({ ...b, can_link: ceo() || (b.dept !== 'general' && (S.members[b.dept] || []).includes(me().id)) }))),
     corr_mail_check: ({ p_id }) => { const c = S.rows.find(x => x.id === p_id); if (!c || !my().includes(c.dept)) return ok({ ok: false, why: 'denied' });
       if (c.kind !== 'out') return ok({ ok: false, why: 'kind' }); if (!['approved', 'sent', 'archived'].includes(c.status)) return ok({ ok: false, why: 'status' });
-      const b = (S.boxes || []).find(x => x.dept === c.dept); if (!b) return ok({ ok: false, why: 'nobox' }); if (!b.connected) return ok({ ok: false, why: 'unlinked', from: b.email });
+      let b = (S.boxes || []).find(x => x.dept === c.dept), via = false;
+      if (!b || !b.connected) { const g = (S.boxes || []).find(x => x.dept === 'general'); if (!g || !g.connected) return ok({ ok: false, why: b ? 'unlinked' : 'nobox', from: b && b.email }); b = g; via = true; }
       const last = (S.mails || []).filter(m => m.corr_id === p_id).pop();
-      return ok({ ok: true, from: b.email, dept: c.dept, status: c.status, lang: c.lang, number: c.number, subject: c.subject, to_external: c.to_external, last_to: last ? last.to : null, last_cc: last ? last.cc : null, files: S.atts.filter(a => a.corr_id === p_id).length }); },
+      return ok({ ok: true, from: b.email, box: b.dept, via_general: via, dept: c.dept, status: c.status, lang: c.lang, number: c.number, subject: c.subject, to_external: c.to_external, last_to: last ? last.to : null, last_cc: last ? last.cc : null, files: S.atts.filter(a => a.corr_id === p_id).length }); },
     /* v32: incoming email */
     corr_inbox_list: () => { const can = x => ceo() || (x.dept ? my().includes(x.dept) : my().includes('exec'));
       return ok((S.inbox || []).filter(can).map(x => ({ ...x, body_html: undefined, seen: (x.seenBy || []).includes(me().id) }))); },

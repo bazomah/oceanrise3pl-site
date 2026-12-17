@@ -5273,6 +5273,8 @@ ml.relink|Link again|إعادة الربط
 ml.howLink|"Link" opens Zoho: sign in with the department's email itself and approve. Done once per mailbox.|زر "ربط" يفتح Zoho: سجّل الدخول بإيميل الإدارة نفسه ووافق. يتم مرة وحدة لكل إيميل.
 ml.linkOpened|Zoho opened in a new tab: sign in with {e}|انفتح Zoho في صفحة جديدة: سجّل الدخول بـ {e}
 ml.linkErr|Could not open the link page. Try again.|تعذّر فتح صفحة الربط. حاول مرة ثانية.
+ml.viaGeneral|Sent from {e} (general) until linked|يُرسل من {e} (البريد العام) لين يُربط
+ml.fromGeneral|From {e}, the general mailbox (this department's own mailbox is not linked yet)|من {e}، البريد العام (إيميل الإدارة غير مربوط بعد)
 ml.preT|Link {d}|ربط {d}
 ml.pre1|Zoho opens in a new tab. Sign in there with this email only:|يفتح Zoho في صفحة جديدة. سجّل الدخول فيه بهذا الإيميل فقط:
 ml.pre2|If Zoho opens already signed in with another email (for example info@), sign out of Zoho first, or open the link in a private window.|إذا فتح Zoho وأنت داخل بإيميل ثاني (مثل info@)، اطلع منه أولاً، أو افتح الرابط في نافذة خاصة.
@@ -5282,7 +5284,7 @@ ml.preGo|Continue to Zoho|متابعة إلى Zoho
 ml.r.linked|Email linked|تم ربط الإيميل
 ml.r.linkedD|{e} is now linked to {d}. Letters and notices of this department are sent from it.|صار {e} مربوطاً بـ {d}. الخطابات والإشعارات الخاصة بالإدارة تُرسل منه.
 ml.r.mismatch|Wrong email|الإيميل غير مطابق
-ml.r.mismatchD|You signed in to Zoho with {g}, but {d} needs {e}. Sign out of Zoho (or use a private window), sign in with {e}, then press "Link" again.|سجّلت الدخول في Zoho بـ {g}، والمطلوب لـ {d} هو {e}. اطلع من Zoho (أو استخدم نافذة خاصة)، وسجّل الدخول بـ {e}، ثم اضغط "ربط" مرة ثانية.
+ml.r.mismatchD|You signed in to Zoho with {g}, but {d} needs {e}. Until it is linked, the general mailbox sends for this department. To link it: sign out of Zoho (or use a private window), sign in with {e}, then press "Link" again.|سجّلت الدخول في Zoho بـ {g}، والمطلوب لـ {d} هو {e}. لين ينربط، البريد العام يرسل عن الإدارة. للربط: اطلع من Zoho (أو استخدم نافذة خاصة)، وسجّل الدخول بـ {e}، ثم اضغط "ربط" مرة ثانية.
 ml.r.expired|Link expired|انتهت صلاحية الرابط
 ml.r.expiredD|The link page is valid for 20 minutes. Press "Link" again.|صفحة الربط صالحة 20 دقيقة. اضغط "ربط" مرة ثانية.
 ml.r.cancelled|Not linked|لم يتم الربط
@@ -5674,9 +5676,10 @@ function coSettingsHTML() {
     if (CO.sign) coSignedUrl('corr-sign', CO.sign).then(u => { const el = $('#coSignPrev'); if (el && u) el.innerHTML = `<img alt="" src="${esc(u)}">`; });
   }
   if ((m.ceo || (m.depts || []).length) && (CO.boxes || []).length) {
+    const genOn = (CO.boxes || []).find(x => x.dept === 'general' && x.connected);
     out += card(chead(t('ml.boxes'), t('ml.boxesD')) + `<div class="tw"><table class="colist"><tbody>${CO.boxes.map(b => `<tr>
       <td><b>${esc(b.dept === 'general' ? t('ml.general') : coDept(b.dept))}</b><br><small class="mut" dir="ltr">${esc(b.email)}</small></td>
-      <td>${b.connected ? chip(t('ml.linked'), 'ok') + `<br><small class="mut">${esc(t('ml.linkedBy', { n: b.connected_name || '—', d: b.connected_at ? fmtDate(String(b.connected_at).slice(0, 10)) : '—' }))}</small>` : chip(t('ml.unlinked'), 'warn')}</td>
+      <td>${b.connected ? chip(t('ml.linked'), 'ok') + `<br><small class="mut">${esc(t('ml.linkedBy', { n: b.connected_name || '—', d: b.connected_at ? fmtDate(String(b.connected_at).slice(0, 10)) : '—' }))}</small>` : chip(t('ml.unlinked'), 'warn') + (b.dept !== 'general' && genOn ? `<br><small class="mut">${esc(t('ml.viaGeneral', { e: genOn.email }))}</small>` : '')}</td>
       <td style="text-align:end">${b.can_link ? btn('coMailLink', t(b.connected ? 'ml.relink' : 'ml.link'), { cls: 'sm' + (b.connected ? '' : ' pri'), icon: 'link', data: { dept: b.dept } }) : ''}</td></tr>`).join('')}</tbody></table></div>
       <p class="mut sm">${esc(t('ml.howLink'))}</p>`);
   }
@@ -6137,7 +6140,7 @@ async function coMailOpen(o) {
   const l = r.lang === 'en' ? 'en' : 'ar';
   const msg = l === 'en' ? `Dear Sir/Madam,\n\nPlease find attached our letter No. ${r.number || ''} regarding: ${r.subject || ''}.\n\nKind regards,\n${coDept(r.dept, 'en')}\nOcean Rise 3PL`
     : `السادة المحترمين،\n\nتجدون مرفقاً خطابنا رقم ${r.number || ''} بخصوص: ${r.subject || ''}.\n\nوتقبلوا خالص التحية،\n${coDept(r.dept, 'ar')}\nأوشن رايز`;
-  openModal({ title: t('ml.send'), desc: t('ml.from', { e: k.from }), submit: t('ml.sendBtn'), fields: [
+  openModal({ title: t('ml.send'), desc: k.via_general ? t('ml.fromGeneral', { e: k.from }) : t('ml.from', { e: k.from }), submit: t('ml.sendBtn'), fields: [
     { id: 'to', label: t('ml.to'), wide: true, req: true, value: k.last_to || ((String(r.to_external || '').match(/[^\s<>(),;:"]+@[^\s<>(),;:"]+\.[a-z]{2,}/i) || [])[0] || ''), ph: 'name@company.com', hint: t('ml.toHint') },
     { id: 'cc', label: t('ml.cc'), wide: true, value: k.last_cc || '' },
     { id: 'subject', label: t('ml.subject'), wide: true, req: true, max: 250, value: `${r.number || ''} ${r.subject || ''}`.trim() },

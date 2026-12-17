@@ -51,6 +51,7 @@ with sync_playwright() as p:
     as_('u-hr'); pg.evaluate("() => { go('corr'); UI.tab.corr = 'settings'; render(); }"); pg.wait_for_timeout(900)
     v = pg.inner_text('#view')
     check('settings: "إيميلات الإدارات" lists the five mailboxes with status', 'إيميلات الإدارات' in v and all(e in v for e in ['info@', 'chairman@', 'hr@', 'operation@', 'accounts@']) and 'مربوط' in v and 'غير مربوط' in v, v[:400])
+    check('settings: unlinked department mailboxes say info@ sends for them for now', 'يُرسل من info@oceanrise3pl.com' in v, v[:600])
     btns = pg.evaluate("() => [...document.querySelectorAll('[data-act=coMailLink]')].map(b => b.dataset.dept)")
     check('HR manager can link only the HR mailbox', btns == ['hr'], str(btns))
     pg.click('[data-act=coMailLink][data-dept=hr]'); pg.wait_for_timeout(300)
@@ -71,7 +72,13 @@ with sync_playwright() as p:
     as_('u-hr'); open_letter('m001-0000-4000-8000-000000000000')
     check('approved outgoing letter of my department: "إرسال بالإيميل" button', pg.locator('#ltrov [data-lt="mail"]').count() == 1)
     pg.click('#ltrov [data-lt="mail"]'); pg.wait_for_timeout(500)
-    check('mailbox not linked: says so and where to link it', 'إيميل الإدارة hr@oceanrise3pl.com غير مربوط' in toasts() and not pg.is_visible('#mform'), toasts())
+    m0 = pg.inner_text('#mform') if pg.is_visible('#mform') else ''
+    check('department mailbox not linked: info@ (general) sends for it, and the form says so', 'info@oceanrise3pl.com' in m0 and 'البريد العام' in m0, m0[:300])
+    pg.evaluate("() => closeModal()"); pg.wait_for_timeout(200)
+    pg.evaluate("() => { __CS.boxes.find(b => b.dept === 'general').connected = false; }")
+    pg.click('#ltrov [data-lt="mail"]'); pg.wait_for_timeout(500)
+    check('neither linked: says so and where to link it', 'إيميل الإدارة hr@oceanrise3pl.com غير مربوط' in toasts() and not pg.is_visible('#mform'), toasts())
+    pg.evaluate("() => { __CS.boxes.find(b => b.dept === 'general').connected = true; }")
 
     # ---------- send: linked
     pg.evaluate("() => { __CS.boxes.find(b => b.dept === 'hr').connected = true; }")
