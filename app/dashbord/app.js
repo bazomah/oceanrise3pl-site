@@ -5879,7 +5879,7 @@ ${LT_PAPER_CSS.replace(/\.lp/g, '#ltrov .lp')}
 .chipbtn.on{background:var(--cy);border-color:var(--cy);color:#04121f;font-weight:700}.chipbtn.on .mut{color:inherit;opacity:.75}
 .ibl tr.unseen td:first-child b{position:relative}.ibl tr.unseen td:first-child b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cy);margin-inline-end:6px;vertical-align:middle}
 .ibmeta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 18px;margin-bottom:12px}.ibmeta>div{display:flex;flex-direction:column;gap:2px}.ibmeta span.mut{font-size:12px}
-iframe.ibbody{width:100%;height:46vh;min-height:260px;border:1px solid var(--gb);border-radius:12px;background:#fff}iframe.ibbody.dk{background:#141414}.mlmail{font-weight:700;font-size:16px;text-align:center;padding:10px;border-radius:10px;background:var(--soft,#f3f3f1);margin:6px 0 10px}.mlsteps{margin:0;padding-inline-start:20px;line-height:1.8}.mlres{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;margin:4px auto 12px;color:#fff}.mlres.ok{background:#16a34a}.mlres.bad{background:#dc2626}.mlres svg{width:26px;height:26px}.ibview{display:flex;gap:6px;justify-content:flex-end;margin:0 0 8px}.ibview .chipbtn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px}.ibview .chipbtn svg{width:14px;height:14px}
+iframe.ibbody{width:100%;height:46vh;min-height:260px;border:1px solid var(--gb);border-radius:12px;background:#fff}iframe.ibbody.dk{background:#141414}.attauto{display:flex;flex-direction:column;gap:8px;align-items:stretch;max-width:320px}.attauto p{margin:0;color:var(--muted,#888)}.mlmail{font-weight:700;font-size:16px;text-align:center;padding:10px;border-radius:10px;background:var(--soft,#f3f3f1);margin:6px 0 10px}.mlsteps{margin:0;padding-inline-start:20px;line-height:1.8}.mlres{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;margin:4px auto 12px;color:#fff}.mlres.ok{background:#16a34a}.mlres.bad{background:#dc2626}.mlres svg{width:26px;height:26px}.ibview{display:flex;gap:6px;justify-content:flex-end;margin:0 0 8px}.ibview .chipbtn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px}.ibview .chipbtn svg{width:14px;height:14px}
 .ibroute{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}.ibroute .fld{min-width:200px}
 .colist .coid{color:var(--cy);direction:ltr;unicode-bidi:isolate;font-family:var(--f-head);white-space:nowrap}
 .colist .cocut{max-width:300px;overflow:hidden;text-overflow:ellipsis}
@@ -6491,6 +6491,9 @@ at.f.late|Late {m}|تأخير {m}
 at.f.early|Early {m}|انصراف مبكر {m}
 at.f.missing|No check-out|بلا انصراف
 at.f.open|Inside|داخل الدوام
+at.f.auto|Auto check-out|انصراف تلقائي
+at.autoNote|Your check-out was recorded automatically at {t} (end of shift). Still working? Record your real check-out.|سُجّل انصرافك تلقائياً الساعة {t} (نهاية الدوام). إذا كنت لسا في الدوام، سجّل انصرافك الفعلي.
+at.outReal|Record my real check-out|تسجيل انصرافي الفعلي
 at.f.ot|Overtime {m}|إضافي {m}
 at.f.adjusted|Corrected|معدّل
 at.k.present|Present|حاضرون
@@ -6718,7 +6721,7 @@ function attSchedText(s) { if (!s) return t('at.s.unscheduled'); if (!s.work) re
 function attFlags(d) {
   if (!d) return '';
   return [d.late_min ? chip(t('at.f.late', { m: attMin(d.late_min) }), 'warn') : '', d.early_min ? chip(t('at.f.early', { m: attMin(d.early_min) }), 'warn') : '',
-    d.missing_out ? chip(t('at.f.missing'), 'bad') : '', d.open ? chip(t('at.f.open'), 'ok') : '', d.ot_min ? chip(t('at.f.ot', { m: attMin(d.ot_min) }), 'info') : '',
+    d.missing_out ? chip(t('at.f.missing'), 'bad') : '', d.auto_out ? chip(t('at.f.auto'), 'warn') : '', d.open ? chip(t('at.f.open'), 'ok') : '', d.ot_min ? chip(t('at.f.ot', { m: attMin(d.ot_min) }), 'info') : '',
     d.adjusted ? chip(t('at.f.adjusted'), '') : ''].join('');
 }
 function attUA(ua) {
@@ -6759,7 +6762,10 @@ function attMeHTML() {
   const now = Date.now() + ATT.skew;
   const sched = !rule ? `<span class="mut">${esc(t('at.noSched'))}</span>` : `<b class="attt">${esc(attSchedText(rule))}</b> <span class="mut sm">${esc(rule.name || '')}</span>`;
   const big = ATT.punching ? `<button type="button" class="btn pri attbig" disabled>${esc(t('at.wait'))}</button>`
-    : open ? btn('attPunch', t('at.out'), { cls: 'bad attbig', icon: 'arrow-left', data: { k: 'out' } }) : btn('attPunch', t('at.in'), { cls: 'pri attbig', icon: 'arrow-right', data: { k: 'in' } });
+    : open ? btn('attPunch', t('at.out'), { cls: 'bad attbig', icon: 'arrow-left', data: { k: 'out' } })
+    /* checked out automatically at the end of the shift: still here? he records his real check-out */
+    : m.auto ? `<div class="attauto"><p class="sm">${esc(t('at.autoNote', { t: attTime(m.auto.at) }))}</p>${btn('attPunch', t('at.outReal'), { cls: 'bad attbig', icon: 'arrow-left', data: { k: 'out' } })}<button type="button" class="btn sm" data-act="attPunch" data-k="in">${esc(t('at.in'))}</button></div>`
+    : btn('attPunch', t('at.in'), { cls: 'pri attbig', icon: 'arrow-right', data: { k: 'in' } });
   const top = card(`<div class="attme">
     <div class="attclock"><b id="attClock" class="attt">${esc(attTime(now))}</b><span>${esc(new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(pdate(m.today)))}</span><small>${esc(t('at.serverTime'))}</small></div>
     <div class="attinfo">

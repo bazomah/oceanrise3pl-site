@@ -167,6 +167,23 @@ with sync_playwright() as p:
     last = pg.evaluate("() => __AS.punches.slice(-1)[0]")
     check('location refused: still recorded, marked so', last['kind'] == 'out' and last['loc'] in ('denied', 'timeout', 'unavailable') and last['lat'] is None, str(last))
 
+    # ---------- automatic check-out at the end of the shift (server job every 5 minutes)
+    as_('u-sup'); go(); now('2026-12-07T06:30:00Z')   # 09:30 Riyadh
+    pg.evaluate("() => { ATT.me = null; ATT.L = {}; attMeLoad(); }"); pg.wait_for_timeout(600)
+    pg.click('#view [data-act="attPunch"][data-k="in"]'); pg.wait_for_timeout(1500)
+    now('2026-12-07T15:00:00Z')   # 18:00 Riyadh, shift ended 17:00
+    k = pg.evaluate("() => __AS.autoclose()")
+    pg.evaluate("() => { ATT.me = null; ATT.L = {}; attMeLoad(); }"); pg.wait_for_timeout(800)
+    v = view()
+    check('still checked in after the shift: automatic check-out at 17:00', k == 1 and pg.evaluate("() => __AS.punches.slice(-1)[0].auto") is True and '17:00' in v and 'انصراف تلقائي' in v, v[:500])
+    check('the employee sees it and can record his real check-out', 'سُجّل انصرافك تلقائياً الساعة 17:00' in v and pg.locator('#view [data-act="attPunch"][data-k="out"]').count() == 1, v[:500])
+    pg.screenshot(path=os.path.join(OUT, '9-auto-out.png'))
+    now('2026-12-07T15:30:00Z')   # 18:30 Riyadh
+    pg.click('#view [data-act="attPunch"][data-k="out"]'); pg.wait_for_timeout(300); pg.click('#modalRoot [type=submit]'); pg.wait_for_timeout(2000)
+    d = pg.evaluate("() => ATT.me.day")
+    check('his own check-out replaces the automatic one (18:30, overtime counted)', d['auto_out'] is False and d['last_out'].startswith('2026-12-07T15:30') and d['ot_min'] > 0, str(d))
+    check('no second automatic check-out once he checked out', pg.evaluate("() => __AS.autoclose()") == 0)
+
     # ---------- English, the permission matrix, no errors
     as_('u-hr', 'en'); go()
     check('English page title and tabs', 'Attendance' in view() and 'Daily board' in pg.inner_text('#view .tabs'))

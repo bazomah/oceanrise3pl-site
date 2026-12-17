@@ -42,14 +42,14 @@
     const r = rule(emp, d), td = today();
     let s0 = null, s1 = null;
     if (r && r.work) { s0 = at(d, r.start); s1 = at(d, r.end); if (s1 <= s0) s1 = new Date(s1.getTime() + 864e5); }
-    const ins = [], outs = [];
-    S.punches.filter(p => p.emp_id === emp && p.work_date === d).sort((a, b) => (a.at < b.at ? -1 : 1)).forEach(p => { if (p.kind === 'in') { ins.push(new Date(p.at)); outs.push(null); } else if (ins.length && !outs[ins.length - 1]) outs[ins.length - 1] = new Date(p.at); });
+    const ins = [], outs = [], aut = [];
+    S.punches.filter(p => p.emp_id === emp && p.work_date === d).sort((a, b) => (a.at < b.at ? -1 : 1)).forEach(p => { if (p.kind === 'in') { ins.push(new Date(p.at)); outs.push(null); aut.push(false); } else { const k = ins.length - 1; if (k >= 0 && (!outs[k] || (aut[k] && !p.auto))) { outs[k] = new Date(p.at); aut[k] = !!p.auto; } } });
     const voided = new Set(S.adjust.filter(a => a.kind === 'void').map(a => a.value.id));
     let man = null, adj = false;
     S.adjust.filter(a => a.emp_id === emp && a.d === d && a.kind !== 'void' && !voided.has(a.id)).sort((a, b) => ({ set_in: 1, set_out: 2, status: 3 }[a.kind] - { set_in: 1, set_out: 2, status: 3 }[b.kind]) || a.id - b.id).forEach(a => {
       adj = true;
       if (a.kind === 'set_in') { if (ins.length) ins[0] = new Date(a.value.at); else { ins.push(new Date(a.value.at)); outs.push(null); } }
-      else if (a.kind === 'set_out') { if (ins.length) outs[ins.length - 1] = new Date(a.value.at); }
+      else if (a.kind === 'set_out') { if (ins.length) { outs[ins.length - 1] = new Date(a.value.at); aut[ins.length - 1] = false; } }
       else man = a.value.status === 'clear' ? null : a.value.status;
     });
     let worked = 0; ins.forEach((x, i) => { if (outs[i] && outs[i] > x) worked += Math.round((outs[i] - x) / 6e4); });
@@ -68,8 +68,20 @@
     } else if (st === 'holiday' || st === 'rest') ot = net;
     const miss = open && (d < td || (s1 && now() > new Date(s1.getTime() + 4 * 36e5)));
     return { emp_id: emp, d, status: st, sched: r, first_in: f_in && f_in.toISOString(), last_out: l_out && l_out.toISOString(), worked_min: net, expected_min: expd, late_min: late, early_min: early, ot_min: ot,
-      open: open && !miss, missing_out: miss, leave_kind: null, holiday: hol ? hol.name : null, adjusted: adj, final: d < td };
+      open: open && !miss, missing_out: miss, leave_kind: null, holiday: hol ? hol.name : null, adjusted: adj, final: d < td, auto_out: n > 0 && !!outs[n - 1] && !!aut[n - 1] };
   }
+  /* the server's 5-minute job (att_autoclose): still checked in after the shift ended -> automatic out at the end time */
+  S.autoclose = () => {
+    let k = 0;
+    [...new Set(S.punches.map(p => p.emp_id))].forEach(e => {
+      const x = S.punches.filter(p => p.emp_id === e).slice(-1)[0]; if (!x || x.kind !== 'in') return;
+      const r = rule(e, x.work_date); if (!r || !r.work) return;
+      const s0 = at(x.work_date, r.start); let s1 = at(x.work_date, r.end); if (s1 <= s0) s1 = new Date(s1.getTime() + 864e5);
+      if (now() < s1 || new Date(x.at) >= s1) return;
+      S.punches.push({ id: S.punches.length + 1, emp_id: e, user_id: x.user_id, kind: 'out', at: s1.toISOString(), work_date: x.work_date, loc: 'off', device: 'auto', auto: true }); k++;
+    });
+    return k;
+  };
   const reason = s => String(s || '').trim().length >= 3;
   const R = {
     data_stamp: () => ok('x'),
@@ -79,7 +91,8 @@
       const e = myEmp(), tr = !!e && tracked(e);
       const last = e ? S.punches.filter(p => p.emp_id === e).slice(-1)[0] : null;
       const open = last && last.kind === 'in' && now() - new Date(last.at) < 16 * 36e5 ? last : null;
-      return ok({ ok: true, emp: e ? { id: e, ...S.emps[e] } : null, linked: !!e, tracked: tr, today: today(), day: tr ? compute(e, today()) : null, open, rule: e ? rule(e, today()) : null,
+      const auto = last && last.kind === 'out' && last.auto && now() - new Date(last.at) < 16 * 36e5 ? last : null;
+      return ok({ ok: true, emp: e ? { id: e, ...S.emps[e] } : null, linked: !!e, tracked: tr, today: today(), day: tr ? compute(e, today()) : null, open, auto, rule: e ? rule(e, today()) : null,
         view: lvl('view'), edit: lvl('edit'), full: lvl('full'), location: S.settings.location, now: now().toISOString() });
     },
     att_punch: ({ p_kind, p }) => {
@@ -90,7 +103,7 @@
       const last = S.punches.filter(x => x.emp_id === e).slice(-1)[0];
       const age = last ? now() - new Date(last.at) : Infinity;
       if (p_kind === 'in' && last && last.kind === 'in' && age < 16 * 36e5) return err('22023', 'open');
-      if (p_kind === 'out' && (!last || last.kind === 'out')) return err('22023', 'not_open');
+      if (p_kind === 'out' && (!last || (last.kind === 'out' && !last.auto))) return err('22023', 'not_open');
       if (p_kind === 'out' && age >= 16 * 36e5) return err('22023', 'stale');
       if (last && age < 6e4) return err('22023', 'too_soon');
       const loc = S.settings.location === 'off' ? 'off' : p.loc || 'unavailable';
