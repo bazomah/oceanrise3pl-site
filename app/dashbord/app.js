@@ -579,10 +579,17 @@ A_.quickApprove = d => advanceReq(d.id, 'approve', '');
 A_.taskDone = d => { const r = DB.requests.find(x => x.id === d.id); if (r) { r.status = 'done'; r.doneAt = today(); r.seen = false; save(); toast(t('toast.taskDone')); render(); } };
 A_.seeTasks = () => { DB.requests.filter(r => r.type === 'task' && r.status === 'done').forEach(r => (r.seen = true)); save(); render(); };
 
+/* who a task can go to: the dashboard staff (by name and role), then the employees (by name and job) */
+function taskPeople() {
+  const seen = new Set(), out = [['', t('task.pick')]];
+  DB.users.filter(u => u.status === 'active' && u.role !== 'courier').forEach(u => { const n = userName(u); if (!seen.has(n)) { seen.add(n); const r = t('role.' + u.role); out.push([n, n === r ? n : `${n} · ${r}`]); } });
+  DB.employees.filter(e => e.status !== 'terminated').forEach(e => { if (e.name && !seen.has(e.name)) { seen.add(e.name); out.push([e.name, `${e.name}${e.job ? ' · ' + e.job : ''} (${e.id})`]); } });
+  return out;
+}
 A_.taskOrder = () => openModal({
   title: t('task.new'), desc: t('task.desc'), submit: t('task.issue'),
-  fields: [{ id: 'title', label: t('task.title'), req: true, max: 60, wide: true }, { id: 'details', label: t('task.details'), type: 'textarea', max: 250, wide: true }, { id: 'assignee', label: t('task.assignee'), wide: true }],
-  onSubmit: v => { addRequest({ type: 'task', title: v.title, details: v.details, assignee: v.assignee, from: userName(user()) }); toast(t('toast.taskIssued')); render(); }
+  fields: [{ id: 'title', label: t('task.title'), req: true, max: 60, wide: true }, { id: 'details', label: t('task.details'), type: 'textarea', max: 250, wide: true }, { id: 'assignee', label: t('task.assignee'), type: 'select', opts: taskPeople(), req: true, wide: true }],
+  onSubmit: v => { if (!v.assignee) return t('task.pickErr'); addRequest({ type: 'task', title: v.title, details: v.details, assignee: v.assignee, from: userName(user()) }); toast(t('toast.taskIssued')); render(); }
 });
 A_.newReq = d => {
   const portalOnly = !canEdit('people'), me = myEmp(), fleetEd = canEdit('fleet');
@@ -3668,6 +3675,8 @@ task.issue|Issue task|إصدار المهمة
 task.title|Task title|عنوان المهمة
 task.details|Instructions|التعليمات
 task.assignee|Assigned to|المسند إليه
+task.pick|— Choose who —|— اختر الموظف —
+task.pickErr|Choose who the task is for|اختر الموظف المسند إليه المهمة
 req.new|New request|طلب جديد
 req.newDesc|Leave, balance extension, advance, custody or general request. It follows its approval path.|إجازة أو تمديد رصيد أو سلفة أو عهدة أو طلب عام. يمر على مسار الاعتماد الخاص به.
 req.onBehalf|On behalf of|نيابةً عن
