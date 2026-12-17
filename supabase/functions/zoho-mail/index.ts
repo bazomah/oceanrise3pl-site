@@ -61,15 +61,11 @@ const b64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const EMAIL = /^[^\s@<>(),;:"\[\]]+@[^\s@<>(),;:"\[\]]+\.[a-z]{2,}$/i;
 const emails = (s: unknown) => String(s || '').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
 
-/* ---------- the page Zoho sends the manager back to ---------- */
-function page(ok: boolean, title: string, text: string) {
-  return new Response(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
-<style>body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#f4f6f9;margin:0;display:grid;place-items:center;min-height:100vh;color:#111}
-.c{background:#fff;border-radius:18px;padding:32px 28px;max-width:440px;margin:16px;box-shadow:0 10px 30px rgba(0,0,0,.08);text-align:center}
-.i{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;margin:0 auto 14px;font-size:28px;color:#fff;background:${ok ? '#16a34a' : '#dc2626'}}
-h1{font-size:20px;margin:0 0 8px}p{color:#555;line-height:1.7;margin:0 0 18px}a{display:inline-block;background:#111;color:#fff;text-decoration:none;padding:11px 20px;border-radius:12px;font-weight:600}</style></head>
-<body><div class="c"><div class="i">${ok ? '✓' : '!'}</div><h1>${esc(title)}</h1><p>${text}</p><a href="${DASH}">الرجوع للداش بورد</a></div></body></html>`,
-    { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+/* ---------- Zoho sends the manager back here; we send him on to the dashboard with the result ----------
+   (Supabase shows a function's HTML as plain text, so no page is drawn here: the dashboard shows the result) */
+function back(r: string, dept = '', extra: Record<string, string> = {}) {
+  const q = new URLSearchParams({ zm: r, ...(dept ? { zd: dept } : {}), ...extra });
+  return new Response(null, { status: 302, headers: { Location: `${DASH}?${q}`, 'Cache-Control': 'no-store' } });
 }
 
 async function callback(u: URL) {
@@ -77,26 +73,26 @@ async function callback(u: URL) {
   const r = await db(`zoho_oauth_state?state=eq.${encodeURIComponent(state)}&select=*`);
   const st = (r.ok ? await r.json() : [])[0];
   if (st) await db(`zoho_oauth_state?state=eq.${encodeURIComponent(state)}`, { method: 'DELETE' });
-  if (!st || Date.now() - new Date(st.created_at).getTime() > 20 * 60000) return page(false, 'انتهت صلاحية الرابط', 'ارجع للداش بورد واضغط "ربط" مرة ثانية.');
-  if (u.searchParams.get('error') || !code) return page(false, 'لم يتم الربط', 'تم إلغاء الموافقة في Zoho. تقدر تحاول مرة ثانية من الداش بورد.');
+  if (!st || Date.now() - new Date(st.created_at).getTime() > 20 * 60000) return back('expired');
+  if (u.searchParams.get('error') || !code) return back('cancelled', st.dept);
   const b = await box(st.dept);
-  if (!b) return page(false, 'لم يتم الربط', 'الإدارة غير معروفة.');
+  if (!b) return back('unknown', st.dept);
   const k = await keys('web');
   const p = new URLSearchParams({ code, client_id: k.id, client_secret: k.secret, grant_type: 'authorization_code', redirect_uri: SELF });
   const tr = await fetch(`${ACCOUNTS}/oauth/v2/token?${p}`, { method: 'POST' });
   const tj = await tr.json();
-  if (!tj.refresh_token) return page(false, 'لم يتم الربط', 'Zoho ما أعطى صلاحية الدخول (' + esc(tj.error || String(tr.status)) + '). حاول مرة ثانية.');
+  if (!tj.refresh_token) return back('token', st.dept, { ze: String(tj.error || tr.status).slice(0, 60) });
   const acc = await zget(tj.access_token, '/api/accounts');
   const list: any[] = (acc.body && acc.body.data) || [];
   const want = String(b.email).toLowerCase();
   const a = list.find(x => String(x.primaryEmailAddress || x.mailboxAddress || '').toLowerCase() === want
     || (x.emailAddress || []).some((e: any) => String(e.mailId || '').toLowerCase() === want));
   if (!a) {
-    const got = list.map(x => x.primaryEmailAddress || x.mailboxAddress).filter(Boolean).join('، ') || '—';
-    return page(false, 'الإيميل غير مطابق', `سجّلت الدخول في Zoho بـ <b dir="ltr">${esc(got)}</b>، والمطلوب لـ ${esc(DEPT_AR[st.dept] || st.dept)} هو <b dir="ltr">${esc(b.email)}</b>.<br>اطلع من Zoho، وسجّل الدخول بالإيميل الصحيح، ثم اضغط "ربط" مرة ثانية.`);
+    const got = list.map(x => x.primaryEmailAddress || x.mailboxAddress).filter(Boolean).join(', ').slice(0, 120) || '-';
+    return back('mismatch', st.dept, { zg: got });
   }
   await db(`zoho_boxes?dept=eq.${encodeURIComponent(st.dept)}`, { method: 'PATCH', body: JSON.stringify({ client: 'web', refresh_token: tj.refresh_token, account_id: String(a.accountId), display_name: a.displayName || null, connected_at: new Date().toISOString(), connected_by: st.user_id, connected_name: st.user_name || null }) });
-  return page(true, 'تم ربط الإيميل', `صار <b dir="ltr">${esc(b.email)}</b> مربوطاً بـ ${esc(DEPT_AR[st.dept] || st.dept)} في الداش بورد. الخطابات الصادرة من الإدارة تُرسل منه.`);
+  return back('linked', st.dept);
 }
 
 /* ---------- send an outgoing letter ---------- */
@@ -287,6 +283,7 @@ Deno.serve(async req => {
     if (act === 'send_letter') return await sendLetter(auth, uid, body);
     return json({ error: 'unknown action' }, 400);
   } catch (e) {
+    if (req.method === 'GET') return back('token', '', { ze: 'server' });   // a manager in the browser: back to the dashboard, not raw text
     return json({ error: String((e as Error).message || e) }, 500);
   }
 });

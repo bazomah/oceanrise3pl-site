@@ -3313,7 +3313,7 @@ async function enter() {
   let db; if (me.mustChange) { db = defaults(); db.users = [me]; } else db = await fetchAll();
   adopt(db); $('#loginRoot').innerHTML = ''; document.body.classList.add('authed');
   UI.page = firstPage(); render(true);
-  if (me.mustChange) pwModal(true); else courierEntered();
+  if (me.mustChange) pwModal(true); else { courierEntered(); zohoResult(); }
 }
 async function bootServer() {
   if (!sbConfig()) return false;
@@ -5264,6 +5264,24 @@ ml.relink|Link again|إعادة الربط
 ml.howLink|"Link" opens Zoho: sign in with the department's email itself and approve. Done once per mailbox.|زر "ربط" يفتح Zoho: سجّل الدخول بإيميل الإدارة نفسه ووافق. يتم مرة وحدة لكل إيميل.
 ml.linkOpened|Zoho opened in a new tab: sign in with {e}|انفتح Zoho في صفحة جديدة: سجّل الدخول بـ {e}
 ml.linkErr|Could not open the link page. Try again.|تعذّر فتح صفحة الربط. حاول مرة ثانية.
+ml.preT|Link {d}|ربط {d}
+ml.pre1|Zoho opens in a new tab. Sign in there with this email only:|يفتح Zoho في صفحة جديدة. سجّل الدخول فيه بهذا الإيميل فقط:
+ml.pre2|If Zoho opens already signed in with another email (for example info@), sign out of Zoho first, or open the link in a private window.|إذا فتح Zoho وأنت داخل بإيميل ثاني (مثل info@)، اطلع منه أولاً، أو افتح الرابط في نافذة خاصة.
+ml.pre3|Approve the access Zoho asks for.|وافق على الصلاحية اللي يطلبها Zoho.
+ml.pre4|You come back to the dashboard with the result.|ترجع للداش بورد وتشوف النتيجة.
+ml.preGo|Continue to Zoho|متابعة إلى Zoho
+ml.r.linked|Email linked|تم ربط الإيميل
+ml.r.linkedD|{e} is now linked to {d}. Letters and notices of this department are sent from it.|صار {e} مربوطاً بـ {d}. الخطابات والإشعارات الخاصة بالإدارة تُرسل منه.
+ml.r.mismatch|Wrong email|الإيميل غير مطابق
+ml.r.mismatchD|You signed in to Zoho with {g}, but {d} needs {e}. Sign out of Zoho (or use a private window), sign in with {e}, then press "Link" again.|سجّلت الدخول في Zoho بـ {g}، والمطلوب لـ {d} هو {e}. اطلع من Zoho (أو استخدم نافذة خاصة)، وسجّل الدخول بـ {e}، ثم اضغط "ربط" مرة ثانية.
+ml.r.expired|Link expired|انتهت صلاحية الرابط
+ml.r.expiredD|The link page is valid for 20 minutes. Press "Link" again.|صفحة الربط صالحة 20 دقيقة. اضغط "ربط" مرة ثانية.
+ml.r.cancelled|Not linked|لم يتم الربط
+ml.r.cancelledD|The approval was cancelled in Zoho. You can try again.|تم إلغاء الموافقة في Zoho. تقدر تحاول مرة ثانية.
+ml.r.token|Not linked|لم يتم الربط
+ml.r.tokenD|Zoho did not give access ({x}). Try again.|Zoho ما أعطى صلاحية الدخول ({x}). حاول مرة ثانية.
+ml.r.unknown|Not linked|لم يتم الربط
+ml.r.unknownD|Unknown department.|الإدارة غير معروفة.
 ml.send|Send by email|إرسال بالإيميل
 ml.sendBtn|Send|إرسال
 ml.from|From {e}|من {e}
@@ -5677,8 +5695,17 @@ A_.coUpSign = () => coPickImage(async f => {
   if (up.error) { toast(t('co.attachFail'), 'bad'); return; }
   if (await coRpc('corr_set_sign', { p_path: path })) { CO.sign = path; toast(t('co.set.saved')); render(); }
 });
-A_.coMailLink = async d => {
+/* before Zoho opens: which email to sign in with (the most common failure is being signed in to Zoho with another email) */
+A_.coMailLink = d => {
+  const b = (CO.boxes || []).find(x => x.dept === d.dept) || {};
+  const name = d.dept === 'general' ? t('ml.general') : coDept(d.dept);
+  openModal({ title: t('ml.preT', { d: name }), size: 'sm', noCancel: false,
+    body: `<p>${esc(t('ml.pre1'))}</p><p class="mlmail" dir="ltr">${esc(b.email || '')}</p><ol class="mlsteps"><li>${esc(t('ml.pre2'))}</li><li>${esc(t('ml.pre3'))}</li><li>${esc(t('ml.pre4'))}</li></ol>`,
+    extraFoot: btn('coMailGo', t('ml.preGo'), { cls: 'pri', icon: 'link', data: { dept: d.dept } }) });
+};
+A_.coMailGo = async d => {
   const w = window.open('', '_blank');   // opened on the click, so the browser lets it through
+  closeModal();
   try {
     const { data, error } = await sb.functions.invoke('zoho-mail', { body: { action: 'link_url', dept: d.dept } });
     if (error || !data || !data.url) throw error || new Error('url');
@@ -5686,6 +5713,22 @@ A_.coMailLink = async d => {
     toast(t('ml.linkOpened', { e: data.email }));
   } catch (e) { if (w && !w.closed) w.close(); toast(t('ml.linkErr'), 'bad'); }
 };
+/* back from Zoho: the result comes in the address (?zm=...), shown once, then taken out of the address */
+async function zohoResult() {
+  const q = new URLSearchParams(location.search), r = q.get('zm');
+  if (!r) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (!(CO.boxes || []).length) { try { const mb = await sb.rpc('mail_boxes'); CO.boxes = mb.error ? [] : mb.data || []; } catch (e) {} }
+  const dept = q.get('zd') || '', b = (CO.boxes || []).find(x => x.dept === dept) || {};
+  const name = dept === 'general' ? t('ml.general') : (dept ? coDept(dept) : '');
+  const ok = r === 'linked';
+  const known = ['linked', 'mismatch', 'expired', 'cancelled', 'token', 'unknown'].includes(r) ? r : 'token';
+  const text = t('ml.r.' + known + 'D', { d: name, e: b.email || '', g: q.get('zg') || '-', x: q.get('ze') || '' });
+  openModal({ title: t('ml.r.' + known, { d: name }), size: 'sm', noCancel: true,
+    body: `<div class="mlres ${ok ? 'ok' : 'bad'}">${ic(ok ? 'check' : 'alert')}</div><p>${esc(text)}</p>`,
+    extraFoot: `<button type="button" class="btn pri" data-act="closeModal">${esc(t('act.close'))}</button>` });
+  if (canView('corr')) { UI.page = 'corr'; corrMeLoad(true); render(); }
+}
 A_.coRmSign = async () => { if (await coRpc('corr_set_sign', { p_path: null })) { CO.sign = ''; render(); } };
 A_.coUpStamp = () => coPickImage(async f => {
   const path = `stamp/${Date.now()}.${coExt(f)}`;
@@ -5827,7 +5870,7 @@ ${LT_PAPER_CSS.replace(/\.lp/g, '#ltrov .lp')}
 .chipbtn.on{background:var(--cy);border-color:var(--cy);color:#04121f;font-weight:700}.chipbtn.on .mut{color:inherit;opacity:.75}
 .ibl tr.unseen td:first-child b{position:relative}.ibl tr.unseen td:first-child b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cy);margin-inline-end:6px;vertical-align:middle}
 .ibmeta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 18px;margin-bottom:12px}.ibmeta>div{display:flex;flex-direction:column;gap:2px}.ibmeta span.mut{font-size:12px}
-iframe.ibbody{width:100%;height:46vh;min-height:260px;border:1px solid var(--gb);border-radius:12px;background:#fff}iframe.ibbody.dk{background:#141414}.ibview{display:flex;gap:6px;justify-content:flex-end;margin:0 0 8px}.ibview .chipbtn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px}.ibview .chipbtn svg{width:14px;height:14px}
+iframe.ibbody{width:100%;height:46vh;min-height:260px;border:1px solid var(--gb);border-radius:12px;background:#fff}iframe.ibbody.dk{background:#141414}.mlmail{font-weight:700;font-size:16px;text-align:center;padding:10px;border-radius:10px;background:var(--soft,#f3f3f1);margin:6px 0 10px}.mlsteps{margin:0;padding-inline-start:20px;line-height:1.8}.mlres{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;margin:4px auto 12px;color:#fff}.mlres.ok{background:#16a34a}.mlres.bad{background:#dc2626}.mlres svg{width:26px;height:26px}.ibview{display:flex;gap:6px;justify-content:flex-end;margin:0 0 8px}.ibview .chipbtn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px}.ibview .chipbtn svg{width:14px;height:14px}
 .ibroute{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}.ibroute .fld{min-width:200px}
 .colist .coid{color:var(--cy);direction:ltr;unicode-bidi:isolate;font-family:var(--f-head);white-space:nowrap}
 .colist .cocut{max-width:300px;overflow:hidden;text-overflow:ellipsis}
