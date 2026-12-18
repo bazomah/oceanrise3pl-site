@@ -873,6 +873,8 @@ function pgPeople() {
         <div class="pc-chips">${chip(t('dept.' + e.dept), 'info nodot')}${isSaudi(e) ? chip(t('emp.nat.sa'), 'ok nodot') : expChip(e.iqamaExpiry)}</div>
         <div class="pc-meta"><div><b>${leaveBalance(e)}</b>${esc(t('leave.balance'))}</div>${isSaudi(e) ? `<div><b>${esc(t('emp.nat.sa'))}</b>${esc(t('emp.nat'))}</div>` : `<div><b>${esc(fmtDate(e.iqamaExpiry))}</b>${esc(t('doc.iqama'))}</div>`}</div></div>`;
     }).join('')}</div>` : card(emptyState(emps.length ? t('empty.noMatch') : t('emp.emptyT'), emps.length ? '' : t('emp.emptyD'), canEdit('people') && !emps.length ? btn('addEmp', t('emp.add'), { cls: 'pri', icon: 'plus' }) : '')));
+  } else if (tab === 'accidents') {
+    body = accTab('people');
   } else if (tab === 'documents') {
     const rows = [];
     emps.forEach(e => Object.entries(DOC_KINDS).forEach(([k, f]) => e[f] && rows.push({ e, k, date: e[f], days: daysUntil(e[f]) })));
@@ -884,7 +886,7 @@ function pgPeople() {
       ${card(chead(t('leave.reqs'), t('leave.reqsSub')) + (reqs.length ? `<div class="list">${reqs.slice().reverse().slice(0, 6).map(reqCard).join('')}</div>` : emptyState(t('req.emptyT'), t('req.emptyD'))))}</div>`;
   }
   const act = canEdit('people') ? btn('addEmp', t('emp.add'), { cls: 'pri', icon: 'plus' }) : '';
-  return `<div class="pg">${phead(t('page.people'), t('people.desc'), act)}${tabsBar('people', [['employees', t('tab.employees'), emps.length], ['documents', t('tab.documents')], ['leave', t('tab.leave')]])}<div>${body}</div></div>`;
+  return `<div class="pg">${phead(t('page.people'), t('people.desc'), act)}${tabsBar('people', [['employees', t('tab.employees'), emps.length], ['documents', t('tab.documents')], ['leave', t('tab.leave')], ['accidents', t('acc.tabHr'), accCount('hr')]])}<div>${body}</div></div>`;
 }
 
 /* ================= FLEET ================= */
@@ -1079,6 +1081,132 @@ function maintCard(m) {
   const assigned = [...new Set([m.assignedName, m.technician].filter(Boolean))].join(' · ');
   return `<div class="rq rqwide card glass spot"><span class="orb ${tone}">${ic('wrench')}</span><div><div style="display:flex;gap:9px;align-items:center;margin-bottom:6px;flex-wrap:wrap">${m.source === 'portal' ? chip(t('mnt.fromEmployee'), 'info nodot') : ''}${mKindChips(m)}${chip(t('pr.' + m.priority), m.priority === 'high' ? 'bad' : m.priority === 'medium' ? 'warn' : 'ok')}${m.status === 'declined' ? chip(t('mst.declined'), 'bad') : ''}${settleChip(m)}<span class="mut sm">${esc(m.id)}</span></div><h4>${esc(m.issue)}</h4><div class="meta"><span>${ic('truck')}${esc(v.type || '')} ${esc(plate)}</span>${m.source === 'portal' || m.source === 'app' ? `<span>${ic('user')}${esc(m.by)}</span>` : ''}<span>${ic('calendar')}${esc(fmtDate(m.opened))}</span>${m.cost ? `<span>${esc(SAR(m.cost))}${m.vendor ? ' · ' + esc(m.vendor) : ''}</span>` : ''}${assigned ? `<span>${ic('user-check')}${esc(assigned)}</span>` : ''}${nf_ ? `<span>${ic('paperclip')}${nf_}</span>` : ''}</div>${m.status === 'declined' ? (m.note ? `<div class="mut sm" style="margin-top:8px">${esc(t('req.note'))}: ${esc(m.note)}</div>` : '') : maintSteps(m)}${lr.length ? `<div style="margin-top:6px">${linkedReqHTML(m, false)}</div>` : ''}${m.invoice && m.invoice.files && m.invoice.files.length ? `<div style="margin-top:8px"><span class="mut sm">${esc(t('mnt.invoice'))}${m.invoice.no ? ' · ' + esc(m.invoice.no) : ''}</span>${filesHTML(m.invoice.files)}</div>` : ''}</div><div class="ra">${acts.join('')}</div></div>`;
 }
+/* ================= ACCIDENTS (fleet phase 2, migration v39) =================
+   Reported by the courier in the app, reviewed and referred by the technician; then the fleet manager
+   (papers and fault share), HR (company papers and the claim) and finance (the compensation).
+   Every step goes through a database function; the table is read here and never written directly. */
+const ACC = { rows: null, at: 0, busy: false, missing: false, saved: undefined };
+const ACC_VIEW = { fleet: 'fleet', people: 'hr', finance: 'finance' };
+function loadAccidents(force) {
+  if (!SRV.on || ACC.busy || (!force && ACC.rows && Date.now() - ACC.at < 20000)) return;
+  ACC.busy = true;
+  sb.from('accidents').select('id,data,created_at').order('created_at', { ascending: false }).limit(300).then(r => {
+    ACC.busy = false; ACC.at = Date.now();
+    if (r.error) { ACC.missing = true; ACC.rows = []; } else { ACC.missing = false; ACC.rows = r.data.map(x => ({ ...x.data, id: x.id })); }
+    render();
+  }, () => { ACC.busy = false; });
+}
+const accList = () => ACC.rows || [];
+const accStage = a => (a.status === 'closed' ? 'closed' : a.stage || 'new');
+const accTone = a => ({ closed: 'ok', fleet: 'warn', hr: 'warn', finance: 'warn' }[accStage(a)] || 'bad');
+const accCount = st => accList().filter(a => accStage(a) === st).length;
+const accActionable = (a, view) => accStage(a) === view && canEdit(view === 'hr' ? 'people' : view);
+function accTab(page) {
+  const view = ACC_VIEW[page];
+  if (SRV.on) loadAccidents(false); else if (ACC.rows === null) ACC.rows = [];
+  if (ACC.rows === null) return card(`<p class="mut">${esc(t('acc.loading'))}</p>`);
+  if (ACC.missing) return card(emptyState(t('acc.notReady'), '', ''));
+  const list = accList().slice().sort((x, y) => (accActionable(y, view) - accActionable(x, view)) || ((accStage(x) === 'closed') - (accStage(y) === 'closed')) || String(y.reportedAt || y.opened || '').localeCompare(String(x.reportedAt || x.opened || '')));
+  return `<div class="note" style="margin-bottom:14px">${ic('info')}<div>${esc(t('acc.flow'))}</div></div>` +
+    (list.length ? `<div class="list stag">${list.map(a => accCard(a, view)).join('')}</div>` : card(emptyState(t('acc.emptyT'), t('acc.emptyD'), '')));
+}
+function accCard(a, view) {
+  const v = veh(a.vehicleId) || {}, st = accStage(a), f = a.fleet || {};
+  const act = accActionable(a, view) ? btn('accStep', t('acc.do.' + view), { cls: 'pri sm', icon: 'check', data: { id: a.id } }) : '';
+  return `<div class="rq rqwide card glass spot"><span class="orb ${accTone(a)}">${ic('alert')}</span><div>
+    <div style="display:flex;gap:9px;align-items:center;margin-bottom:6px;flex-wrap:wrap">${chip(t('acc.st.' + st), accTone(a))}${a.injury ? chip(t('acc.injury'), 'bad') : ''}${a.damage ? chip(t('acc.sev.' + a.damage.severity), a.damage.severity === 'severe' ? 'bad' : a.damage.severity === 'medium' ? 'warn' : 'ok') : ''}${f.fault !== undefined ? chip(t('acc.faultChip', { n: f.fault }), 'info nodot') : ''}<span class="mut sm">${esc(a.id)}</span></div>
+    <h4 dir="auto">${esc(String((a.tri && a.tri.corrected) || a.desc || '').slice(0, 140))}</h4>
+    <div class="meta"><span>${ic('truck')}${esc(v.type || '')} ${esc(a.plate || '')}</span><span>${ic('user')}${esc(a.by || '—')}</span><span>${ic('calendar')}${esc(fmtDate(a.opened))}</span>${a.tech && a.tech.name ? `<span>${ic('user-check')}${esc(a.tech.name)}</span>` : ''}${a.fin && a.fin.amount ? `<span>${esc(SAR(a.fin.amount))}</span>` : ''}</div></div>
+    <div class="ra">${btn('accDetail', t('act.details'), { cls: 'sm', icon: 'file', data: { id: a.id } })}${act}</div></div>`;
+}
+const accKV = (k, v) => `<div class="kv"><span>${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`;
+const accDocs = (docs, keys) => keys.filter(k => docs && docs[k] && docs[k].length).map(k => `<div class="mut sm" style="margin-top:8px">${esc(t('acc.doc.' + k))}</div>${filesHTML(docs[k])}`).join('');
+function accBody(a) {
+  const d = a.damage || {}, h = a.how || {}, tri = a.tri, f = a.fleet, hr = a.hr, fin = a.fin;
+  const loc = a.loc && isFinite(a.loc.lat) ? `<div class="kv"><span>${esc(t('mnt.loc'))}</span><b><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.loc.lat + ',' + a.loc.lng)}" target="_blank" rel="noopener">${esc(t('mnt.map'))}</a></b></div>` : '';
+  let s = `<h4 style="margin:0 0 2px">${esc(t('acc.h.report'))}</h4>` +
+    accKV(t('acc.stage'), t('acc.st.' + accStage(a))) + accKV(t('acc.by'), a.by || '—') + accKV(t('veh.vehicle'), [(veh(a.vehicleId) || {}).type, a.plate].filter(Boolean).join(' ') || '—') + accKV(t('acc.date'), fmtDate(a.opened)) +
+    accKV(t('acc.injury'), a.injury ? t('acc.yes') + (a.injuryNote ? ' · ' + a.injuryNote : '') : t('acc.no')) +
+    accKV(t('acc.zones'), (d.zones || []).map(z => t('acc.z.' + z)).join('، ') || '—') + accKV(t('acc.sev'), d.severity ? t('acc.sev.' + d.severity) : '—') + accKV(t('acc.drivable'), d.drivable === false ? t('acc.no') : t('acc.yes')) +
+    accKV(t('acc.how'), h.type ? t('acc.how.' + h.type) : '—') + (h.otherPlate ? accKV(t('acc.otherPlate'), h.otherPlate) : '') + accKV(t('acc.desc'), a.desc || '—') + loc +
+    ((a.photos || []).length || (a.extra || []).length ? `<div class="mut sm" style="margin-top:8px">${esc(t('acc.photos'))}</div>${filesHTML([...(a.photos || []), ...(a.extra || [])])}` : '');
+  if (tri) s += `<h4 style="margin:20px 0 2px">${esc(t('acc.h.tech'))}</h4>` + accKV(t('acc.tech'), tri.by || (a.tech && a.tech.name) || '—') + accKV(t('acc.corrected'), tri.corrected) +
+    accKV(t('acc.drivable'), tri.drivable ? t('acc.yes') : t('acc.no')) + accKV(t('acc.tow'), tri.tow ? t('acc.yes') : t('acc.no')) + accKV(t('acc.techNotes'), tri.notes || '—') + ((tri.photos || []).length ? filesHTML(tri.photos) : '');
+  if (f) s += `<h4 style="margin:20px 0 2px">${esc(t('acc.h.fleet'))}</h4>` + accKV(t('acc.reportType'), t('acc.rt.' + f.reportType)) + (f.reportNo ? accKV(t('acc.reportNo'), f.reportNo) : '') +
+    (f.estimate ? accKV(t('acc.estimate'), SAR(f.estimate)) : '') + accKV(t('acc.fault'), f.fault + '%') + accKV(t('acc.doneBy'), (f.by || '—') + ' · ' + fmtDate(String(f.at || '').slice(0, 10))) + accDocs(f.docs, ['registration', 'license', 'report', 'estimate']);
+  if (hr) s += `<h4 style="margin:20px 0 2px">${esc(t('acc.h.hr'))}</h4>` + (hr.claimNo ? accKV(t('acc.claimNo'), hr.claimNo) : '') + (hr.insurer ? accKV(t('acc.insurer'), hr.insurer) : '') +
+    accKV(t('acc.comp'), hr.compensation ? t('acc.yes') : t('acc.no')) + accKV(t('acc.doneBy'), (hr.by || '—') + ' · ' + fmtDate(String(hr.at || '').slice(0, 10))) + accDocs(hr.docs, ['cr', 'vat', 'iban', 'address']);
+  if (fin) s += `<h4 style="margin:20px 0 2px">${esc(t('acc.h.fin'))}</h4>` + accKV(t('acc.amount'), SAR(fin.amount)) + (fin.ref ? accKV(t('acc.ref'), fin.ref) : '') + accKV(t('acc.recvDate'), fmtDate(fin.date)) + accKV(t('acc.doneBy'), fin.by || '—') + ((fin.files || []).length ? filesHTML(fin.files) : '');
+  if (a.outcome) s += `<div class="note" style="margin-top:16px">${ic('check')}<div>${esc(t('acc.out.' + a.outcome))}</div></div>`;
+  return s;
+}
+A_.accDetail = d => {
+  const a = accList().find(x => x.id === d.id); if (!a) return;
+  const view = ACC_VIEW[UI.page];
+  openModal({ title: `${t('acc.one')} ${a.id}`, desc: a.plate || '', size: 'lg', noSubmit: !accActionable(a, view), cancel: t('act.close'), body: accBody(a),
+    ...(accActionable(a, view) ? { submit: t('acc.do.' + view), onSubmit: () => { closeModal(); A_.accStep({ id: a.id }); return false; } } : {}) });
+};
+async function accRpc(name, args) {
+  const r = await sb.rpc(name, args);
+  if (r.error) { toast(t(r.error.code === '42501' ? 'sync.denied' : /wrong step/.test(r.error.message || '') ? 'acc.err.stale' : 'acc.err.save'), 'bad'); loadAccidents(true); return null; }
+  const i = accList().findIndex(x => x.id === r.data.id); if (i >= 0) ACC.rows[i] = r.data;
+  closeModal(); toast(t('acc.saved')); render(); loadAccidents(true);
+  return r.data;
+}
+/* uploads several file fields at once; answers { key: [files] } */
+function accUpload(x, keys, cb) {
+  const items = keys.flatMap(k => (x[k] || []).map(it => ({ ...it, kind: k })));
+  return withFiles(items, 'acc', saved => { const docs = {}; keys.forEach(k => { docs[k] = saved.filter(f => f.kind === k); }); cb(docs); });
+}
+A_.accStep = async d => {
+  const a = accList().find(x => x.id === d.id); if (!a) return;
+  const view = ACC_VIEW[UI.page]; if (!accActionable(a, view)) return;
+  if (view === 'fleet') {
+    openModal({ title: t('acc.do.fleet') + ' · ' + a.id, desc: t('acc.fleetD'), size: 'lg', submit: t('acc.send.fleet'),
+      fields: [
+        { id: 'registration', label: t('acc.doc.registration'), type: 'files', kind: 'registration', req: true, wide: true },
+        { id: 'license', label: t('acc.doc.license'), type: 'files', kind: 'license', req: true, wide: true },
+        { id: 'reportType', label: t('acc.reportType'), type: 'select', opts: [['najm', t('acc.rt.najm')], ['traffic', t('acc.rt.traffic')]], value: 'najm' },
+        { id: 'reportNo', label: t('acc.reportNo'), max: 40 },
+        { id: 'report', label: t('acc.doc.report'), type: 'files', kind: 'report', req: true, wide: true },
+        { id: 'estimate', label: t('acc.doc.estimate'), type: 'files', kind: 'estimate', req: true, wide: true },
+        { id: 'estAmount', label: t('acc.estimate'), type: 'number', min: 0 },
+        { id: 'fault', label: t('acc.fault'), type: 'select', opts: [0, 25, 50, 75, 100].map(n => [String(n), t('acc.faultOpt', { n })]), value: '0', hint: t('acc.faultH') }
+      ],
+      onSubmit: x => accUpload(x, ['registration', 'license', 'report', 'estimate'], docs =>
+        accRpc('acc_fleet', { p_id: a.id, p_docs: docs, p_report_type: x.reportType, p_report_no: x.reportNo, p_estimate: x.estAmount === '' ? null : Number(x.estAmount), p_fault: Number(x.fault) })) && false });
+    return;
+  }
+  if (view === 'hr') {
+    if (ACC.saved === undefined && sb) { const r = await sb.rpc('acc_company_docs'); ACC.saved = r.error ? null : (r.data && r.data.docs) || null; }
+    const saved = ACC.saved, have = k => saved && saved[k] && saved[k].length;
+    openModal({ title: t('acc.do.hr') + ' · ' + a.id, desc: t('acc.hrD'), size: 'lg', submit: t('acc.send.hr'),
+      body: saved ? `<div class="note" style="margin-bottom:12px">${ic('info')}<div>${esc(t('acc.savedNote'))}</div></div>` : '',
+      fields: [
+        ...['cr', 'vat', 'iban', 'address'].map(k => ({ id: k, label: t('acc.doc.' + k) + (have(k) ? ' — ' + t('acc.savedHave') : ''), type: 'files', kind: k, req: !have(k), wide: true })),
+        { id: 'claimNo', label: t('acc.claimNo'), max: 60 },
+        { id: 'insurer', label: t('acc.insurer'), max: 80 },
+        { id: 'comp', label: t('acc.comp'), type: 'select', opts: [['1', t('acc.compYes')], ['0', t('acc.compNo')]], value: '1' }
+      ],
+      onSubmit: x => accUpload(x, ['cr', 'vat', 'iban', 'address'], docs => {
+        ['cr', 'vat', 'iban', 'address'].forEach(k => { if (!docs[k].length && have(k)) docs[k] = saved[k]; });
+        accRpc('acc_hr', { p_id: a.id, p_docs: docs, p_claim_no: x.claimNo, p_insurer: x.insurer, p_compensation: x.comp === '1' }).then(r => { if (r) ACC.saved = docs; });
+      }) && false });
+    return;
+  }
+  openModal({ title: t('acc.do.finance') + ' · ' + a.id, desc: t('acc.finD'), submit: t('acc.send.finance'),
+    fields: [
+      { id: 'amount', label: t('acc.amount'), type: 'number', min: 0, req: true },
+      { id: 'date', label: t('acc.recvDate'), type: 'date', value: today(), req: true },
+      { id: 'ref', label: t('acc.ref'), max: 60 },
+      { id: 'files', label: t('acc.receipt'), type: 'files', kind: 'receipt', wide: true }
+    ],
+    onSubmit: x => {
+      if (!(Number(x.amount) > 0)) { toast(t('acc.err.amount'), 'bad'); return false; }
+      return withFiles(x.files, 'acc', files => accRpc('acc_finance', { p_id: a.id, p_amount: Number(x.amount), p_ref: x.ref, p_date: x.date || today(), p_files: files })) && false;
+    } });
+};
+
 function pgFleet() {
   const tab = UI.tab.fleet || 'vehicles';
   let body = '';
@@ -1095,12 +1223,14 @@ function pgFleet() {
           <div class="vnums">${v.registrationNo ? `<span>${esc(t('doc.registration'))} <b>${esc(v.registrationNo)}</b></span>` : ''}${v.opCardNo ? `<span>${esc(t('doc.opcard'))} <b>${esc(v.opCardNo)}</b></span>` : ''}<span>${esc(t('veh.lastMaint'))} <b>${esc(fmtDate(v.lastMaintenance))}</b></span></div>
           <div class="cacts">${btn('vehLog', t('act.log'), { cls: 'sm', icon: 'clipboard', data: { id: v.id } })}${ed ? btn('assignDriver', t('drv.add'), { cls: 'sm', icon: 'plus', data: { id: v.id } }) + btn('renewVeh', t('act.renew'), { cls: 'ok sm', icon: 'refresh', data: { id: v.id } }) + btn('newMaint', '', { cls: 'sm', icon: 'wrench', data: { id: v.id }, title: t('mnt.new') }) + btn('editVeh', '', { cls: 'sm', icon: 'edit', data: { id: v.id }, title: t('act.edit') }) + btn('delVeh', '', { cls: 'sm bad', icon: 'trash', data: { id: v.id }, title: t('act.delete') }) : ''}</div></div>`;
       }).join('')}</div>` : card(emptyState(DB.vehicles.length ? t('empty.noMatch') : t('veh.emptyT'), DB.vehicles.length ? '' : t('veh.emptyD'), canEdit('fleet') && !DB.vehicles.length ? btn('addVeh', t('veh.add'), { cls: 'pri', icon: 'plus' }) : '')));
+  } else if (tab === 'accidents') {
+    body = accTab('fleet');
   } else {
     const list = DB.maint.slice().reverse();
     body = list.length ? `<div class="list stag">${list.map(maintCard).join('')}</div>` : card(emptyState(t('mnt.emptyT'), t('mnt.emptyD'), canEdit('fleet') ? btn('newMaint', t('mnt.new'), { cls: 'pri', icon: 'plus' }) : ''));
   }
   const act = canEdit('fleet') ? btn('newMaint', t('mnt.new'), { icon: 'wrench' }) + btn('addVeh', t('veh.add'), { cls: 'pri', icon: 'plus' }) : '';
-  return `<div class="pg">${phead(t('page.fleet'), t('fleet.desc'), act)}${tabsBar('fleet', [['vehicles', t('tab.vehicles'), DB.vehicles.length], ['maint', t('tab.maint'), DB.maint.filter(m => ['requested', 'open', 'purchased'].includes(m.status)).length]])}<div>${body}</div></div>`;
+  return `<div class="pg">${phead(t('page.fleet'), t('fleet.desc'), act)}${tabsBar('fleet', [['vehicles', t('tab.vehicles'), DB.vehicles.length], ['maint', t('tab.maint'), DB.maint.filter(m => ['requested', 'open', 'purchased'].includes(m.status)).length], ['accidents', t('acc.tab'), accCount('fleet')]])}<div>${body}</div></div>`;
 }
 A_.flt = d => { UI.flt[d.page] = d.page === 'approvals' && UI.flt[d.page] === d.v ? 'all' : d.v; render(); };
 A_.clearRange = d => { UI.dr[d.page] = {}; render(); };
@@ -1470,7 +1600,7 @@ function allFiles() {
     if (typeof v.id === 'string' && v.id.startsWith('F-') && (v.path || v.data)) { out.push(v); return; }
     for (const k in v) walk(v[k], d + 1);
   };
-  walk(DB.requests, 0); walk(DB.maint, 0);
+  walk(DB.requests, 0); walk(DB.maint, 0); walk(ACC.rows || [], 0);
   return out;
 }
 async function fileUrl(f, dl) {
@@ -2621,8 +2751,8 @@ function pgFinance() {
   const tab = UI.tab.finance && (UI.tab.finance !== 'entitlement' || ent) ? UI.tab.finance : 'payments';
   const nDue = finReqs().filter(r => payOf(r).status === 'due').length, nSet = DB.maint.filter(m => m.settle && m.settle.status === 'due').length + DB.requests.filter(r => (r.settle && r.settle.status === 'due') || (r.clear && r.clear.status === 'review')).length;
   const nDed = dedReqs().filter(r => r.ded.status === 'due').length;
-  const tabs = [['payments', t('fin.tab.payments'), nDue], ['deductions', t('fin.tab.deductions'), nDed], ['settlements', t('fin.tab.settlements'), nSet], ['vouchers', t('fin.tab.vouchers')], ['report', t('fin.tab.report')], ['export', t('fin.tab.export')], ...(ent ? [['entitlement', t('fin.tab.entitlement')]] : [])];
-  const body = tab === 'deductions' ? finDeductionsTab() : tab === 'settlements' ? finSettlementsTab() : tab === 'vouchers' ? finVouchersTab() : tab === 'report' ? finReportTab() : tab === 'export' ? finExportTab() : tab === 'entitlement' && ent ? finEntitlementTab() : finPaymentsTab();
+  const tabs = [['payments', t('fin.tab.payments'), nDue], ['deductions', t('fin.tab.deductions'), nDed], ['settlements', t('fin.tab.settlements'), nSet], ['vouchers', t('fin.tab.vouchers')], ['report', t('fin.tab.report')], ['export', t('fin.tab.export')], ['accidents', t('acc.tabFin'), accCount('finance')], ...(ent ? [['entitlement', t('fin.tab.entitlement')]] : [])];
+  const body = tab === 'accidents' ? accTab('finance') : tab === 'deductions' ? finDeductionsTab() : tab === 'settlements' ? finSettlementsTab() : tab === 'vouchers' ? finVouchersTab() : tab === 'report' ? finReportTab() : tab === 'export' ? finExportTab() : tab === 'entitlement' && ent ? finEntitlementTab() : finPaymentsTab();
   return `<div class="pg">${phead(t('page.finance'), t('fin.desc'), btn('pdfReport', t('rep.pdf'), { icon: 'file-pdf', data: { k: 'payments' } }))}${finKpis()}<div class="mt">${tabsBar('finance', tabs)}${card(body)}</div></div>`;
 }
 
@@ -4520,6 +4650,105 @@ msv.tires|Tyres|إطارات
 msv.light|Light fault|عطل خفيف
 msv.medium|Medium fault|عطل متوسط
 msv.other|Other|أخرى
+acc.tab|Accidents|الحوادث
+acc.tabHr|Accident claims|مطالبات الحوادث
+acc.tabFin|Accident compensation|تعويضات الحوادث
+acc.one|Accident|الحادث
+acc.loading|Loading the accidents…|جارٍ تحميل الحوادث…
+acc.notReady|Accident reports are not switched on yet.|بلاغات الحوادث غير مفعّلة بعد.
+acc.flow|The courier reports from the app, the technician reviews and refers it, then: fleet (papers and fault share) → HR (company papers and the claim) → finance (compensation). If the company's driver is 100% at fault, the file closes after the fleet step.|يبلّغ المندوب من التطبيق، ويراجع الفني الحادث ويحيله، ثم: الأسطول (الأوراق ونسبة الخطأ) ← الموارد البشرية (أوراق الشركة والمطالبة) ← المالية (التعويض). إذا كان الخطأ 100% على سائق الشركة يُغلق الملف بعد خطوة الأسطول.
+acc.emptyT|No accidents|لا توجد حوادث
+acc.emptyD|Accidents reported by couriers show here.|تظهر هنا الحوادث التي يبلّغ عنها المناديب.
+acc.do.fleet|Complete the fleet papers|إكمال أوراق الأسطول
+acc.do.hr|File the claim|رفع المطالبة
+acc.do.finance|Record the compensation|تسجيل التعويض
+acc.st.new|Waiting for the technician|بانتظار الفني
+acc.st.enroute|Technician on the way|الفني في الطريق
+acc.st.arrived|Technician on site|الفني في الموقع
+acc.st.fleet|With the fleet|لدى الأسطول
+acc.st.hr|With HR|لدى الموارد البشرية
+acc.st.finance|With finance|لدى المالية
+acc.st.closed|Closed|مُغلق
+acc.injury|Injury|توجد إصابة
+acc.sev|Damage|شدة الضرر
+acc.sev.light|Light damage|ضرر خفيف
+acc.sev.medium|Medium damage|ضرر متوسط
+acc.sev.severe|Severe damage|ضرر شديد
+acc.faultChip|Company driver at fault {n}%|خطأ سائق الشركة {n}%
+acc.h.report|Courier's report|بلاغ المندوب
+acc.h.tech|Technician's review|مراجعة الفني
+acc.h.fleet|Fleet|الأسطول
+acc.h.hr|Human resources|الموارد البشرية
+acc.h.fin|Finance|المالية
+acc.stage|Stage|المرحلة
+acc.by|Reported by|المبلّغ
+acc.date|Date|التاريخ
+acc.yes|Yes|نعم
+acc.no|No|لا
+acc.zones|Damaged parts|أماكن الضرر
+acc.z.front|Front|الأمام
+acc.z.back|Back|الخلف
+acc.z.right|Right|اليمين
+acc.z.left|Left|اليسار
+acc.z.roof|Roof and glass|السقف والزجاج
+acc.drivable|Can be moved|صالحة للتحريك
+acc.how|Kind of accident|نوع الحادث
+acc.how.rear|Hit from behind|صدمته مركبة من الخلف
+acc.how.front|Hit the vehicle in front|صدم المركبة التي أمامه
+acc.how.side|Side impact|اصطدام جانبي
+acc.how.junction|At a junction or signal|عند تقاطع أو إشارة
+acc.how.object|Hit a fixed object|اصطدام بجسم ثابت
+acc.how.reversing|While reversing|أثناء الرجوع للخلف
+acc.how.parked|Vehicle was parked|كانت المركبة متوقفة
+acc.how.other|Other|غير ذلك
+acc.otherPlate|Other vehicle's plate|لوحة المركبة الأخرى
+acc.desc|Courier's description|وصف المندوب
+acc.photos|Photos|الصور
+acc.tech|Technician|الفني
+acc.corrected|Approved description|الوصف المعتمد
+acc.tow|Needs towing|تحتاج إلى سحب
+acc.techNotes|Technical notes|الملاحظات الفنية
+acc.reportType|Accident report from|تقرير الحادث من
+acc.rt.najm|Najm|نجم
+acc.rt.traffic|Traffic police|المرور
+acc.reportNo|Report number|رقم التقرير
+acc.estimate|Repair estimate (SAR)|تقدير الإصلاح (ريال)
+acc.fault|Company driver's fault share|نسبة خطأ سائق الشركة
+acc.faultOpt|{n}%|{n}%
+acc.faultH|100% closes the file with the fleet papers only; less goes to HR for the claim.|100% يُغلق الملف بأوراق الأسطول فقط؛ أقل من ذلك ينتقل إلى الموارد البشرية لرفع المطالبة.
+acc.doneBy|Done by|بواسطة
+acc.doc.registration|Vehicle registration (istimara)|الاستمارة
+acc.doc.license|Driving licence|رخصة القيادة
+acc.doc.report|Accident report (Najm or traffic)|تقرير الحادث (نجم أو المرور)
+acc.doc.estimate|Vehicle damage estimate|تقدير المركبة
+acc.doc.cr|Commercial registration|السجل التجاري
+acc.doc.vat|VAT certificate|الشهادة الضريبية
+acc.doc.iban|IBAN letter|خطاب الآيبان
+acc.doc.address|National address|العنوان الوطني
+acc.claimNo|Claim number|رقم المطالبة
+acc.insurer|Insurance company|شركة التأمين
+acc.comp|Compensation expected|يوجد تعويض
+acc.compYes|Yes, send to finance|نعم، أحِلها إلى المالية
+acc.compNo|No, close the file|لا، أغلق الملف
+acc.amount|Compensation received|مبلغ التعويض المستلم
+acc.recvDate|Date received|تاريخ الاستلام
+acc.ref|Transfer or cheque number|رقم الحوالة أو الشيك
+acc.receipt|Receipt|الإيصال
+acc.out.company_fault|Closed: the company's driver was 100% at fault.|أُغلق: الخطأ 100% على سائق الشركة.
+acc.out.no_compensation|Closed after the claim, without compensation.|أُغلق بعد رفع المطالبة دون تعويض.
+acc.out.compensated|Closed: compensation received.|أُغلق: استُلم التعويض.
+acc.fleetD|Attach the four papers and choose the company driver's fault share.|أرفق الأوراق الأربع واختر نسبة خطأ سائق الشركة.
+acc.send.fleet|Save and send on|حفظ وإحالة
+acc.hrD|Attach the company's papers and confirm the claim was filed.|أرفق أوراق الشركة وأكّد رفع المطالبة.
+acc.send.hr|Confirm the claim|تأكيد رفع المطالبة
+acc.savedNote|The company's papers from the last claim are kept. Attach a paper only to replace it.|أوراق الشركة من آخر مطالبة محفوظة. أرفق ورقة فقط إذا أردت استبدالها.
+acc.savedHave|saved|محفوظة
+acc.finD|Record the compensation to close the file.|سجّل مبلغ التعويض لإغلاق الملف.
+acc.send.finance|Record and close|تسجيل وإغلاق الملف
+acc.err.amount|Enter the amount received.|أدخل المبلغ المستلم.
+acc.err.stale|This step was already done. The list was refreshed.|سبق تنفيذ هذه الخطوة. حُدّثت القائمة.
+acc.err.save|Could not save. Try again.|تعذّر الحفظ. أعد المحاولة.
+acc.saved|Saved.|تم الحفظ.
 role.finance_manager|Finance manager|مدير المالية
 role.accountant|Accountant|المحاسب
 role.cashier|Cashier|أمين الصندوق

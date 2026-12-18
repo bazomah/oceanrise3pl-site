@@ -56,7 +56,7 @@ export function open(id) {
     /* each line takes its own direction: Arabic lines right to left, English lines left to right */
     body: `<div class="t15 nbody">${bodyLines(loc(n).body)}</div>${n.sender_name ? `<p class="mut t13" dir="auto">${esc(t('nt.from'))}: ${esc(n.sender_name)}</p>` : ''}`,
     /* a maintenance notice opens its report */
-    foot: n.meta && n.meta.ref_kind === 'maint' && n.meta.ref ? `<button type="button" class="btn dark big" data-act="${S.me && S.me.role === 'technician' ? 'tkOpen' : 'maintDetail'}" data-id="${esc(n.meta.ref)}">${esc(t('act.details'))}</button>` : ''
+    foot: n.meta && (n.meta.ref_kind === 'maint' || n.meta.ref_kind === 'accident') && n.meta.ref ? `<button type="button" class="btn dark big" data-act="${S.me && S.me.role === 'technician' ? 'tkOpen' : 'maintDetail'}" data-id="${esc(n.meta.ref)}">${esc(t('act.details'))}</button>` : ''
   });
   mark([n.id]);
 }

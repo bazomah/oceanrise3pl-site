@@ -181,3 +181,23 @@ body.flow .page { padding-bottom: 20px; }
 .tcard.r1, .tcard.r2 { border: 1.5px solid var(--ink); }
 .tcard .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stack8 { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- accidents ---------- */
+.wsteps { display: flex; gap: 6px; list-style: none; margin: 0 0 4px; padding: 0; }
+.wsteps li { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+.wsteps li span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.wsteps li.done, .wsteps li.on { background: var(--ink); }
+.wsteps li.on { opacity: .55; }
+.wnav { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.carmap { width: 100%; max-width: 240px; display: block; margin: 0 auto; }
+.carmap .z { fill: var(--soft); stroke: var(--line2); stroke-width: 2; cursor: pointer; transition: fill .15s; }
+.carmap .z.on { fill: #C62828; stroke: #8E1B1B; }
+.carmap .z:focus-visible { outline: none; stroke: var(--ink); stroke-width: 3; }
+.carmap text { font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: middle; fill: var(--ink); paint-order: stroke; stroke: #FFFFFF; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.choice span { display: flex; flex-direction: column; gap: 2px; }
+.approved { border: 2px solid var(--ink); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.approved h3 { display: flex; align-items: center; gap: 6px; margin: 0; }
+.big-text { font-size: 18px; line-height: 1.7; font-weight: 600; white-space: pre-wrap; }
+.quote { background: var(--soft); border-radius: 12px; padding: 10px 12px; margin: 0; white-space: pre-wrap; }

@@ -55,13 +55,16 @@ export async function profile(uid) {
   return r.data;
 }
 export async function myData(empId) {
-  const [emps, vehs, reqs, mnts] = await Promise.all([
+  const [emps, vehs, reqs, mnts, accs] = await Promise.all([
     empId ? sb.from('employees').select('id,data').eq('id', empId) : Promise.resolve({ data: [] }),
     sb.from('vehicles').select('id,data').limit(50),
     sb.from('requests').select('id,data,created_at').order('created_at', { ascending: false }).limit(300),
-    sb.from('maint').select('id,data,created_at').order('created_at', { ascending: false }).limit(200)
+    sb.from('maint').select('id,data,created_at').order('created_at', { ascending: false }).limit(200),
+    /* accidents (v39): kept with the maintenance reports in the app; nothing if the table is not there yet */
+    sb.from('accidents').select('id,data,created_at').order('created_at', { ascending: false }).limit(100)
   ]);
-  return { emp: rows(emps)[0] || null, vehicles: rows(vehs), requests: rows(reqs), maint: rows(mnts) };
+  const acc = accs && !accs.error ? rows(accs) : [];
+  return { emp: rows(emps)[0] || null, vehicles: rows(vehs), requests: rows(reqs), maint: [...acc, ...rows(mnts)] };
 }
 /* a tiny number that changes whenever anything is saved: download again only when it moves */
 export async function hotspots() { const r = await sb.rpc('courier_hotspots'); if (r.error) throw r.error; return r.data || {}; }
@@ -162,3 +165,9 @@ export const techArrived = id => rpc('tech_arrived', { p_id: id });
 export const techInspect = (id, a) => rpc('tech_inspect', { p_id: id, p_photos: a.photos, p_fault: a.fault, p_action: a.action, p_notes: a.notes || '', p_part: a.part || '' });
 export const techFinish = (id, notes) => rpc('tech_finish', { p_id: id, p_notes: notes || '' });
 export const techService = a => rpc('tech_service', { p_vehicle: a.vehicleId, p_type: a.type, p_notes: a.notes || '', p_files: a.files || [], p_km: a.km ?? null, p_done: a.done !== false });
+
+/* ---------- accidents (migration v39) ---------- */
+export const accidentReport = p => rpc('courier_accident_report', { p });
+export const accEnroute = id => rpc('acc_enroute', { p_id: id });
+export const accArrived = id => rpc('acc_arrived', { p_id: id });
+export const accTriage = (id, a) => rpc('acc_triage', { p_id: id, p_corrected: a.corrected, p_drivable: a.drivable, p_tow: a.tow, p_notes: a.notes, p_photos: a.photos || [] });

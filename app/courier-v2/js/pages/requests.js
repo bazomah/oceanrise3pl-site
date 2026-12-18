@@ -24,8 +24,8 @@ function reqRow(r) {
 function maintRow(m) {
   const k = kindOf(m);
   return `<button type="button" class="item" data-act="maintDetail" data-id="${esc(m.id)}">
-    <span class="item-ic ${k === 'breakdown' ? 'y' : ''}">${ic(k === 'breakdown' ? 'alert' : 'wrench')}</span>
-    <span class="grow"><b class="t14">${esc(String(m.issue || '').slice(0, 60))}</b><span class="mut t12" dir="auto">${esc([m.id, k === 'old' ? '' : t('kind.' + k), m.plate || m.vehicleId].filter(Boolean).join(' · '))}</span></span>
+    <span class="item-ic ${k === 'breakdown' || k === 'accident' ? 'y' : ''}">${ic(k === 'breakdown' || k === 'accident' ? 'alert' : 'wrench')}</span>
+    <span class="grow"><b class="t14">${esc(String(m.issue || m.desc || '').slice(0, 60))}</b><span class="mut t12" dir="auto">${esc([m.id, k === 'old' ? '' : t('kind.' + k), m.plate || m.vehicleId].filter(Boolean).join(' · '))}</span></span>
     ${chip(stageLabel(m), stageTone(m))}
   </button>`;
 }

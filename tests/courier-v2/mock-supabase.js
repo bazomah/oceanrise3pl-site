@@ -15,6 +15,7 @@
     ],
     maint: cfg.maint || [],
     queue: cfg.queue || [],
+    accidents: cfg.accidents || [],
     notification_recipients: [
       ...(cfg.notes || []),
       { notification_id: 'n1', read_at: null, created_at: new Date().toISOString(), notifications: { id: '11111111-1111-1111-1111-111111111111', title: 'حدّث موقعك · Update your location', body: '🏆 لم يصلنا موقعك منذ 35 دقيقة وأنت في الشفت.\n🥇 المركز الأول: 500 ريال\n\n🏆 We have not received your location for 35 minutes.\n🥇 1st Place: SAR 500', kind: 'loc_stale', created_at: new Date().toISOString(), sender_name: 'العمليات' } },
@@ -89,13 +90,38 @@
         db.maint.unshift({ id, data: d, created_at: new Date().toISOString() });
         return ok(d);
       }
+      if (cfg.accReady && name === 'courier_accident_report') {
+        const p = args.p, me = db.profiles[0];
+        const sides = (p.photos || []).map(x => x.side);
+        if (!['front', 'back', 'right', 'left'].every(s => sides.includes(s))) return { data: null, error: { code: '22023', message: 'four photos required' } };
+        const id = 'A-' + String(1 + db.accidents.length).padStart(3, '0');
+        const d = { id, kind: 'accident', rank: 1, status: 'open', stage: 'new', opened: '2026-12-18', reportedAt: new Date().toISOString(), by: 'مندوب تجريبي', byUser: me.id, empId: me.emp_id,
+          vehicleId: p.vehicleId, plate: 'TEST 123', injury: p.injury, injuryNote: p.injuryNote, damage: { zones: p.zones, severity: p.severity, drivable: p.drivable },
+          how: { type: p.how, parties: p.parties, otherPlate: p.otherPlate }, desc: p.desc, photos: p.photos, extra: p.extra,
+          loc: p.lat == null ? null : { lat: p.lat, lng: p.lng, acc: p.acc }, timeline: [{ at: new Date().toISOString(), ev: 'reported' }] };
+        db.accidents.unshift({ id, data: d, created_at: new Date().toISOString() });
+        return ok(d);
+      }
+      if (cfg.accReady && name.startsWith('acc_')) {
+        const me = db.profiles[0];
+        if (me.role !== 'technician') return { data: null, error: { code: '42501', message: 'not allowed' } };
+        const m = db.queue.find(x => x.id === args.p_id); if (!m) return { data: null, error: { code: 'P0002', message: 'not found' } };
+        const ev = e => { m.timeline = [...(m.timeline || []), { at: new Date().toISOString(), ev: e, by: 'فني تجريبي' }]; };
+        if (name === 'acc_enroute') { Object.assign(m, { stage: 'enroute', tech: { uid: me.id, name: 'فني تجريبي' } }); ev('enroute'); return ok({ ...m }); }
+        if (name === 'acc_arrived') { m.stage = 'arrived'; ev('arrived'); return ok({ ...m }); }
+        if (name === 'acc_triage') {
+          if (m.stage !== 'arrived') return { data: null, error: { code: '22023', message: 'wrong step' } };
+          if (!args.p_corrected || !args.p_notes) return { data: null, error: { code: '22023', message: 'required' } };
+          Object.assign(m, { stage: 'fleet', tri: { corrected: args.p_corrected, drivable: args.p_drivable, tow: args.p_tow, notes: args.p_notes, photos: args.p_photos } }); ev('referred'); return ok({ ...m });
+        }
+      }
       if (cfg.fleetReady && name.startsWith('tech_')) {
         const me = db.profiles[0];
         if (me.role !== 'technician') return { data: null, error: { code: '42501', message: 'not allowed' } };
         const tme = { uid: me.id, name: 'فني تجريبي', empId: me.emp_id };
         const ev = (d, e, x) => { d.timeline = [...(d.timeline || []), { at: new Date().toISOString(), ev: e, by: tme.name, ...(x || {}) }]; return d; };
         const Q = db.queue;
-        if (name === 'tech_queue') return ok(Q.filter(m => ['requested', 'open', 'purchased'].includes(m.status)).sort((a, b) => a.rank - b.rank));
+        if (name === 'tech_queue') return ok(Q.filter(m => ['requested', 'open', 'purchased'].includes(m.status) && (m.kind !== 'accident' || ['new', 'enroute', 'arrived'].includes(m.stage))).sort((a, b) => a.rank - b.rank));
         const m = Q.find(x => x.id === args.p_id);
         if (name === 'tech_service') {
           const d = { id: 'M-9' + Q.length, kind: 'service', cat: args.p_type, issue: 'صيانة', vehicleId: args.p_vehicle, plate: 'TEST 123', rank: 4, status: args.p_done ? 'closed' : 'open', stage: args.p_done ? 'done' : 'work', opened: '2026-12-18', tech: tme, byUser: me.id, km: args.p_km, files: args.p_files, note: args.p_notes };

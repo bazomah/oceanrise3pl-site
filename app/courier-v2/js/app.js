@@ -20,6 +20,7 @@ import * as Ready from './pages/ready.js';
 import * as N from './core/native.js';
 import * as Fault from './pages/fault.js';
 import * as Tech from './pages/tech.js';
+import * as Accident from './pages/accident.js';
 
 const COURIER_PAGES = { home: Home, shift: Shift, requests: Requests, inbox: Inbox, alerts: Alerts, top3: Top3, hot: Hot };
 const COURIER_TABS = [['home', 'home', 'nav.home'], ['requests', 'file', 'nav.requests'], ['inbox', 'inbox', 'nav.inbox'], ['alerts', 'alert', 'nav.alerts']];
@@ -190,7 +191,7 @@ function openNotification(nid) {
 }
 const NEEDS_NET = new Set(['newReq', 'ackPay', 'ackSettle', 'ackReqSettle', 'clearOpen', 'sfConfirm', 'pushEnable', 'ntReadAll', 'tkEnroute', 'tkArrived', 'tkInspect', 'tkFinish', 'svNew']);
 const ACTIONS = {
-  ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions, ...Ready.actions, ...Fault.actions, ...Tech.actions,
+  ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions, ...Ready.actions, ...Fault.actions, ...Tech.actions, ...Accident.actions,
   logout: () => { closeSheet(true); logout(); },
   toDash: async () => { await api.signOut(); location.href = CONFIG.dashboard; },
   pushEnable: async () => { await push.enable(); softRender(); },
