@@ -1624,7 +1624,7 @@ function empWorkSums(days) {
 }
 const ewAct = a => { const [k, v] = String(a || '').split(':'); return t('audit.' + k) + (v ? ' · ' + t('mst.' + v) : ''); };
 const ewTbl = k => (EW_TBL.includes(k) ? t('ew.tbl.' + k) : k);
-const ewNote = d => [d.late_min ? t('at.f.late', { m: attMin(d.late_min) }) : '', d.early_min ? t('at.f.early', { m: attMin(d.early_min) }) : '', d.missing_out ? t('at.f.missing') : '', d.auto_out ? t('at.f.auto') : '', d.ot_min ? t('at.f.ot', { m: attMin(d.ot_min) }) : '', d.adjusted ? t('at.f.adjusted') : ''].filter(Boolean).join(' · ');
+const ewNote = d => [d.late_min ? t('at.f.late', { m: attMin(d.late_min) }) : '', d.early_min ? t('at.f.early', { m: attMin(d.early_min) }) : '', d.missing_out ? t('at.f.missing') : '', d.auto_out ? t('at.f.auto') : '', d.ot_min ? t('at.f.ot', { m: attMin(d.ot_min) }) : ''].filter(Boolean).join(' · ');
 function empWorkRows(R) {
   const rows = [[t('ew.title'), R.name, periodTxt(R.x.from, R.x.to)], []];
   rows.push([t('ew.h.att')]);
