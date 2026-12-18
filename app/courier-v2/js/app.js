@@ -21,6 +21,7 @@ import * as N from './core/native.js';
 import * as Fault from './pages/fault.js';
 import * as Tech from './pages/tech.js';
 import * as Accident from './pages/accident.js';
+import * as Hours from './pages/hours.js';
 
 const COURIER_PAGES = { home: Home, shift: Shift, requests: Requests, inbox: Inbox, alerts: Alerts, top3: Top3, hot: Hot };
 const COURIER_TABS = [['home', 'home', 'nav.home'], ['requests', 'file', 'nav.requests'], ['inbox', 'inbox', 'nav.inbox'], ['alerts', 'alert', 'nav.alerts']];
@@ -61,6 +62,7 @@ function renderPage(scrollTop) {
   if (PAGES[page].mount) { mounted = page; PAGES[page].mount(view); }
   renderNav();
   if (scrollTop) window.scrollTo(0, 0);
+  if (!isTech()) setTimeout(Hours.check, 0);   // the working-hours notice for a shift that is not acknowledged yet
 }
 /* background changes re-draw the current page only when nothing is being typed or shown on top */
 function softRender() {
@@ -189,9 +191,9 @@ function openNotification(nid) {
   if (location.hash !== '#/inbox') location.hash = '#/inbox';
   Inbox.load().then(() => { softRender(); if (S.inbox.items.some(i => i.id === nid)) Inbox.open(nid); });
 }
-const NEEDS_NET = new Set(['newReq', 'ackPay', 'ackSettle', 'ackReqSettle', 'clearOpen', 'sfConfirm', 'pushEnable', 'ntReadAll', 'tkEnroute', 'tkArrived', 'tkInspect', 'tkFinish', 'svNew']);
+const NEEDS_NET = new Set(['newReq', 'ackPay', 'ackSettle', 'ackReqSettle', 'clearOpen', 'sfConfirm', 'pushEnable', 'ntReadAll', 'tkEnroute', 'tkArrived', 'tkInspect', 'tkFinish', 'svNew', 'hrsAck']);
 const ACTIONS = {
-  ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions, ...Ready.actions, ...Fault.actions, ...Tech.actions, ...Accident.actions,
+  ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions, ...Ready.actions, ...Fault.actions, ...Tech.actions, ...Accident.actions, ...Hours.actions,
   logout: () => { closeSheet(true); logout(); },
   toDash: async () => { await api.signOut(); location.href = CONFIG.dashboard; },
   pushEnable: async () => { await push.enable(); softRender(); },
