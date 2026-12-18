@@ -2,6 +2,15 @@
 import { extend } from './i18n.js';
 
 extend({
+  /* request portal (v41) */
+  'lk.marriage': 'زواج', 'lk.newborn': 'مولود', 'lk.bereavement': 'وفاة زوج أو أصل أو فرع', 'lk.bereavement_sibling': 'وفاة أخ أو أخت', 'lk.hajj': 'حج',
+  'lk.maternity': 'وضع (أمومة)', 'lk.exam': 'امتحان', 'lk.iddah': 'عدة', 'lk.unpaid': 'بدون أجر',
+  'f.upTo': 'حتى {n} أيام', 'err.leaveMax': 'إجازة {k} حدها {n} أيام حسب النظام.', 'notice.violation': 'مخالفة إدارية', 'nf.title.violation': 'إشعار مخالفة إدارية',
+  'rtype.supplies': 'مستلزمات', 'rtype.doc_renew': 'تجديد وثيقة', 'rtype.ops_request': 'طلب تشغيلي',
+  'svc.parts': 'شراء قطعة غيار', 'svc.supplies': 'مستلزمات ومعدات',
+  'f.part': 'القطعة', 'f.qty': 'الكمية', 'f.partDesc': 'وصف القطعة', 'f.need': 'سبب الاحتياج', 'f.item': 'الصنف', 'f.supKind': 'نوع الطلب',
+  'f.vehicleOpt': 'المركبة (اختياري)', 'f.none': 'بدون', 'f.pickVeh': 'اختر المركبة', 'err.qty': 'أدخل الكمية',
+  'sup.supplies': 'مستلزمات صيانة', 'sup.equipment': 'قطع ومعدات', 'sup.tech_need': 'احتياجات الفني',
   /* accidents (phase 2) */
   'act.next': 'التالي', 'svc.maint': 'الإبلاغ عن حادث أو عطل',
   'flt.k.accident': 'حادث مروري', 'flt.k.accidentD': 'اصطدام بمركبة أو بجسم. نساعدك خطوة بخطوة ويصل إليك الفني.',
@@ -83,6 +92,15 @@ extend({
   'vst.ready': 'جاهزة', 'vst.maintenance': 'في الصيانة', 'vst.out': 'خارج الخدمة',
   'auth.techOnly': 'تطبيق المندوب والفني'
 }, {
+  /* request portal (v41) */
+  'lk.marriage': 'Marriage', 'lk.newborn': 'New baby', 'lk.bereavement': 'Death of spouse, parent or child', 'lk.bereavement_sibling': 'Death of a brother or sister', 'lk.hajj': 'Hajj',
+  'lk.maternity': 'Maternity', 'lk.exam': 'Exam', 'lk.iddah': 'Iddah', 'lk.unpaid': 'Unpaid',
+  'f.upTo': 'up to {n} days', 'err.leaveMax': '{k} leave is up to {n} days by law.', 'notice.violation': 'Administrative violation', 'nf.title.violation': 'Administrative violation notice',
+  'rtype.supplies': 'Supplies', 'rtype.doc_renew': 'Document renewal', 'rtype.ops_request': 'Operational request',
+  'svc.parts': 'Buy a spare part', 'svc.supplies': 'Supplies and equipment',
+  'f.part': 'Part', 'f.qty': 'Quantity', 'f.partDesc': 'Part description', 'f.need': 'Why it is needed', 'f.item': 'Item', 'f.supKind': 'Request type',
+  'f.vehicleOpt': 'Vehicle (optional)', 'f.none': 'None', 'f.pickVeh': 'Choose the vehicle', 'err.qty': 'Enter the quantity',
+  'sup.supplies': 'Maintenance supplies', 'sup.equipment': 'Parts and equipment', 'sup.tech_need': 'Technician needs',
   'act.next': 'Next', 'svc.maint': 'Report an accident or fault',
   'flt.k.accident': 'Traffic accident', 'flt.k.accidentD': 'A crash with a vehicle or an object. We guide you step by step and the technician comes to you.',
   'ac.title': 'Report an accident', 'ac.send': 'Send the report', 'ac.sent': 'Your accident report reached the technician and the fleet manager.',

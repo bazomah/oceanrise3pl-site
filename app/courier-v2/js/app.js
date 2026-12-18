@@ -26,8 +26,8 @@ import * as Hours from './pages/hours.js';
 const COURIER_PAGES = { home: Home, shift: Shift, requests: Requests, inbox: Inbox, alerts: Alerts, top3: Top3, hot: Hot };
 const COURIER_TABS = [['home', 'home', 'nav.home'], ['requests', 'file', 'nav.requests'], ['inbox', 'inbox', 'nav.inbox'], ['alerts', 'alert', 'nav.alerts']];
 /* the maintenance technician (role technician, employee number M-…) gets the fleet pages instead */
-const TECH_PAGES = { tasks: Tech.QueuePage, service: Tech.ServicePage, vehicles: Tech.VehiclesPage, inbox: Inbox };
-const TECH_TABS = [['tasks', 'wrench', 'nav.tasks'], ['service', 'file', 'nav.service'], ['vehicles', 'car', 'nav.vehicles'], ['inbox', 'inbox', 'nav.inbox']];
+const TECH_PAGES = { tasks: Tech.QueuePage, service: Tech.ServicePage, vehicles: Tech.VehiclesPage, requests: Requests, inbox: Inbox };
+const TECH_TABS = [['tasks', 'wrench', 'nav.tasks'], ['service', 'file', 'nav.service'], ['vehicles', 'car', 'nav.vehicles'], ['requests', 'receipt', 'nav.requests'], ['inbox', 'inbox', 'nav.inbox']];
 let PAGES = COURIER_PAGES, TABS = COURIER_TABS, HOME = 'home';
 const isTech = () => !!S.me && S.me.role === 'technician';
 const root = () => $('#app');

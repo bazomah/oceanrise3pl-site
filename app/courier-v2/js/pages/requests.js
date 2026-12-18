@@ -8,12 +8,19 @@ import { ic, chip, empty, toast, openSheet, closeSheet, setBusy } from '../core/
 import { openNotice, reasonOf } from '../core/print.js';
 import { openFault, courierDetail, stageLabel, stageTone, kindOf } from './fault.js';
 
-const TYPE_IC = { leave: 'calendar', advance: 'receipt', custody: 'briefcase', general: 'file', balance: 'calendar', parts: 'wrench', custody_maint: 'wallet', expense: 'receipt', notice: 'bell', iqama_renew: 'file', license_renew: 'file', hire_courier: 'file' };
+const TYPE_IC = { supplies: 'wrench', doc_renew: 'file', ops_request: 'file', leave: 'calendar', advance: 'receipt', custody: 'briefcase', general: 'file', balance: 'calendar', parts: 'wrench', custody_maint: 'wallet', expense: 'receipt', notice: 'bell', iqama_renew: 'file', license_renew: 'file', hire_courier: 'file' };
+const noticeKind = r => r.noticeKind === 'violation' ? 'violation' : (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning');
+/* leave types of the labour law, and the days the law gives for each (v41: the server checks the same) */
+export const LEAVE_KINDS = ['annual', 'sick', 'emergency', 'marriage', 'newborn', 'bereavement', 'bereavement_sibling', 'hajj', 'maternity', 'exam', 'iddah', 'unpaid'];
+export const LEAVE_MAX = { marriage: 5, newborn: 3, bereavement: 5, bereavement_sibling: 3, hajj: 15, maternity: 84, iddah: 130 };
+const isTech = () => !!(S.me && S.me.role === 'technician');
+/* the technician's own services: parts and supplies go to the fleet manager, then finance */
+const TECH_SVC = [['parts', 'wrench', 'svc.parts'], ['supplies', 'car', 'svc.supplies'], ['leave', 'calendar', 'svc.leave'], ['advance', 'receipt', 'svc.advance'], ['general', 'file', 'svc.general']];
 const tone = s => (s === 'approved' || s === 'done' || s === 'closed' ? 'ok' : s === 'rejected' || s === 'declined' ? 'bad' : 'warn');
 const MAX_FILE = 10 * 1024 * 1024;
 
 function reqRow(r) {
-  const meta = [r.id, r.type === 'leave' && r.days ? t('f.daysN', { n: r.days }) : '', r.amount ? sar(r.amount) : '', r.type === 'notice' && r.noticeKind ? t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning')) : '', r.type === 'notice' && Number(r.deduct) > 0 ? sar(r.deduct) : ''].filter(Boolean).join(' · ');
+  const meta = [r.id, r.type === 'leave' && r.days ? t('f.daysN', { n: r.days }) : '', r.amount ? sar(r.amount) : '', r.type === 'notice' && r.noticeKind ? t('notice.' + noticeKind(r)) : '', r.partName ? `${r.partName} × ${r.qty || 1}` : '', r.itemName ? `${r.itemName} × ${r.qty || 1}` : '', r.type === 'notice' && Number(r.deduct) > 0 ? sar(r.deduct) : ''].filter(Boolean).join(' · ');
   const pay = r.pay && r.pay.status === 'sent' ? `<span class="chip y">${esc(t('pay.confirm'))}</span>` : '';
   return `<button type="button" class="item" data-act="reqDetail" data-id="${esc(r.id)}">
     <span class="item-ic">${ic(TYPE_IC[r.type] || 'file')}</span>
@@ -34,8 +41,9 @@ export function render() {
   const reqs = myRequests(), mnts = myMaint();
   return `<div class="page">
     <header class="top"><div class="grow"><h1 class="t22">${esc(t('req.title'))}</h1><span class="mut t13">${esc(t('req.sub'))}</span></div>
-      <button type="button" class="btn yellow sm" data-act="newReq" data-type="general">${ic('plus')}${esc(t('req.new'))}</button></header>
+      ${isTech() ? '' : `<button type="button" class="btn yellow sm" data-act="newReq" data-type="general">${ic('plus')}${esc(t('req.new'))}</button>`}</header>
     <main class="stack16">
+      ${isTech() ? `<div class="grid3">${TECH_SVC.map(([k, i, l]) => `<button type="button" class="svc" data-act="newReq" data-type="${k}"><span class="svc-ic">${ic(i)}</span><span class="t13 b6">${esc(t(l))}</span></button>`).join('')}</div>` : ''}
       ${reqs.length ? `<section class="list">${reqs.map(reqRow).join('')}</section>` : empty(t('req.empty'), '', 'file')}
       ${mnts.length ? `<section class="stack10"><h2 class="t16">${esc(t('req.maintTitle'))}</h2><div class="list">${mnts.map(maintRow).join('')}</div></section>` : ''}
     </main>
@@ -46,10 +54,12 @@ export function render() {
 const field = (id, label, input, hint = '') => `<div class="fld"><label for="${id}">${esc(label)}</label>${input}${hint ? `<small class="mut">${esc(hint)}</small>` : ''}</div>`;
 const filesField = () => field('nr-files', t('f.files'), `<label class="filepick">${ic('clip')}<span>${esc(t('f.addFile'))}</span><input id="nr-files" type="file" multiple hidden></label><div class="filelist" id="nr-flist"></div>`);
 
+const pills = (name, keys, prefix, on) => `<div class="pills" role="radiogroup">${keys.map(k => `<label class="pill"><input type="radio" name="${name}" value="${k}" ${k === on ? 'checked' : ''}><span>${esc(t(prefix + k))}</span></label>`).join('')}</div>`;
+const vehSelect = (id, optional) => `<select class="in" id="${id}" ${optional ? '' : 'required'}>${optional ? `<option value="">${esc(t('f.none'))}</option>` : `<option value="">${esc(t('f.pickVeh'))}</option>`}${S.vehicles.map(x => `<option value="${esc(x.id)}">${esc(vehicleLabel(x))}</option>`).join('')}</select>`;
 function formFor(type) {
-  const kinds = ['annual', 'sick', 'emergency'];
+  const kinds = LEAVE_KINDS;
   if (type === 'leave') return `
-    <fieldset class="fld"><legend>${esc(t('lk.label'))}</legend><div class="pills" role="radiogroup">${kinds.map((k, i) => `<label class="pill"><input type="radio" name="kind" value="${k}" ${i ? '' : 'checked'}><span>${esc(t('lk.' + k))}</span></label>`).join('')}</div></fieldset>
+    <fieldset class="fld"><legend>${esc(t('lk.label'))}</legend><div class="pills" role="radiogroup">${kinds.map((k, i) => `<label class="pill"><input type="radio" name="kind" value="${k}" ${i ? '' : 'checked'}><span>${esc(t('lk.' + k))}${LEAVE_MAX[k] ? ` <small class="mut">(${esc(t('f.upTo', { n: LEAVE_MAX[k] }))})</small>` : ''}</span></label>`).join('')}</div></fieldset>
     <div class="grid2">${field('nr-from', t('f.from'), `<input class="in" id="nr-from" type="date" value="${today()}" required>`)}${field('nr-to', t('f.to'), `<input class="in" id="nr-to" type="date" value="${today()}" required>`)}</div>
     <div class="tile row between" id="nr-days"></div>
     ${field('nr-details', t('f.details'), `<textarea class="in" id="nr-details" rows="3" maxlength="250" placeholder="${esc(t('f.detailsPh'))}"></textarea>`)}
@@ -62,6 +72,18 @@ function formFor(type) {
       <fieldset class="fld"><legend>${esc(t('f.priority'))}</legend><div class="pills">${['low', 'medium', 'high'].map(k => `<label class="pill"><input type="radio" name="prio" value="${k}" ${k === 'medium' ? 'checked' : ''}><span>${esc(t('pr.' + k))}</span></label>`).join('')}</div></fieldset>
       ${filesField()}`;
   }
+  if (type === 'parts') return `${field('nr-veh', t('f.vehicle'), vehSelect('nr-veh'))}
+      <div class="grid2">${field('nr-part', t('f.part'), `<input class="in" id="nr-part" maxlength="80" required dir="auto">`)}${field('nr-qty', t('f.qty'), `<input class="in" id="nr-qty" type="number" inputmode="numeric" min="1" step="1" value="1" required>`)}</div>
+      ${field('nr-details', t('f.partDesc'), `<textarea class="in" id="nr-details" rows="2" maxlength="250" required></textarea>`)}
+      ${field('nr-reason', t('f.need'), `<textarea class="in" id="nr-reason" rows="2" maxlength="250" required></textarea>`)}
+      <fieldset class="fld"><legend>${esc(t('f.priority'))}</legend>${pills('prio', ['low', 'medium', 'high'], 'pr.', 'medium')}</fieldset>
+      ${filesField()}`;
+  if (type === 'supplies') return `<fieldset class="fld"><legend>${esc(t('f.supKind'))}</legend>${pills('skind', ['supplies', 'equipment', 'tech_need'], 'sup.', 'supplies')}</fieldset>
+      <div class="grid2">${field('nr-item', t('f.item'), `<input class="in" id="nr-item" maxlength="80" required dir="auto">`)}${field('nr-qty', t('f.qty'), `<input class="in" id="nr-qty" type="number" inputmode="numeric" min="1" step="1" value="1" required>`)}</div>
+      ${field('nr-veh', t('f.vehicleOpt'), vehSelect('nr-veh', true))}
+      ${field('nr-details', t('f.need'), `<textarea class="in" id="nr-details" rows="3" maxlength="250" required></textarea>`)}
+      <fieldset class="fld"><legend>${esc(t('f.priority'))}</legend>${pills('prio', ['low', 'medium', 'high'], 'pr.', 'medium')}</fieldset>
+      ${filesField()}`;
   const amount = type === 'advance' || type === 'custody';
   return `${amount ? field('nr-amount', t('f.amount'), `<input class="in" id="nr-amount" type="number" inputmode="decimal" min="0" step="1" ${type === 'advance' ? 'required' : ''}>`) : ''}
     ${field('nr-details', t('f.details'), `<textarea class="in" id="nr-details" rows="4" maxlength="250" required placeholder="${esc(t('f.detailsPh'))}"></textarea>`)}
@@ -69,10 +91,10 @@ function formFor(type) {
 }
 
 export function openNew(type) {
-  type = ['leave', 'advance', 'custody', 'general', 'maint'].includes(type) ? type : 'general';
+  type = ['leave', 'advance', 'custody', 'general', 'maint', ...(isTech() ? ['parts', 'supplies'] : [])].includes(type) ? type : 'general';
   /* vehicle problems: the new report that goes straight to the technician */
   if (type === 'maint') return openFault();
-  const title = { leave: 'svc.leave', advance: 'svc.advance', custody: 'svc.custody', general: 'svc.general', maint: 'svc.maint' }[type];
+  const title = { leave: 'svc.leave', advance: 'svc.advance', custody: 'svc.custody', general: 'svc.general', maint: 'svc.maint', parts: 'svc.parts', supplies: 'svc.supplies' }[type];
   const files = [];
   openSheet({
     title: t(title),
@@ -126,8 +148,17 @@ async function submitNew(type, root, files) {
       const a = val('nr-from'), b = val('nr-to'), kind = ($('input[name="kind"]:checked', root) || {}).value || 'annual';
       if (!a || !b || b < a) return err(t('err.dates'));
       const n = daysBetween(a, b);
+      if (LEAVE_MAX[kind] && n > LEAVE_MAX[kind]) return err(t('err.leaveMax', { k: t('lk.' + kind), n: LEAVE_MAX[kind] }));
       if (kind === 'annual' && n > leaveBalance()) return err(t('err.balance', { n: leaveBalance() }));
       rec = { ...base, details: details || t('lk.' + kind), leaveKind: kind, fromDate: a, to: b, days: n };
+    } else if (type === 'parts' || type === 'supplies') {
+      const qty = Number(val('nr-qty')), prio = ($('input[name="prio"]:checked', root) || {}).value || 'medium', veh = val('nr-veh');
+      if (type === 'parts' && !veh) return err(t('f.pickVeh'));
+      if (!(qty >= 1)) return err(t('err.qty'));
+      if (!details || (type === 'parts' && (!val('nr-part') || !val('nr-reason'))) || (type === 'supplies' && !val('nr-item'))) return err(t('err.required'));
+      rec = type === 'parts'
+        ? { type, from: name, empId: '', details, date: today(), vehicleId: veh, partName: val('nr-part'), items: `${val('nr-part')} × ${qty}`, qty, reason: val('nr-reason'), priority: prio, amount: 0 }
+        : { type, from: name, empId: '', details, date: today(), supplyKind: ($('input[name="skind"]:checked', root) || {}).value || 'supplies', itemName: val('nr-item'), qty, vehicleId: veh, priority: prio, amount: 0 };
     } else {
       if (!details) return err(t('err.required'));
       if (type === 'advance' && !(Number(val('nr-amount')) > 0)) return err(t('err.amount'));
@@ -142,7 +173,7 @@ async function submitNew(type, root, files) {
       const m = await api.addMaint({ ...rec, files: saved }, empId, S.maint.map(x => x.id));
       S.maint.unshift(m); toast(t('ok.maint'));
     } else {
-      const r = await api.addRequest({ ...rec, files: saved }, empId, S.requests.map(x => x.id));
+      const r = await api.addRequest({ ...rec, files: saved }, rec.empId === '' ? '' : empId, S.requests.map(x => x.id));
       S.requests.unshift(r); toast(t('ok.sent'));
     }
     closeSheet();
@@ -173,7 +204,7 @@ export function reqDetail(id) {
   if (r.type === 'leave') rows.push(kv(t('rd.period'), `${t('lk.' + r.leaveKind)} · ${fmtDate(r.fromDate)} → ${fmtDate(r.to)} (${t('f.daysN', { n: r.days })})`));
   if (r.amount) rows.push(kv(t('rd.amount'), sar(r.amount)));
   if (r.type === 'notice') {
-    rows.push(kv(t('rd.kind'), t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning'))));
+    rows.push(kv(t('rd.kind'), t('notice.' + noticeKind(r))));
     if (Number(r.deduct) > 0) rows.push(kv(t('rd.deduct'), sar(r.deduct)), kv(t('rd.dedState'), r.ded ? (r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')) : t('ded.waiting')));
   }
   if (r.type === 'advance' && r.ded) rows.push(kv(t('rd.dedState'), r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')));

@@ -446,9 +446,9 @@ function closeCmdk() { $('#cmdRoot').innerHTML = ''; }
 const UI = { page: 'overview', tab: {}, q: {}, flt: {}, dr: {} };
 const A_ = {};
 const PAGE_ICON = { overview: 'layout', people: 'users', fleet: 'truck', ops: 'activity', licenses: 'shield', approvals: 'circle-check', reports: 'chart', attendance: 'clock', alerts: 'bell', portal: 'user-circle', users: 'user-cog', settings: 'settings' };
-const TYPE_TONE = { iqama_renew: ['shield', 't-cy'], license_renew: ['shield', 't-vi'], hire_courier: ['user', 't-gr'], expense: ['receipt', 't-co'], notice: ['bell', 't-co'], leave: ['calendar', 't-cy'], advance: ['receipt', 't-sa'], general: ['file', 't-bl'], task: ['clipboard', 't-vi'], balance: ['calendar-plus', 't-cy'], custody: ['briefcase', 't-vi'], parts: ['package', 't-sa'], custody_maint: ['wallet', 't-co'] };
+const TYPE_TONE = { doc_renew: ['id', 't-cy'], supplies: ['package', 't-vi'], parts: ['package', 't-vi'], ops_request: ['clipboard', 't-bl'], custody: ['briefcase', 't-vi'], iqama_renew: ['shield', 't-cy'], license_renew: ['shield', 't-vi'], hire_courier: ['user', 't-gr'], expense: ['receipt', 't-co'], notice: ['bell', 't-co'], leave: ['calendar', 't-cy'], advance: ['receipt', 't-sa'], general: ['file', 't-bl'], task: ['clipboard', 't-vi'], balance: ['calendar-plus', 't-cy'], custody: ['briefcase', 't-vi'], parts: ['package', 't-sa'], custody_maint: ['wallet', 't-co'] };
 /* approval routes of the permissions document (the server builds the same route) */
-const WF = { leave: ['hrm'], balance: ['hrm', 'ceo'], iqama_renew: ['hrm', 'ceo'], license_renew: ['flm'], parts: ['ceo', 'fim'], hire_courier: ['hr', 'ceo'], expense: ['ceo', 'fim'], advance: ['ceo', 'fim'], custody: ['ceo', 'fim'], custody_maint: ['ceo', 'fim'], notice: ['hrx', 'ceo'], general: ['ceo'] };
+/* approval routes: wfRoute() in the request portal (the server builds the same route, v41) */
 const STEP_ROLES = { hrm: ['hr_manager', 'ceo'], hrx: ['hr_manager'], hr: ['hr_manager', 'hr_officer', 'ceo'], ceo: ['ceo'], fim: ['finance_manager', 'ceo'], flm: ['fleet_manager', 'ceo'], opm: ['ops_manager', 'ceo'], ops: ['ops_manager', 'ceo'], fleet: ['fleet_manager', 'ceo'], direct: ['ops_manager', 'fleet_manager', 'ceo'] };
 const overLimit = r => { const a = Number(r.amount) || 0, ro = user().role; if (a <= 0 || ro === 'ceo') return false; const l = (DB.limits || {})[ro]; return l === undefined || l === null || a > Number(l); };
 const SAR = n => `${typeof n === 'string' ? n : nf(n)} ${t('sar')}`;
@@ -469,7 +469,7 @@ const emp = id => DB.employees.find(e => e.id === id);
 /* ---------- requests ---------- */
 function addRequest(o) {
   /* review steps that belong to the creator's own role are passed; the last step never is */
-  const steps = WF[o.type] || ['ceo']; let skip = true;
+  const steps = wfRoute(o.type, o.empId, Number(o.amount) || 0); let skip = true;
   let workflow = o.type === 'task' ? [] : steps.map((role, i) => { if (skip && i < steps.length - 1 && STEP_ROLES[role].includes(user().role)) return { role, status: 'done', by: userName(user()), at: today(), note: '', auto: true }; const st = skip ? 'current' : 'pending'; skip = false; return { role, status: st }; });
   if (o.type === 'notice' && user().role === 'ceo') workflow = [{ role: 'ceo', status: 'done', by: userName(user()), at: today(), note: '', auto: true }, { role: 'hrx', status: 'current' }];
   const r = Object.assign({ id: nextId('req', 'REQ-', 4), date: today(), status: 'pending', workflow, createdBy: user().id }, o);
@@ -481,11 +481,16 @@ function canAct(r) {
   const c = curStep(r);
   return r.status === 'pending' && c && canApprove('approvals') && r.createdBy !== user().id && ((STEP_ROLES[c.role] || []).includes(user().role) || (r.type !== 'notice' && r.assignedTo === user().id));
 }
-function advanceReq(id, action, note) {
+function advanceReq(id, action, note, opt) {
   const r = DB.requests.find(x => x.id === id); if (!r) return;
   const c = curStep(r); if (!c) return;
   c.by = userName(user()); c.at = today(); c.note = note || '';
-  if (action === 'approve' && overLimit(r)) { c.by = c.at = c.note = undefined; delete c.by; delete c.at; delete c.note; toast(t('err.limit', { n: SAR(DB.limits[user().role] || 0) }), 'warn'); return; }
+  if (action === 'approve' && opt && opt.amount !== undefined) r.amount = opt.amount;
+  if (action === 'approve' && !r.workflow.some(w => w.status === 'pending') && overLimit(r)) {
+    /* the last approver is above his limit: approved on his side, then the CEO decides */
+    c.status = 'done'; r.workflow.push({ role: 'ceo', status: 'current' });
+    toast(t('rq.toCeo', { n: SAR((DB.limits || {})[user().role] || 0) }), 'warn'); save(); render(); return;
+  }
   if (action === 'approve') {
     c.status = 'done';
     const nx = r.workflow.find(w => w.status === 'pending');
@@ -505,7 +510,13 @@ function stepsHTML(steps) {
   return `<div class="steps">${steps.map((s, i) => `${i ? `<span class="conn ${steps[i - 1].st === 'done' ? 'done' : ''}"></span>` : ''}<div class="step ${s.st}"><span class="nd">${s.st === 'done' ? ic('check') : s.st === 'rej' ? ic('x') : s.st === 'cur' ? ic('hourglass') : ''}</span>${esc(s.label)}</div>`).join('')}</div>`;
 }
 const wfSteps = r => stepsHTML([...(r.workflow || []).map(w => ({ label: t('wf.' + w.role), st: w.status === 'done' ? 'done' : w.status === 'current' ? 'cur' : w.status === 'rejected' ? 'rej' : '' })), ...finSteps(r)]);
-function reqTitle(r) { return r.type === 'task' ? r.title : (r.details || t('rtype.' + r.type)).slice(0, 90); }
+function reqTitle(r) {
+  if (r.type === 'task') return r.title;
+  if (r.type === 'parts' && r.partName) return `${r.partName} × ${r.qty || 1}`;
+  if (r.type === 'supplies' && r.itemName) return `${t('rqsvc.sup.' + (r.supplyKind || 'supplies'))}: ${r.itemName} × ${r.qty || 1}`;
+  if (r.type === 'doc_renew') return `${r.doc === 'other' && r.docName ? r.docName : t('rqsvc.doc.' + (r.doc || 'other'))} — ${r.subjectName || ''}`;
+  return (r.details || t('rtype.' + r.type)).slice(0, 90);
+}
 function reqMeta(r) {
   const meta = [`${ic('user')}${esc(r.from)}`, `${ic('calendar')}${esc(fmtDate(r.date))}`];
   if (r.type === 'leave') meta.push(`${ic('clock')}${t('req.daysN', { n: r.days })} · ${t('lk.' + r.leaveKind)}`);
@@ -517,7 +528,9 @@ function reqMeta(r) {
   if (r.subjectName) meta.push(`${ic('user')}${esc(r.subjectName)}`);
   if (r.refLabel) meta.push(`${ic('shield')}${esc(r.refLabel)}`);
   if (r.count) meta.push(`${ic('users')}${esc(t('hire.countN', { n: r.count }))}`);
-  if (r.noticeKind) meta.push(`${ic('bell')}${esc(t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning')))}${r.deduct ? ' · ' + SAR(r.deduct) : ''}`);
+  if (r.noticeKind) meta.push(`${ic('bell')}${esc(t('notice.' + noticeKindOf(r)))}${r.deduct ? ' · ' + SAR(r.deduct) : ''}`);
+  if (r.priority) meta.push(`${ic('flag')}${esc(t('pr.' + r.priority))}`);
+  if (r.vehicleId) { const v = veh(r.vehicleId); meta.push(`${ic('truck')}${esc(v ? `${v.type || ''} ${v.plate || v.id}`.trim() : r.vehicleId)}`); }
   if (r.ded) meta.push(dedChip(r));
   if (r.dept) meta.push(`${ic('layout')}${esc(t('dept.' + r.dept))}`);
   if ((r.files || []).length) meta.push(`${ic('paperclip')}${r.files.length}`);
@@ -546,7 +559,15 @@ A_.reqDetail = d => {
   if (r.vendor) kv.push([t('req.vendor'), r.vendor]);
   if (r.holderName) kv.push([t('req.holder'), r.holderName]);
   if (r.category) kv.push([t('exp.cat'), t('ecat.' + r.category)]);
-  if (r.type === 'notice') { kv.push([t('req.subject'), `${r.subjectName || '—'} (${r.empId || '—'})`], [t('notice.kind'), t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning'))], [t('notice.deduct'), Number(r.deduct) > 0 ? SAR(r.deduct) : '—']); if (r.ded) kv.push([t('ded.state'), dedChip(r), true]); }
+  if (r.type === 'notice') { kv.push([t('req.subject'), `${r.subjectName || '—'} (${r.empId || '—'})`], [t('notice.kind'), t('notice.' + noticeKindOf(r))], [t('notice.deduct'), Number(r.deduct) > 0 ? SAR(r.deduct) : '—']); if (r.violation) kv.push([t('rq.violation'), r.violation]); if (r.issuedBy) kv.push([t('rq.issuedBy'), r.issuedBy]); if (r.ded) kv.push([t('ded.state'), dedChip(r), true]); }
+  if (r.type === 'doc_renew') { kv.push([t('rq.doc'), r.doc === 'other' && r.docName ? r.docName : t('rqsvc.doc.' + (r.doc || 'other'))], [t('rq.docFor'), r.subjectName || '—']); if (r.months) kv.push([t('renew.extend'), t('renew.m' + r.months)]); }
+  if (r.partName) kv.push([t('rq.partName'), `${r.partName} × ${r.qty || 1}`]);
+  if (r.itemName) kv.push([t('rq.item'), `${t('rqsvc.sup.' + (r.supplyKind || 'supplies'))}: ${r.itemName} × ${r.qty || 1}`]);
+  if (r.item) kv.push([t('rq.custodyItem'), r.item]);
+  if (r.vehicleId) { const v = veh(r.vehicleId); kv.push([t('veh.vehicle'), v ? `${v.type || ''} ${v.plate || v.id}`.trim() : r.vehicleId]); }
+  if (r.reason) kv.push([t('rq.need'), r.reason]);
+  if (r.priority) kv.push([t('mnt.priority'), t('pr.' + r.priority)]);
+  if (r.type === 'expense' && r.dept) kv.push([t('rq.beneficiary'), t('dept.' + r.dept)]);
   if (r.items) kv.push([t('req.items'), `<span style="white-space:pre-line">${esc(r.items)}</span>`, true]);
   if (r.type === 'task' && r.assignee) kv.push([t('task.assignee'), r.assignee]);
   if (r.assignedName) kv.push([t('req.assigned'), r.assignedName]);
@@ -561,10 +582,11 @@ A_.reqDetail = d => {
       ((r.files || []).length ? `<h4 style="margin:20px 0 2px">${esc(t('req.files'))}</h4>${filesHTML(r.files)}` : '') + payHTML(r) +
       (r.workflow.length ? `<h4 style="margin:20px 0 4px">${esc(t('req.flow'))}</h4>${wfSteps(r)}${hist}${alog}` : '') +
       (canAssign ? `<div class="fld" style="margin-top:18px"><label for="f-assign">${esc(t('assign.to'))}</label><select class="in" id="f-assign">${userOpts().map(([v, l]) => `<option value="${esc(v)}" ${v === (r.assignedTo || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><div class="hint">${esc(t('assign.hint'))}</div></div>` : '') +
+      (act && ['parts', 'supplies'].includes(r.type) && curStep(r) && curStep(r).role === 'flm' ? `<div class="fld" style="margin-top:18px"><label for="f-cost">${esc(t('rq.setCost'))} (${esc(t('sar'))})</label><input class="in" id="f-cost" type="number" min="0" value="${Number(r.amount) || ''}"><div class="hint">${esc(t('rq.setCostHint'))}</div></div>` : '') +
       (act ? `<div class="fld" style="margin-top:18px"><label for="f-note">${esc(t('req.decision'))}</label><textarea class="in" id="f-note" placeholder="${esc(t('req.decisionPh'))}"></textarea></div>` : ''),
     noSubmit: !act, cancel: t('act.close'), submit: t('act.approve'),
     extraFoot: finBtns(r) + (r.type === 'notice' ? btn('printNotice', t('nf.printAr'), { icon: 'printer', data: { id: r.id, l: 'ar' } }) + btn('printNotice', t('nf.printEn'), { icon: 'printer', data: { id: r.id, l: 'en' } }) : btn('printReq', t('print.form'), { icon: 'printer', data: { id: r.id } })) + (canAssign ? btn('assignReq', t('assign.btn'), { icon: 'user-check', data: { id: r.id } }) : '') + (act ? btn('rejectReq', t('act.reject'), { cls: 'bad', icon: 'x', data: { id: r.id } }) : ''),
-    onSubmit: act ? () => { advanceReq(r.id, 'approve', $('#f-note')?.value.trim()); return true; } : undefined
+    onSubmit: act ? () => { const c = $('#f-cost'); advanceReq(r.id, 'approve', $('#f-note')?.value.trim(), c && c.value !== '' ? { amount: Number(c.value) } : undefined); return true; } : undefined
   });
 };
 A_.assignReq = d => {
@@ -595,85 +617,217 @@ A_.taskOrder = () => openModal({
   fields: [{ id: 'title', label: t('task.title'), req: true, max: 60, wide: true }, { id: 'details', label: t('task.details'), type: 'textarea', max: 250, wide: true }, { id: 'assignee', label: t('task.assignee'), type: 'select', opts: taskPeople(), req: true, wide: true }],
   onSubmit: v => { if (!v.assignee) return t('task.pickErr'); addRequest({ type: 'task', title: v.title, details: v.details, assignee: v.assignee, from: userName(user()) }); toast(t('toast.taskIssued')); render(); }
 });
+/* ---------- request portal (v41): one form per service, grouped by department ----------
+   Every service opens its own form: no list of request types, nothing carried over from another form.
+   Who may raise each type and the route of each type are checked again by the database (guard_request_insert, wf_route). */
+/* icons used by the portal (added only when missing) */
+Object.entries({
+  route: '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
+  id: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 8h2M15 12h2M7 16h10"/>',
+  'user-plus': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+  wallet: '<path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  'calendar-plus': '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M12 14v6M9 17h6"/>'
+}).forEach(([k, v]) => { if (!ICONS[k]) ICONS[k] = v; });
+const LEAVE_KINDS = ['annual', 'sick', 'emergency', 'marriage', 'newborn', 'bereavement', 'bereavement_sibling', 'hajj', 'maternity', 'exam', 'iddah', 'unpaid'];
+const LEAVE_MAX = { marriage: 5, newborn: 3, bereavement: 5, bereavement_sibling: 3, hajj: 15, maternity: 84, iddah: 130 };
+const RQ_DOCS = { iqama: 'emp', ajeer: 'emp', driver: 'emp', istimara: 'veh', insurance: 'veh', inspection: 'veh', opcard: 'veh', license: 'lic', other: '' };
+const SUPPLY_KINDS = ['supplies', 'equipment', 'tech_need'];
+const myRole = () => (user() || {}).role;
+const REQ_CAN = {
+  leave: () => true, advance: () => true, custody: () => true, general: () => true,
+  balance: () => canFull('people'), doc_renew: () => canFull('people'),
+  notice: () => canEdit('people') || ['ceo', 'ops_manager', 'fleet_manager', 'finance_manager'].includes(myRole()),
+  parts: () => canEdit('fleet') || myRole() === 'technician', supplies: () => canEdit('fleet') || myRole() === 'technician',
+  custody_maint: () => canEdit('fleet'), hire_courier: () => canFull('ops'),
+  expense: () => ['ceo', 'ops_manager'].includes(myRole()), ops_request: () => ['ceo', 'ops_manager'].includes(myRole())
+};
+const canRaise = ty => !!(REQ_CAN[ty] && REQ_CAN[ty]());
+/* the route the database builds for a new request: the employee's department manager, then the type's own steps */
+const DEPT_STEP = { operations: 'opm', fleet: 'flm', hr: 'hrm', admin: 'ceo' };
+function wfRoute(ty, empId, amount) {
+  const dm = empId ? DEPT_STEP[(emp(empId) || {}).dept] : null;
+  const s = { leave: [dm, 'hrm'], advance: [dm, 'fim'], custody: [dm, 'fim'], balance: ['hrm', 'ceo'], doc_renew: Number(amount) > 0 ? ['hrm', 'fim'] : ['hrm', 'ceo'],
+    iqama_renew: ['hrm', 'ceo'], license_renew: ['flm'], hire_courier: ['hr', 'ceo'], expense: ['fim'], parts: ['flm', 'fim'], supplies: ['flm', 'fim'],
+    custody_maint: ['flm', 'fim'], notice: ['hrx', 'ceo'], ops_request: ['ceo'] }[ty] || ['ceo'];
+  return s.filter(Boolean).filter((x, i, a) => i === 0 || a[i - 1] !== x);
+}
+const routeText = (ty, empId, amount) => wfRoute(ty, empId, amount).map(r => t('wf.' + r)).join(' ← ');
+const noticeKindOf = r => r.noticeKind === 'violation' ? 'violation' : (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning');
+const docName = r => t('rqdoc.' + (r.doc || 'other'));
+const lic = id => (DB.licenses || []).find(l => l.id === id);
+const licOpts = () => (DB.licenses || []).map(l => [l.id, l.name || l.type || l.id]);
+
+/* the services of the portal, by department; a group shows only to people who may use at least one of its services */
+function svcGroups() {
+  const S = (icon, tone, label, act, data) => ({ icon, tone, label, act, data });
+  const g = [
+    { k: 'emp', icon: 'user', items: [S('calendar', 't-cy', 'svc.leave', 'newReq', { type: 'leave' }), S('receipt', 't-sa', 'svc.advance', 'newReq', { type: 'advance' }),
+      S('briefcase', 't-vi', 'svc.custody', 'newReq', { type: 'custody' }), S('file', 't-bl', 'svc.general', 'newReq', { type: 'general' }), S('wrench', 't-co', 'svc.maint', 'portalMaint', {})] },
+    { k: 'hr', icon: 'users', items: [S('calendar-plus', 't-cy', 'svc.balance', 'newReq', { type: 'balance' }), ...Object.keys(RQ_DOCS).map(d => S(RQ_DOCS[d] === 'veh' ? 'truck' : RQ_DOCS[d] === 'lic' ? 'shield' : 'id', 't-cy', 'rqsvc.doc.' + d, 'newReq', { type: 'doc_renew', doc: d }))] },
+    { k: 'disc', icon: 'alert', items: ['warning', 'deduction', 'violation'].map(n => S(n === 'deduction' ? 'receipt' : n === 'violation' ? 'alert' : 'bell', 't-co', 'rqsvc.notice.' + n, 'newReq', { type: 'notice', nkind: n })) },
+    { k: 'ops', icon: 'activity', items: [S('receipt', 't-co', 'rqsvc.expense', 'newReq', { type: 'expense' }), S('user-plus', 't-gr', 'rqsvc.hire', 'newReq', { type: 'hire_courier' }), S('clipboard', 't-bl', 'rqsvc.ops', 'newReq', { type: 'ops_request' })] },
+    { k: 'fleet', icon: 'truck', items: [S('package', 't-vi', 'rqsvc.parts', 'newReq', { type: 'parts' }), ...SUPPLY_KINDS.map(s => S(s === 'equipment' ? 'wrench' : s === 'tech_need' ? 'user-cog' : 'package', 't-vi', 'rqsvc.sup.' + s, 'newReq', { type: 'supplies', skind: s })), S('wallet', 't-sa', 'rqsvc.custodyMaint', 'newReq', { type: 'custody_maint' })] }
+  ];
+  const out = g.map(x => ({ ...x, items: x.items.filter(i => i.act !== 'newReq' || canRaise(i.data.type)) })).filter(x => x.items.length);
+  /* finance reviews and pays: shortcuts to its own queues, within its own approval limit */
+  if (canView('finance') && ['ceo', 'finance_manager', 'accountant', 'cashier'].includes(myRole())) out.push({ k: 'fin', icon: 'wallet', fin: true });
+  return out;
+}
+function svcHTML() {
+  const groups = svcGroups();
+  return groups.map(gr => {
+    if (gr.fin) {
+      const mine = DB.requests.filter(r => canAct(r)).length, due = finReqs().filter(r => payOf(r).status === 'due').length;
+      const lim = myRole() === 'ceo' ? t('rq.noLimit') : (DB.limits || {})[myRole()] !== undefined ? SAR((DB.limits || {})[myRole()]) : '—';
+      const btns = [['circle-check', 't-cy', t('rq.fin.review'), 'go', { p: 'approvals' }, mine], ['wallet', 't-sa', t('rq.fin.pay'), 'finTab', { tab: 'payments' }, due], ['receipt', 't-co', t('rq.fin.settle'), 'finTab', { tab: 'settlements' }]];
+      return card(chead(t('rqg.fin'), t('rqg.fin.sub', { n: lim })) + `<div class="qa">${btns.map(([i, tone, l, a, d, n]) => `<button class="${tone}" data-act="${a}" ${Object.entries(d).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span class="orb">${ic(i)}</span>${esc(l)}${n ? ` <span class="badge">${n}</span>` : ''}</button>`).join('')}</div>`);
+    }
+    return card(chead(t('rqg.' + gr.k), t('rqg.' + gr.k + '.sub')) + `<div class="qa">${gr.items.map(i => `<button class="${i.tone}" data-act="${i.act}" ${Object.entries(i.data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span class="orb">${ic(i.icon)}</span>${esc(t(i.label))}</button>`).join('')}</div>`);
+  }).map(h => `<div class="mt">${h}</div>`).join('');
+}
+A_.finTab = d => { UI.tab.finance = d.tab; go('finance'); };
+
+/* with no service named (the command palette), a short list of the services this person may use */
 A_.newReq = d => {
-  const portalOnly = !canEdit('people'), me = myEmp(), fleetEd = canEdit('fleet');
-  const OWN = ['leave', 'advance', 'balance', 'custody', 'general'];
-  /* who may create which request (permissions document, table 3) */
-  const CAN = { leave: true, advance: true, custody: true, general: true, balance: canFull('people'), iqama_renew: canFull('people'), license_renew: canFull('people'), notice: canEdit('people'), parts: fleetEd, custody_maint: fleetEd, hire_courier: canFull('ops'), expense: ['ceo', ...MANAGER_ROLES].includes(user().role) };
-  const types = Object.keys(CAN).filter(k => CAN[k]).map(k => [k, t('rtype.' + k)]);
-  const refOpts = [...DB.licenses.map(l => ['L:' + l.id, `${t('page.licenses')} · ${l.name || l.type || l.id}`]), ...DB.vehicles.map(v => ['V:' + v.id, `${t('ren.istimara')} · ${v.type || ''} ${v.plate || v.id}`])];
-  const mOpts = DB.maint.filter(m => ['open', 'purchased'].includes(m.status)).map(m => [m.id, `${maintLabel(m)} — ${String(m.issue).slice(0, 40)}`]);
+  const ty = d && d.type;
+  if (!ty) {
+    const items = svcGroups().filter(g => !g.fin).flatMap(g => g.items.map(i => ({ ...i, g: g.k })));
+    openModal({ title: t('req.new'), desc: t('rq.pickDesc'), size: 'lg', noSubmit: true,
+      body: svcGroups().filter(g => !g.fin).map(g => `<h4 style="margin:14px 0 8px">${esc(t('rqg.' + g.k))}</h4><div class="qa">${g.items.map(i => `<button type="button" class="${i.tone}" data-act="${i.act}" ${Object.entries(i.data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span class="orb">${ic(i.icon)}</span>${esc(t(i.label))}</button>`).join('')}</div>`).join('') || emptyState(t('rq.noneT'), '') });
+    return items;
+  }
+  if (!canRaise(ty)) { toast(t('rq.notAllowed'), 'warn'); return; }
+  const F = RQ_FORMS[ty]; if (!F) return;
+  closeModal();
+  const f = F(d || {});
   openModal({
-    title: t('req.new'), desc: t('req.newDesc'), submit: t('act.submit'), size: 'lg',
-    fields: [
-      { id: 'type', label: t('req.type'), type: 'select', opts: types, value: (d && d.type && CAN[d.type] ? d.type : 'general') },
-      ...(DB.employees.length ? [{ id: 'subject', label: t('req.subject'), type: 'select', opts: empOpts(), wide: true, for: ['iqama_renew', 'notice'] }] : []),
-      { id: 'nkind', label: t('notice.kind'), type: 'select', opts: opts(['warning', 'deduction'], 'notice.'), for: ['notice'] },
-      { id: 'deduct', label: `${t('notice.deduct')} (${t('sar')})`, type: 'number', min: 0, for: ['notice'] },
-      { id: 'ref', label: t('req.renewRef'), type: 'select', opts: refOpts.length ? refOpts : [['', t('opt.none')]], wide: true, for: ['license_renew'] },
-      { id: 'count', label: t('hire.count'), type: 'number', min: 1, value: 1, for: ['hire_courier'] },
-      { id: 'dept', label: t('exp.dept'), type: 'select', opts: opts(DEPTS, 'dept.'), for: ['expense'] },
-      { id: 'category', label: t('exp.cat'), type: 'select', opts: opts(EXP_CATS, 'ecat.'), for: ['expense'] },
-      ...(portalOnly || !DB.employees.length ? [] : [{ id: 'emp', label: t('req.onBehalf'), type: 'select', opts: [['', t('opt.self')], ...empOpts()], for: OWN }]),
-      { id: 'maintId', label: t('req.maint'), type: 'select', opts: mOpts, value: d && d.maintId, wide: true, for: ['parts', 'custody_maint'] },
-      ...(DB.employees.length ? [{ id: 'holder', label: t('req.holder'), type: 'select', opts: [['', t('cust.other')], ...empOpts()], for: ['custody_maint'] }] : []),
-      { id: 'details', label: t('req.details'), type: 'textarea', req: true, wide: true, max: 250 },
-      { id: 'detailsEn', label: t('notice.reasonEn'), type: 'textarea', req: true, wide: true, max: 250, hint: t('notice.reasonEnHint'), for: ['notice'] },
-      { id: 'items', label: t('parts.items'), type: 'textarea', wide: true, max: 400, ph: t('parts.itemsPh'), for: ['parts'] },
-      { id: 'vendor', label: t('mnt.vendor'), for: ['parts'] },
-      { id: 'amount', label: `${t('req.amount')} (${t('sar')})`, type: 'number', min: 0, for: ['advance', 'custody', 'parts', 'custody_maint', 'expense'] },
-      { id: 'days', label: t('bal.days'), type: 'number', min: 1, hint: t('bal.hint'), for: ['balance'] },
-      { section: t('req.leave'), for: ['leave'] },
-      { id: 'kind', label: t('lk.label'), type: 'select', opts: opts(['annual', 'sick', 'emergency'], 'lk.'), for: ['leave'] },
-      { id: 'from', label: t('req.from_d'), type: 'date', value: today(), for: ['leave'] },
-      { id: 'to', label: t('req.to_d'), type: 'date', value: today(), for: ['leave'] },
-      { id: 'quote', label: t('quote.label'), type: 'files', kind: 'quote', req: true, wide: true, hint: t('quote.hint', {}), for: ['parts'] },
-      { id: 'files', label: t('file.title'), type: 'files', kind: 'attach', wide: true, for: OWN.concat(['custody_maint']) }
-    ],
-    onOpen: form => bindFor(form, 'type'),
+    title: f.title, desc: f.desc || '', submit: t('act.submit'), size: 'lg',
+    pre: `<div class="note info" style="margin-bottom:12px">${ic('route')}<div><b>${esc(t('rq.route'))}:</b> <span id="rqRoute">${esc(f.route ? f.route() : routeText(ty, f.empId || '', 0))}</span></div></div>`,
+    fields: f.fields,
+    onOpen: form => { if (f.onOpen) f.onOpen(form); },
     onSubmit: v => {
-      const ty = v.type, e = v.emp ? emp(v.emp) : me, files = [...(v.files || []), ...(v.quote || [])];
-      const base = { from: e ? e.name : userName(user()), empId: e ? e.id : '', details: v.details };
-      let rec;
-      if (ty === 'leave') {
-        if (!v.from || !v.to || v.to < v.from) return t('err.dates');
-        const days = daysBetween(v.from, v.to);
-        if (e && v.kind === 'annual' && days > leaveBalance(e)) return t('err.balance', { n: leaveBalance(e) });
-        rec = { type: 'leave', ...base, leaveKind: v.kind, fromDate: v.from, to: v.to, days };
-      } else if (ty === 'advance') {
-        if (!Number(v.amount)) return t('err.amount');
-        rec = { type: 'advance', ...base, amount: Number(v.amount) };
-      } else if (ty === 'balance') {
-        if (!e) return t('err.needEmp');
-        if (!Number(v.days) || Number(v.days) < 1) return t('err.days');
-        rec = { type: 'balance', ...base, days: Math.round(Number(v.days)) };
-      } else if (ty === 'custody') {
-        rec = { type: 'custody', ...base, amount: Number(v.amount) || 0 };
-      } else if (ty === 'parts') {
-        if (!v.maintId) return t('err.needMaint');
-        if (!Number(v.amount)) return t('err.amount');
-        rec = { type: 'parts', from: userName(user()), empId: '', details: v.details, maintId: v.maintId, vendor: v.vendor, items: v.items, amount: Number(v.amount) };
-      } else if (ty === 'custody_maint') {
-        if (!v.maintId) return t('err.needMaint');
-        if (!Number(v.amount)) return t('err.amount');
-        const h = v.holder ? emp(v.holder) : null;
-        rec = { type: 'custody_maint', from: userName(user()), empId: h ? h.id : '', holderName: h ? h.name : '', details: v.details, maintId: v.maintId, amount: Number(v.amount) };
-      } else if (ty === 'iqama_renew' || ty === 'notice') {
-        const s2 = v.subject ? emp(v.subject) : null; if (!s2) return t('err.needEmp');
-        rec = { type: ty, from: userName(user()), empId: s2.id, subjectName: s2.name, details: v.details, ...(ty === 'notice' ? { noticeKind: v.nkind, deduct: Number(v.deduct) || 0, detailsEn: String(v.detailsEn || '').trim() } : {}) };
-        if (ty === 'notice' && !rec.detailsEn) return t('notice.reasonEnReq');
-      } else if (ty === 'license_renew') {
-        if (!v.ref) return t('err.required');
-        rec = { type: ty, from: userName(user()), empId: '', ref: v.ref, refLabel: (refOpts.find(o => o[0] === v.ref) || [])[1] || v.ref, details: v.details };
-      } else if (ty === 'hire_courier') {
-        rec = { type: ty, from: userName(user()), empId: '', count: Math.max(1, Math.round(Number(v.count) || 1)), details: v.details };
-      } else if (ty === 'expense') {
-        if (!Number(v.amount)) return t('err.amount');
-        rec = { type: ty, from: userName(user()), empId: '', dept: v.dept, category: v.category || 'other', amount: Number(v.amount), details: v.details };
-      } else rec = { type: 'general', ...base };
+      const rec = f.build(v); if (typeof rec === 'string') return rec;
+      const files = [...(v.files || []), ...(v.quote || [])];
       return withFiles(files, 'req', saved => { addRequest({ ...rec, files: saved }); closeModal(); toast(t('toast.submitted')); render(); });
     }
   });
+};
+const onBehalf = () => (!canEdit('people') || !DB.employees.length) ? [] : [{ id: 'emp', label: t('req.onBehalf'), type: 'select', opts: [['', t('opt.self')], ...empOpts()], wide: true }];
+const who = v => { const e = v.emp ? emp(v.emp) : myEmp(); return { e, base: { from: e ? e.name : userName(user()), empId: e ? e.id : '' } }; };
+const filesF = (label) => ({ id: 'files', label: label || t('file.title'), type: 'files', kind: 'attach', wide: true });
+const prioF = () => ({ id: 'priority', label: t('mnt.priority'), type: 'select', opts: opts(['low', 'medium', 'high'], 'pr.'), value: 'medium' });
+const RQ_FORMS = {
+  leave: () => ({ title: t('svc.leave'), desc: t('rq.leaveDesc'),
+    fields: [...onBehalf(),
+      { id: 'kind', label: t('lk.label'), type: 'select', opts: LEAVE_KINDS.map(k => [k, t('lk.' + k) + (LEAVE_MAX[k] ? ` (${t('rq.upTo', { n: LEAVE_MAX[k] })})` : '')]), value: 'annual', wide: true },
+      { id: 'from', label: t('req.from_d'), type: 'date', value: today(), req: true }, { id: 'to', label: t('req.to_d'), type: 'date', value: today(), req: true },
+      { id: 'details', label: t('rq.leaveNote'), type: 'textarea', wide: true, max: 250 }, filesF(t('rq.leaveFiles'))],
+    build: v => {
+      const { e, base } = who(v);
+      if (!v.from || !v.to || v.to < v.from) return t('err.dates');
+      const days = daysBetween(v.from, v.to);
+      if (LEAVE_MAX[v.kind] && days > LEAVE_MAX[v.kind]) return t('rq.leaveMax', { k: t('lk.' + v.kind), n: LEAVE_MAX[v.kind] });
+      if (e && v.kind === 'annual' && days > leaveBalance(e)) return t('err.balance', { n: leaveBalance(e) });
+      return { type: 'leave', ...base, details: v.details || t('lk.' + v.kind), leaveKind: v.kind, fromDate: v.from, to: v.to, days };
+    }, empId: (myEmp() || {}).id }),
+  advance: () => ({ title: t('svc.advance'), fields: [...onBehalf(), { id: 'amount', label: `${t('req.amount')} (${t('sar')})`, type: 'number', min: 1, req: true }, { id: 'details', label: t('rq.reason'), type: 'textarea', req: true, wide: true, max: 250 }, filesF()],
+    build: v => { const { base } = who(v); if (!(Number(v.amount) > 0)) return t('err.amount'); return { type: 'advance', ...base, details: v.details, amount: Number(v.amount) }; }, empId: (myEmp() || {}).id }),
+  custody: () => ({ title: t('svc.custody'), fields: [...onBehalf(), { id: 'item', label: t('rq.custodyItem'), req: true, wide: true, max: 80 }, { id: 'amount', label: `${t('rq.custodyValue')} (${t('sar')})`, type: 'number', min: 0 }, { id: 'details', label: t('rq.reason'), type: 'textarea', req: true, wide: true, max: 250 }, filesF()],
+    build: v => { const { base } = who(v); return { type: 'custody', ...base, item: v.item, details: v.details, amount: Number(v.amount) || 0 }; }, empId: (myEmp() || {}).id }),
+  general: () => ({ title: t('svc.general'), desc: t('rq.generalDesc'), fields: [...onBehalf(), { id: 'subj', label: t('rq.subject'), req: true, wide: true, max: 80 }, { id: 'details', label: t('req.details'), type: 'textarea', req: true, wide: true, max: 250 }, filesF()],
+    build: v => { const { base } = who(v); return { type: 'general', ...base, subj: v.subj, details: `${v.subj} — ${v.details}` }; } }),
+  balance: () => ({ title: t('svc.balance'), fields: [{ id: 'emp', label: t('rq.employee'), type: 'select', opts: empOpts(), req: true, wide: true }, { id: 'days', label: t('bal.days'), type: 'number', min: 1, req: true, hint: t('bal.hint') }, { id: 'details', label: t('rq.reason'), type: 'textarea', req: true, wide: true, max: 250 }],
+    build: v => { const e = emp(v.emp); if (!e) return t('err.needEmp'); if (!(Number(v.days) >= 1)) return t('err.days'); return { type: 'balance', from: e.name, empId: e.id, details: v.details, days: Math.round(Number(v.days)) }; } }),
+  doc_renew: d => {
+    const doc = RQ_DOCS[d.doc] !== undefined ? d.doc : 'other', on = RQ_DOCS[doc];
+    return { title: t('rqsvc.doc.' + doc), desc: t('rq.docDesc'),
+      route: () => t('rq.docRoute'),
+      fields: [
+        ...(on === 'emp' ? [{ id: 'emp', label: t('rq.employee'), type: 'select', opts: empOpts(), req: true, wide: true }] : []),
+        ...(on === 'veh' ? [{ id: 'veh', label: t('veh.vehicle'), type: 'select', opts: vehOpts(), req: true, wide: true }] : []),
+        ...(on === 'lic' ? [{ id: 'lic', label: t('page.licenses'), type: 'select', opts: licOpts().length ? licOpts() : [['', t('opt.none')]], req: true, wide: true }] : []),
+        ...(doc === 'other' ? [{ id: 'docName', label: t('rq.docName'), req: true, wide: true, max: 80 }] : []),
+        { id: 'months', label: t('renew.extend'), type: 'select', opts: [['', '—'], ...['3', '6', '12', '24'].map(m => [m, t('renew.m' + m)])], value: doc === 'iqama' ? '12' : '' },
+        { id: 'amount', label: `${t('rq.cost')} (${t('sar')})`, type: 'number', min: 0, hint: t('rq.costHint') },
+        { id: 'details', label: t('req.details'), type: 'textarea', wide: true, max: 250 }, filesF(t('rq.docFiles'))],
+      build: v => {
+        const e = on === 'emp' ? emp(v.emp) : null, vh = on === 'veh' ? veh(v.veh) : null, l = on === 'lic' ? lic(v.lic) : null;
+        if (on === 'emp' && !e) return t('err.needEmp');
+        if (on === 'veh' && !vh) return t('rq.needVeh');
+        if (on === 'lic' && !l) return t('err.required');
+        const subject = e ? e.name : vh ? `${vh.type || ''} ${vh.plate || vh.id}`.trim() : l ? (l.name || l.type || l.id) : v.docName;
+        return { type: 'doc_renew', from: userName(user()), empId: e ? e.id : '', doc, subjectName: subject, vehicleId: vh ? vh.id : '', licId: l ? l.id : '', docName: doc === 'other' ? v.docName : '',
+          months: v.months ? Number(v.months) : null, amount: Number(v.amount) || 0, details: v.details || `${t('rqsvc.doc.' + doc)} — ${subject}` };
+      } };
+  },
+  notice: d => {
+    const k = ['warning', 'deduction', 'violation'].includes(d.nkind) ? d.nkind : 'warning';
+    return { title: t('rqsvc.notice.' + k), desc: t('rq.noticeDesc'), route: () => routeText('notice'),
+      fields: [{ id: 'subject', label: t('rq.employee'), type: 'select', opts: empOpts(), req: true, wide: true },
+        ...(k === 'deduction' ? [{ id: 'deduct', label: `${t('notice.deduct')} (${t('sar')})`, type: 'number', min: 1, req: true }] : []),
+        ...(k === 'violation' ? [{ id: 'violation', label: t('rq.violation'), req: true, wide: true, max: 80 }] : []),
+        { id: 'details', label: t('rq.noticeReason'), type: 'textarea', req: true, wide: true, max: 250 },
+        { id: 'detailsEn', label: t('notice.reasonEn'), type: 'textarea', req: true, wide: true, max: 250, hint: t('notice.reasonEnHint') },
+        filesF(t('rq.evidence'))],
+      build: v => {
+        const s2 = emp(v.subject); if (!s2) return t('err.needEmp');
+        if (k === 'deduction' && !(Number(v.deduct) > 0)) return t('err.amount');
+        const en = String(v.detailsEn || '').trim(); if (!en) return t('notice.reasonEnReq');
+        return { type: 'notice', from: userName(user()), empId: s2.id, subjectName: s2.name, noticeKind: k, deduct: k === 'deduction' ? Number(v.deduct) : 0,
+          violation: k === 'violation' ? v.violation : '', details: v.details, detailsEn: en, issuedBy: userName(user()) };
+      } };
+  },
+  expense: () => ({ title: t('rqsvc.expense'), desc: t('rq.expenseDesc'), route: () => t('rq.moneyRoute', { a: t('wf.fim') }),
+    fields: [{ id: 'category', label: t('exp.cat'), type: 'select', opts: opts(EXP_CATS, 'ecat.'), req: true }, { id: 'amount', label: `${t('req.amount')} (${t('sar')})`, type: 'number', min: 1, req: true },
+      { id: 'dept', label: t('rq.beneficiary'), type: 'select', opts: opts(DEPTS, 'dept.'), value: 'operations' },
+      { id: 'details', label: t('rq.expenseReason'), type: 'textarea', req: true, wide: true, max: 250 }, filesF(t('rq.invoices'))],
+    build: v => { if (!(Number(v.amount) > 0)) return t('err.amount'); return { type: 'expense', from: userName(user()), empId: '', dept: v.dept, category: v.category || 'other', amount: Number(v.amount), details: v.details }; } }),
+  hire_courier: () => ({ title: t('rqsvc.hire'), fields: [{ id: 'count', label: t('hire.count'), type: 'number', min: 1, value: 1, req: true }, { id: 'details', label: t('rq.hireNote'), type: 'textarea', req: true, wide: true, max: 250 }, filesF()],
+    build: v => ({ type: 'hire_courier', from: userName(user()), empId: '', count: Math.max(1, Math.round(Number(v.count) || 1)), details: v.details }) }),
+  ops_request: () => ({ title: t('rqsvc.ops'), desc: t('rq.opsDesc'), fields: [{ id: 'subj', label: t('rq.subject'), req: true, wide: true, max: 80 }, { id: 'details', label: t('req.details'), type: 'textarea', req: true, wide: true, max: 250 }, prioF(), filesF()],
+    build: v => ({ type: 'ops_request', from: userName(user()), empId: '', subj: v.subj, priority: v.priority, details: `${v.subj} — ${v.details}` }) }),
+  parts: d => {
+    const mOpts = DB.maint.filter(m => ['open', 'purchased', 'requested'].includes(m.status)).map(m => [m.id, `${maintLabel(m)} — ${String(m.issue).slice(0, 40)}`]);
+    const m0 = d.maintId ? maintOf(d.maintId) : null;
+    return { title: t('rqsvc.parts'), desc: t('rq.partsDesc'), route: () => t('rq.moneyRoute', { a: `${t('wf.flm')} ← ${t('wf.fim')}` }),
+      fields: [{ id: 'veh', label: t('rq.vehicleAsset'), type: 'select', opts: vehOpts(), value: m0 ? m0.vehicleId : '', req: true, wide: true },
+        { id: 'maintId', label: t('rq.maintOpt'), type: 'select', opts: [['', t('opt.none')], ...mOpts], value: d.maintId || '', wide: true },
+        { id: 'partName', label: t('rq.partName'), req: true, max: 80 }, { id: 'qty', label: t('rq.qty'), type: 'number', min: 1, value: 1, req: true },
+        { id: 'details', label: t('rq.partDesc'), type: 'textarea', req: true, wide: true, max: 250 }, { id: 'reason', label: t('rq.need'), type: 'textarea', req: true, wide: true, max: 250 },
+        prioF(), { id: 'amount', label: `${t('rq.estCost')} (${t('sar')})`, type: 'number', min: 0, hint: t('rq.estHint') }, { id: 'vendor', label: t('mnt.vendor') },
+        filesF(t('rq.photos'))],
+      build: v => {
+        const vh = veh(v.veh); if (!vh) return t('rq.needVeh');
+        if (!(Number(v.qty) >= 1)) return t('rq.needQty');
+        return { type: 'parts', from: userName(user()), empId: '', vehicleId: vh.id, maintId: v.maintId || '', partName: v.partName, items: `${v.partName} × ${Number(v.qty)}`, qty: Number(v.qty),
+          details: v.details, reason: v.reason, priority: v.priority, vendor: v.vendor || '', amount: Number(v.amount) || 0 };
+      } };
+  },
+  supplies: d => {
+    const k = SUPPLY_KINDS.includes(d.skind) ? d.skind : 'supplies';
+    return { title: t('rqsvc.sup.' + k), route: () => t('rq.moneyRoute', { a: `${t('wf.flm')} ← ${t('wf.fim')}` }),
+      fields: [{ id: 'itemName', label: t('rq.item'), req: true, wide: true, max: 80 }, { id: 'qty', label: t('rq.qty'), type: 'number', min: 1, value: 1, req: true },
+        { id: 'veh', label: t('rq.vehicleOpt'), type: 'select', opts: [['', t('opt.none')], ...vehOpts()], wide: true },
+        { id: 'details', label: t('rq.need'), type: 'textarea', req: true, wide: true, max: 250 }, prioF(),
+        { id: 'amount', label: `${t('rq.estCost')} (${t('sar')})`, type: 'number', min: 0, hint: t('rq.estHint') }, filesF(t('rq.photos'))],
+      build: v => {
+        if (!(Number(v.qty) >= 1)) return t('rq.needQty');
+        return { type: 'supplies', from: userName(user()), empId: '', supplyKind: k, itemName: v.itemName, qty: Number(v.qty), vehicleId: v.veh || '', details: v.details, priority: v.priority, amount: Number(v.amount) || 0 };
+      } };
+  },
+  custody_maint: d => {
+    const mOpts = DB.maint.filter(m => ['open', 'purchased'].includes(m.status)).map(m => [m.id, `${maintLabel(m)} — ${String(m.issue).slice(0, 40)}`]);
+    return { title: t('rqsvc.custodyMaint'), route: () => t('rq.moneyRoute', { a: `${t('wf.flm')} ← ${t('wf.fim')}` }),
+      fields: [{ id: 'maintId', label: t('req.maint'), type: 'select', opts: mOpts.length ? mOpts : [['', t('opt.none')]], value: d.maintId || '', req: true, wide: true },
+        ...(DB.employees.length ? [{ id: 'holder', label: t('req.holder'), type: 'select', opts: [['', t('cust.other')], ...empOpts()] }] : []),
+        { id: 'amount', label: `${t('req.amount')} (${t('sar')})`, type: 'number', min: 1, req: true }, { id: 'details', label: t('req.details'), type: 'textarea', req: true, wide: true, max: 250 }, filesF()],
+      build: v => {
+        if (!v.maintId) return t('err.needMaint'); if (!(Number(v.amount) > 0)) return t('err.amount');
+        const h = v.holder ? emp(v.holder) : null;
+        return { type: 'custody_maint', from: userName(user()), empId: h ? h.id : '', holderName: h ? h.name : '', details: v.details, maintId: v.maintId, amount: Number(v.amount) };
+      } };
+  }
 };
 A_.leaveFor = d => {
   const e = emp(d.id); if (!e) return;
@@ -1553,13 +1707,13 @@ function pgAlerts() {
 function pgPortal() {
   const u = user(), e = myEmp();
   const name = e ? e.name : userName(u);
-  const mine = DB.requests.filter(r => (e && r.empId === e.id) || (!e && r.from === name)).slice().reverse();
+  const mine = DB.requests.filter(r => (e && r.empId === e.id) || (!e && r.from === name) || r.createdBy === u.id).slice().reverse();
   const bal = e ? leaveBalance(e) : null;
   const myM = DB.maint.filter(m => m.byUser === u.id).slice().reverse();
-  const svc = [['calendar', 't-cy', 'svc.leave', 'newReq', 'leave'], ...(canFull('people') ? [['calendar-plus', 't-cy', 'svc.balance', 'newReq', 'balance']] : []), ['receipt', 't-sa', 'svc.advance', 'newReq', 'advance'], ['briefcase', 't-vi', 'svc.custody', 'newReq', 'custody'], ['file', 't-bl', 'svc.general', 'newReq', 'general'], ['wrench', 't-co', 'svc.maint', 'portalMaint', '']];
+  /* services are grouped by department in svcHTML() */
   return `<div class="pg">${phead(t('page.portal'), t('portal.desc'))}
     ${COURIER ? pushCard(false) : dpCard()}
-    ${card(chead(t('svc.title'), t('svc.sub')) + `<div class="qa">${svc.map(([i, tone, k, a, ty]) => `<button class="${tone}" data-act="${a}" data-type="${ty}"><span class="orb">${ic(i)}</span>${esc(t(k))}</button>`).join('')}</div>`)}
+    ${svcHTML()}
     <div class="grid split stag">
       ${card(`<div class="pc-top">${avatar(name)}<div><b style="font-size:20px">${esc(name)}</b><small>${esc(e ? (e.job || '') + ' · ' + e.id : t('role.' + u.role))}</small></div></div>${e ? Object.entries(DOC_KINDS).filter(([k, f]) => e[f]).map(([k, f]) => `<div class="kv"><span>${esc(t('doc.' + k))}${e[DOC_NO[k]] ? ` · ${esc(e[DOC_NO[k]])}` : ''}</span><b>${expChip(e[f])}</b></div>`).join('') + `<div class="kv"><span>${esc(t('emp.dept'))}</span><b>${esc(t('dept.' + e.dept))}</b></div>` : `<div class="note info" style="margin:6px 0 0">${ic('info')}<div>${esc(t('portal.noProfile'))}</div></div>`}`)}
       ${card(chead(t('leave.balance'), t('portal.balSub')) + (e ? `<div style="display:grid;justify-items:center;gap:6px">${(() => { const tot = Number(e.annual ?? 21) || 1; return `<div class="lring"><svg viewBox="0 0 110 110"><circle class="tr" cx="55" cy="55" r="46"/><circle class="vl" cx="55" cy="55" r="46" style="--p:${clamp(bal / tot, 0.02, 1)};--c:${bal === 0 ? 'var(--bad)' : 'var(--cy)'}"/></svg><b>${bal}<small>${esc(t('unit.days'))}</small></b></div>`; })()}<span class="mut sm">${esc(t('leave.used'))}: ${leaveUsed(e)} / ${e.annual ?? 21}</span></div>` : emptyState(t('portal.noBalT'), t('portal.noBalD'))))}
@@ -2546,7 +2700,7 @@ ICONS['map-pin'] = '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><c
 PAGE_ICON.finance = 'wallet';
 TYPE_TONE.finance = ['wallet', 't-sa'];
 
-const FIN_TYPES = ['custody', 'advance', 'parts', 'custody_maint', 'expense'];
+const FIN_TYPES = ['custody', 'advance', 'parts', 'custody_maint', 'expense', 'supplies', 'doc_renew'];
 const isFinReq = r => FIN_TYPES.includes(r.type) && Number(r.amount) > 0;
 const payOf = r => (isFinReq(r) && r.status === 'approved' ? (r.pay || { status: 'due' }) : null);
 const nowStamp = () => new Date().toISOString();
@@ -3121,7 +3275,7 @@ frp.emptyD|Confirmed payments and settlements appear here.|المدفوعات و
    The database writes r.ded = { status: 'due', amount, at } on the last approval; finance marks it 'done' with the payroll month.
    Operations can see notices and deductions but never approve, reject or delegate them. */
 const dedReqs = () => DB.requests.filter(r => ['notice', 'advance'].includes(r.type) && r.status === 'approved' && r.ded && Number(r.ded.amount) > 0);
-const dedKind = r => r.type === 'advance' ? t('rtype.advance') : t('notice.' + (r.noticeKind === 'deduction' || Number(r.deduct) > 0 ? 'deduction' : 'warning'));
+const dedKind = r => r.type === 'advance' ? t('rtype.advance') : t('notice.' + noticeKindOf(r));
 const dedWho = r => r.subjectName || claimantOfReq(r).name;
 const dedChip = r => !r.ded ? '' : r.ded.status === 'done' ? chip(t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : ''), 'ok') : chip(t('ded.due'), 'warn');
 const monthKey = (d, k) => { const x = new Date(d.getFullYear(), d.getMonth() + k, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
@@ -3156,7 +3310,7 @@ function empDedHTML(e) {
 function withLang(l, fn) { const old = LANG; LANG = l === 'ar' ? 'ar' : 'en'; try { return fn(); } finally { LANG = old; } }
 function noticeFormHTML(r) {
   /* a notice that deducts from the salary is a deduction notice, whatever type was picked */
-  const e = emp(r.empId), amt = Number(r.deduct) || 0, kind = r.noticeKind === 'deduction' || amt > 0 ? 'deduction' : 'warning';
+  const e = emp(r.empId), amt = Number(r.deduct) || 0, kind = noticeKindOf(r);
   const info = [[t('req.id'), r.id], [t('req.date'), fmtDate(r.date)], [t('notice.kind'), t('notice.' + kind)], [t('req.status'), t('st.' + r.status)]];
   const who = [[t('nf.name'), (LANG === 'en' && e && e.nameEn) || r.subjectName || (e && e.name) || '—'], [t('print.empNo'), r.empId || '—'], [t('emp.job'), e ? trLabel(e.job) : '—'], [t('emp.dept'), e && e.dept ? t('dept.' + e.dept) : '—']];
   const ded = amt > 0 ? [[t('notice.deduct'), SAR(money(amt))], [t('ded.state'), r.ded ? (r.ded.status === 'done' ? `${t('ded.done')}${r.ded.month ? ' · ' + r.ded.month : ''}` : t('ded.due')) : t('ded.waiting')]] : null;
@@ -5752,6 +5906,108 @@ co.lg.approve|approved|اعتمد
 co.lg.send|sent|أرسل
 co.lg.email|emailed to|أرسل بالإيميل إلى
 ib.tab|Email inbox|البريد الوارد
+rtype.doc_renew|Document renewal|تجديد وثيقة
+nf.title.violation|Administrative violation notice|إشعار مخالفة إدارية
+rtype.supplies|Supplies request|طلب مستلزمات
+rtype.ops_request|Operational request|طلب تشغيلي وإداري
+lk.marriage|Marriage|زواج
+lk.newborn|New baby (father)|مولود
+lk.bereavement|Death of spouse, parent or child|وفاة زوج أو أصل أو فرع
+lk.bereavement_sibling|Death of a brother or sister|وفاة أخ أو أخت
+lk.hajj|Hajj|حج
+lk.maternity|Maternity|وضع (أمومة)
+lk.exam|Exam|امتحان
+lk.iddah|Iddah|عدة
+lk.unpaid|Unpaid|بدون أجر
+notice.violation|Administrative violation|مخالفة إدارية
+rqg.emp|Employee services|خدمات الموظفين
+rqg.emp.sub|Requests for yourself.|طلباتك الشخصية.
+rqg.hr|Human resources|الموارد البشرية
+rqg.hr.sub|Leave balance and renewal of every document.|رصيد الإجازات وتجديد جميع الوثائق.
+rqg.disc|Penalties and warnings|العقوبات والإنذارات
+rqg.disc.sub|Nothing is applied until it is approved.|لا يُنفّذ أي إجراء قبل اعتماده.
+rqg.ops|Operations|العمليات
+rqg.ops.sub|Operating expenses, hiring and operational requests.|المصروفات التشغيلية والتوظيف والطلبات التشغيلية.
+rqg.fleet|Fleet and maintenance|الأسطول والصيانة
+rqg.fleet.sub|Parts, supplies and equipment for the vehicles.|قطع الغيار والمستلزمات والمعدات للمركبات.
+rqg.fin|Finance|المالية
+rqg.fin.sub|Review, pay and settle. Your approval limit: {n}.|المراجعة والصرف والتسويات. حد اعتمادك: {n}.
+rq.fin.review|Waiting for my review|بانتظار مراجعتي
+rq.fin.pay|Waiting for payment|بانتظار الصرف
+rq.fin.settle|Settlements|التسويات
+rq.noLimit|no limit|بدون حد
+rq.pickDesc|Choose the service. Each one has its own form and route.|اختر الخدمة. لكل خدمة نموذجها ومسار اعتمادها.
+rq.noneT|No services for your role.|لا توجد خدمات متاحة لدورك.
+rq.notAllowed|Your role cannot raise this request.|دورك لا يسمح برفع هذا الطلب.
+rq.route|Approval route|مسار الاعتماد
+rq.upTo|up to {n} days|حتى {n} أيام
+rq.leaveDesc|Only annual leave uses your balance.|الإجازة السنوية فقط تُخصم من رصيدك.
+rq.leaveNote|Note (optional)|ملاحظة (اختياري)
+rq.leaveFiles|Supporting documents (medical report, certificate…)|المستندات المؤيدة (تقرير طبي، شهادة…)
+rq.leaveMax|{k} leave is up to {n} days by law.|إجازة {k} حدها {n} أيام حسب النظام.
+rq.reason|Reason|السبب
+rq.custodyItem|Item|الصنف
+rq.custodyValue|Value|القيمة
+rq.subject|Subject|الموضوع
+rq.generalDesc|For anything that has no service of its own.|لأي طلب ليس له خدمة مستقلة.
+rq.employee|Employee|الموظف
+rq.docDesc|HR renews every document. A cost goes to finance.|تجدد الموارد البشرية جميع الوثائق، وأي تكلفة تذهب للمالية.
+rq.docRoute|HR → finance when there is a cost (above its limit: CEO), otherwise CEO|الموارد البشرية ← المالية عند وجود تكلفة (وفوق حدها: التنفيذي)، وبدون تكلفة: التنفيذي
+rq.docName|Document name|اسم الوثيقة
+rq.cost|Cost|التكلفة
+rq.costHint|Leave empty when there is no cost.|اتركه فارغاً إذا لا توجد تكلفة.
+rq.docFiles|The document and receipts|صورة الوثيقة والإيصالات
+rq.needVeh|Choose the vehicle|اختر المركبة
+rq.noticeDesc|Issued by you, reviewed by HR, approved by the CEO. Nothing is deducted before the final approval.|يصدره المسؤول، تراجعه الموارد البشرية، ويعتمده التنفيذي. لا يُخصم شيء قبل الاعتماد النهائي.
+rq.violation|Violation|المخالفة
+rq.noticeReason|Reason (Arabic)|السبب
+rq.evidence|Evidence and documents|الأدلة والمستندات
+rq.issuedBy|Issued by|أصدره
+rq.expenseDesc|Raised by operations, reviewed by finance.|يرفعه مدير العمليات وتراجعه المالية.
+rq.moneyRoute|{a} (above the approver's limit: CEO)|{a} (وفوق حد المعتمد: التنفيذي)
+rq.beneficiary|Beneficiary department|القسم المستفيد
+rq.expenseReason|Reason for the expense|سبب المصروف
+rq.invoices|Invoices and attachments|الفواتير والمرفقات
+rq.hireNote|Requirements|المتطلبات
+rq.opsDesc|Operational and administrative needs.|الاحتياجات التشغيلية والإدارية.
+rq.partsDesc|The fleet manager reviews it and sets the cost, then finance.|يراجعه مدير الأسطول ويحدد التكلفة، ثم المالية.
+rq.vehicleAsset|Vehicle or asset|المركبة أو الأصل
+rq.maintOpt|Maintenance ticket (optional)|تذكرة الصيانة (اختياري)
+rq.partName|Part|القطعة
+rq.qty|Quantity|الكمية
+rq.partDesc|Part description|وصف القطعة
+rq.need|Why it is needed|سبب الاحتياج
+rq.estCost|Estimated cost|التكلفة التقديرية
+rq.estHint|Optional. The fleet manager can set it.|اختياري، ويحدده مدير الأسطول.
+rq.photos|Photos and attachments|الصور والمرفقات
+rq.needQty|Enter the quantity|أدخل الكمية
+rq.item|Item|الصنف
+rq.vehicleOpt|Vehicle (optional)|المركبة (اختياري)
+rq.doc|Document|الوثيقة
+rq.docFor|For|لـ
+rq.setCost|Cost|التكلفة
+rq.setCostHint|The fleet manager sets or corrects the cost before finance.|يحدد مدير الأسطول التكلفة أو يصححها قبل المالية.
+rq.toCeo|Above your limit ({n}): sent to the CEO.|المبلغ فوق حدك ({n})، وأُحيل للمدير التنفيذي.
+rqsvc.doc.iqama|Renew residency (iqama)|تجديد الإقامة
+rqsvc.doc.ajeer|Renew work permit (Ajeer)|تجديد رخصة العمل (أجير)
+rqsvc.doc.driver|Renew driver card|تجديد بطاقة السائق
+rqsvc.doc.istimara|Renew vehicle registration|تجديد استمارة مركبة
+rqsvc.doc.insurance|Renew vehicle insurance|تجديد تأمين مركبة
+rqsvc.doc.inspection|Renew periodic inspection|تجديد الفحص الدوري
+rqsvc.doc.opcard|Renew operating card|تجديد كرت التشغيل
+rqsvc.doc.license|Renew a company licence|تجديد ترخيص للشركة
+rqsvc.doc.other|Renew another document|تجديد وثيقة أخرى
+rqsvc.notice.warning|Warning|إنذار موظف
+rqsvc.notice.deduction|Salary deduction|خصم مالي
+rqsvc.notice.violation|Administrative violation|مخالفة إدارية
+rqsvc.expense|Operating expense|طلب مصروف تشغيلي
+rqsvc.hire|Hire couriers|طلب توظيف مندوب
+rqsvc.ops|Operational or administrative request|طلب تشغيلي أو إداري
+rqsvc.parts|Buy a spare part|طلب شراء قطعة غيار
+rqsvc.sup.supplies|Maintenance supplies|طلب مستلزمات صيانة
+rqsvc.sup.equipment|Parts and equipment for vehicles|طلب قطع ومعدات للمركبات
+rqsvc.sup.tech_need|Technician needs|احتياجات الفنيين
+rqsvc.custodyMaint|Maintenance custody|عهدة صيانة
 dp.title|Device notifications|إشعارات الجهاز
 dp.off|Turn them on to get notices addressed to you on this device, such as when the system checks you out automatically, even with the dashboard closed.|فعّلها ليوصلك على هذا الجهاز ما يخصك من إشعارات، مثل تسجيل انصرافك التلقائي، حتى لو كانت لوحة التحكم مقفلة.
 dp.on|On for this device. Notices addressed to you reach it even with the dashboard closed.|مفعّلة على هذا الجهاز، ويوصلك ما يخصك حتى لو كانت لوحة التحكم مقفلة.
