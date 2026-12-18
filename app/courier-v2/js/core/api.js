@@ -150,6 +150,7 @@ async function rpc(name, args) {
 }
 export const shiftCurrent = () => rpc('courier_shift_current');
 export const shiftStart = (photos, pos) => rpc('courier_shift_start', { p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
+export const shiftAck = ver => rpc('courier_shift_ack', { p_ver: ver });
 export const shiftEnd = (photos, pos) => rpc('courier_shift_end', { p_photos: photos, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_acc: pos?.acc ?? null });
 export const locationPing = pos => rpc('courier_location_ping', { p_lat: pos.lat, p_lng: pos.lng, p_acc: pos.acc ?? null });
 export const trackToken = () => rpc('courier_track_token');

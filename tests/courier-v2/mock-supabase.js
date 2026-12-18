@@ -27,7 +27,7 @@
   let session = cfg.signedIn ? { access_token: 'a', refresh_token: 'r', user: { id: db.profiles[0].id } } : null;
   let inserts409 = cfg.firstInsertConflict ? 1 : 0;
   let uploadFails = cfg.uploadFails || 0;   // uploads that fail (network) before they start working again
-  const shift = { current: cfg.activeShift ? { id: 's1', status: 'active', started_at: new Date(Date.now() - 2 * 3600e3).toISOString(), vehicle_id: 'TV-01', vehicle_label: 'هايلكس · TEST 123', is_test: !!cfg.testShift } : null };
+  const shift = { current: cfg.activeShift ? { id: 's1', status: 'active', started_at: new Date(Date.now() - 2 * 3600e3).toISOString(), vehicle_id: 'TV-01', vehicle_label: 'هايلكس · TEST 123', is_test: !!cfg.testShift, ...(cfg.hoursReady ? { ack_at: cfg.acked ? new Date().toISOString() : null } : {}) } : null };
   const ok = data => ({ data, error: null });
   const notFound = () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
 
@@ -146,8 +146,9 @@
       if (name === 'courier_shift_start') {
         if (cfg.startError) return { data: null, error: { code: '22023', message: cfg.startError } };
         if (args.p_lat == null) return { data: null, error: { code: '22023', message: 'location required' } };
-        shift.current = { id: 's1', status: 'active', started_at: new Date().toISOString(), vehicle_id: 'TV-01', vehicle_label: 'هايلكس · TEST 123' }; return ok(shift.current);
+        shift.current = { id: 's1', status: 'active', started_at: new Date().toISOString(), vehicle_id: 'TV-01', vehicle_label: 'هايلكس · TEST 123', ...(cfg.hoursReady ? { ack_at: null } : {}) }; return ok(shift.current);
       }
+      if (name === 'courier_shift_ack') { if (!cfg.hoursReady) return notFound(); if (shift.current) shift.current.ack_at = new Date().toISOString(); return ok(!!shift.current); }
       if (name === 'courier_shift_end') { shift.current = null; return ok({ status: 'ended' }); }
       if (name === 'courier_location_ping' || name === 'courier_location_state' || name === 'courier_app_report') return ok(true);
       if (name === 'courier_track_token') return ok(shift.current ? 'f'.repeat(48) : null);

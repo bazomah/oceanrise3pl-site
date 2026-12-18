@@ -32,14 +32,14 @@ with sync_playwright() as p:
     def as_(u):
         pg.evaluate(AS, u); pg.wait_for_timeout(400); pg.evaluate("() => applyShell()"); pg.wait_for_timeout(150)
     def toasts(): return pg.evaluate("() => [...document.querySelectorAll('#toasts .toast')].map(t => t.innerText).join(' | ')")
-    def tab():
-        pg.evaluate("() => { go('corr'); UI.tab.corr = 'mail'; render(); }"); pg.wait_for_timeout(700)
+    def tab(k='maild'):
+        pg.evaluate("k => { go('corr'); UI.tab.corr = k; render(); }", k); pg.wait_for_timeout(700)
 
     # ---------- HR: only HR mail
     as_('u-hr'); tab()
     v = pg.inner_text('#view')
-    check('HR: "البريد الوارد" tab with the HR email only', 'البريد الوارد' in pg.inner_text('#view .tabs') and 'GOSI' in v and 'Aramco' not in v and 'HungerStation' not in v, v[:300])
-    check('tab badge counts unread mail to handle', '1' in pg.inner_text('#view .tabs [data-tab="mail"], #view .tabs button:has-text("البريد الوارد")'))
+    check('HR: "بريد الإدارة" tab with the HR email only, no "البريد العام"', 'بريد الإدارة' in pg.inner_text('#view .tabs') and 'البريد العام' not in pg.inner_text('#view .tabs') and 'GOSI' in v and 'Aramco' not in v and 'HungerStation' not in v, v[:300])
+    check('tab badge counts unread mail to handle', '1' in pg.inner_text('#view .tabs [data-tab="maild"]'))
     pg.click('tr[data-act=ibOpen][data-id="2"]'); pg.wait_for_timeout(500)
     m = pg.inner_text('#mform')
     check('open: from, mailbox, department, the email text in a safe frame', 'GOSI' in m and 'hr@oceanrise3pl.com' in m and 'الموارد البشرية' in m and pg.locator('iframe.ibbody').count() == 1 and pg.get_attribute('iframe.ibbody', 'sandbox') is not None)
@@ -59,11 +59,14 @@ with sync_playwright() as p:
     check('handled mail leaves "بانتظار المعالجة"', 'GOSI' not in pg.inner_text('#view .ibl') if pg.locator('#view .ibl').count() else True)
 
     # ---------- CEO: routes info@ mail
-    as_('u-ceo'); tab()
-    v = pg.inner_text('#view')
-    check('CEO sees all, info@ mail marked "بانتظار التحويل"', 'Aramco' in v and 'HungerStation' in v and 'بانتظار التحويل' in v, v[:400])
-    pg.click('.chipbtn[data-f=route]'); pg.wait_for_timeout(300)
-    check('"بانتظار التحويل" filter shows only info@ mail', 'Aramco' in pg.inner_text('#view .ibl') and 'HungerStation' not in pg.inner_text('#view .ibl'))
+    as_('u-ceo'); tab('mailg')
+    tb = pg.inner_text('#view .tabs')
+    check('CEO: both tabs "البريد العام" and "بريد الإدارة"', 'البريد العام' in tb and 'بريد الإدارة' in tb, tb)
+    v = pg.inner_text('#view .ibl')
+    check('"البريد العام" lists only info@ mail, marked "بانتظار التحويل"', 'Aramco' in v and 'HungerStation' not in v and 'GOSI' not in v and 'بانتظار التحويل' in v, v[:400])
+    tab('maild'); v = pg.inner_text('#view .ibl')
+    check('"بريد الإدارة" lists the departments\' mail, not info@', 'HungerStation' in v and 'Aramco' not in v, v[:400])
+    tab('mailg')
     pg.screenshot(path=os.path.join(OUT, '5-inbox-list.png'))
     pg.evaluate("() => { THEME = 'light'; applyShell(); }")
     pg.click('tr[data-act=ibOpen][data-id="1"]'); pg.wait_for_timeout(600)
@@ -78,6 +81,7 @@ with sync_playwright() as p:
     # ---------- Operations: gets the routed mail, replies with a letter
     as_('u-ops'); tab()
     v = pg.inner_text('#view')
+    check('Operations has no "البريد العام" tab', 'البريد العام' not in pg.inner_text('#view .tabs'))
     check('Operations now sees the routed Aramco mail and its own', 'Aramco' in v and 'HungerStation' in v and 'GOSI' not in v)
     pg.click('tr[data-act=ibOpen][data-id="1"]'); pg.wait_for_timeout(500)
     pg.click('[data-act=ibReply]'); pg.wait_for_timeout(700)

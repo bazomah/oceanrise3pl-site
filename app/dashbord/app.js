@@ -5701,6 +5701,16 @@ co.lg.approve|approved|اعتمد
 co.lg.send|sent|أرسل
 co.lg.email|emailed to|أرسل بالإيميل إلى
 ib.tab|Email inbox|البريد الوارد
+ib.tab.gen|General mail|البريد العام
+ib.tab.dept|Department mail|بريد الإدارة
+ib.gen.title|General mail|البريد العام
+ib.gen.desc|Mail to the company's general address, pulled every 5 minutes. The Executive office routes each one to the department that should handle it.|الإيميلات اللي توصل لإيميل الشركة العام، تنسحب كل 5 دقائق. الإدارة التنفيذية تحوّل كل إيميل للإدارة المختصة.
+ib.dept.title|Department mail|بريد الإدارة
+ib.dept.desc|Mail that reaches your department's mailbox, or that was routed to your department from the general mail.|الإيميلات اللي توصل لإيميل إدارتك، أو اللي حُوّلت لإدارتك من البريد العام.
+ib.new|New email has arrived|وصل بريد جديد
+ib.newGen|New email in the general mail (info@)|وصل بريد جديد في البريد العام (info@)
+ib.newDept|New email in your department's mail|وصل بريد جديد في بريد الإدارة
+ib.newT|Ocean Rise · New email|أوشن رايز · بريد جديد
 ib.title|Incoming email|البريد الوارد
 ib.desc|Mail that reaches the department mailboxes, pulled every 5 minutes. Mail to info@ waits for the Executive office to route it.|الإيميلات اللي توصل لإيميلات الإدارات، تنسحب كل 5 دقائق. بريد info@ ينتظر الإدارة التنفيذية تحوّله للإدارة المختصة.
 ib.f.todo|To handle|بانتظار المعالجة
@@ -5966,8 +5976,8 @@ function canCorr() {
   if (!CO.me && SRV.me && !SRV.me.must && !CO.meBusy && Date.now() - (CO.meTry || 0) > 30000) { CO.meTry = Date.now(); setTimeout(() => corrMeLoad(true), 0); }
   const m = CO.me; return !!m && m.ok && (m.ceo || coMyDepts().length > 0 || m.refs);
 }
-const coCount = () => { const c = (CO.me || {}).counts || {}; return (c.inbox || 0) + (c.refs || 0) + (c.pending || 0) + (c.overdue || 0); };
-function coReset() { Object.assign(IB, { items: [], loaded: false, busy: false, err: false, at: 0, f: 'todo', open: null }); Object.assign(CO, { me: null, meAt: 0, meTry: 0, items: [], refs: [], rcpts: [], loaded: false, err: false, at: 0, people: null, admin: null, dele: null, sign: null, report: null, lastIn: null }); CO.who = CUR; delete UI.tab.corr; UI.flt.coMine = ''; }
+const coCount = () => { const c = (CO.me || {}).counts || {}; return (c.inbox || 0) + (c.refs || 0) + (c.pending || 0) + (c.overdue || 0) + ibUnseen(); };
+function coReset() { Object.assign(IB, { items: [], loaded: false, busy: false, err: false, at: 0, f: 'todo', open: null, last: null, lastN: null }); Object.assign(CO, { me: null, meAt: 0, meTry: 0, items: [], refs: [], rcpts: [], loaded: false, err: false, at: 0, people: null, admin: null, dele: null, sign: null, report: null, lastIn: null }); CO.who = CUR; delete UI.tab.corr; UI.flt.coMine = ''; }
 async function corrMeLoad(force) {
   if (!SRV.on || COURIER || !sb || CO.meBusy) return;
   if (!force && CO.meAt && Date.now() - CO.meAt < 20000) return;
@@ -5981,6 +5991,7 @@ async function corrMeLoad(force) {
       const c = CO.me.counts || {}, nin = (c.inbox || 0) + (c.refs || 0);
       if (inBefore !== null && nin > inBefore) toast(t('co.newInToast'), 'warn');
       CO.lastIn = nin;
+      ibNewMail(CO.me.mail);
       if (was !== canCorr() || before !== coCount()) applyShell();
     }
   } catch (e) {}
@@ -6038,7 +6049,9 @@ function coTabs() {
   if (my.length || m.refs) tabs.push(['inbox', t('co.tab.inbox'), (c.inbox || 0) + (c.refs || 0) || undefined]);
   if (my.length) tabs.push(['mine', t('co.tab.mine'), c.pending || undefined]);
   tabs.push(['all', t('co.tab.all')]);
-  if (m.ceo || my.length) tabs.push(['mail', t('ib.tab'), ibCount() || undefined]);
+  // email is split in two: the general mailbox (info@, routed by the Executive office) and the departments' own mailboxes
+  if (ibRouter()) tabs.push(['mailg', t('ib.tab.gen'), ibCount('gen') || undefined]);
+  if (m.ceo || my.length) tabs.push(['maild', t('ib.tab.dept'), ibCount('dept') || undefined]);
   if (m.ceo) tabs.push(['report', t('co.tab.report')]);
   if (m.ceo || (m.depts || []).length) tabs.push(['settings', t('co.tab.settings')]);
   return tabs;
@@ -6049,7 +6062,9 @@ function pgCorr() {
   if ((!CO.loaded || (!CO.err && Date.now() - CO.at > 60000)) && !CO.busy && !CED) setTimeout(corrLoad, 0);
   if ((!IB.loaded || Date.now() - IB.at > 60000) && !IB.busy) setTimeout(ibLoad, 0);
   const m = CO.me, my = coMyDepts(), tabs = coTabs();
-  let tab = UI.tab.corr; if (!tabs.some(x => x[0] === tab)) tab = UI.tab.corr = tabs[0][0];
+  let tab = UI.tab.corr; if (tab === 'mail') tab = ibRouter() ? 'mailg' : 'maild';
+  if (!tabs.some(x => x[0] === tab)) tab = tabs[0][0];
+  UI.tab.corr = tab;
   const acts = my.length ? btn('coNew', t('co.newInt'), { icon: 'plus', data: { k: 'int' } }) + btn('coNew', t('co.newOut'), { cls: 'pri', icon: 'plus', data: { k: 'out' } }) : '';
   const notes = [
     ...(m.dele || []).map(d => `<div class="note info">${ic('users')}<div>${esc(t('co.dele', { d: coDept(d.dept), e: fmtDate(d.ends) }))}</div></div>`),
@@ -6061,7 +6076,8 @@ function pgCorr() {
   else if (tab === 'inbox') body = coInboxHTML();
   else if (tab === 'mine') body = coMineHTML();
   else if (tab === 'all') body = coAllHTML();
-  else if (tab === 'mail') body = ibHTML();
+  else if (tab === 'mailg') body = ibHTML('gen');
+  else if (tab === 'maild') body = ibHTML('dept');
   else if (tab === 'report') body = coReportHTML();
   else if (tab === 'settings') body = coSettingsHTML();
   return `<div class="pg">${phead(t('page.corr'), t('co.desc'), acts)}${notes}${tabsBar('corr', tabs)}${body}</div>`;
@@ -6438,7 +6454,20 @@ async function coPrintRow(o) {
   printHTML(coPrintHTML(o.row, { parentNo: o.parent ? o.parent.number : '', attCount: (o.atts || []).length, signImg: sg, stampImg: st, ceoSignImg: cs }));
 }
 /* ---------- incoming email (البريد الوارد): pulled from the department mailboxes every 5 minutes ---------- */
-const IB = { items: [], loaded: false, busy: false, err: false, at: 0, f: 'todo' };
+const IB = { items: [], loaded: false, busy: false, err: false, at: 0, f: 'todo', last: null };
+// new email: corr_me gives the newest email id this user can see; when it grows, say so and refresh the list
+function ibNewMail(ml) {
+  if (!ml) return;
+  const was = IB.last, prev = IB.lastN || { gen: 0, dept: 0 };
+  IB.last = ml.last || 0; IB.lastN = { gen: ibRouter() ? ml.gen || 0 : 0, dept: ml.dept || 0 };
+  if (was === null || !(IB.last > was)) return;
+  const gen = IB.lastN.gen > prev.gen, dept = IB.lastN.dept > prev.dept;
+  if (!gen && !dept) return;   // newer email that is already handled or opened: nothing to tell
+  const msg = t(gen && !dept ? 'ib.newGen' : dept && !gen ? 'ib.newDept' : 'ib.new');
+  toast(msg, 'warn');
+  try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification(t('ib.newT'), { body: msg, tag: 'or-mail' }); } catch (e) {}
+  if (IB.loaded) ibLoad();
+}
 async function ibLoad() {
   IB.busy = true;
   try { const r = await sb.rpc('corr_inbox_list'); if (r.error) throw r.error; IB.items = r.data || []; IB.err = false; }
@@ -6448,15 +6477,20 @@ async function ibLoad() {
 }
 const ibRouter = () => { const m = CO.me || {}; return !!m.ceo || coMyDepts().includes('exec'); };
 const ibTodo = x => x.status === 'new' && (x.dept ? true : ibRouter());
-const ibCount = () => IB.items.filter(x => ibTodo(x) && !x.seen).length;
+const ibIn = (x, scope) => !scope || (scope === 'gen' ? !x.dept : !!x.dept);
+const ibCount = scope => IB.items.filter(x => ibIn(x, scope) && ibTodo(x) && !x.seen).length;
+// unopened new email for the badge, from corr_me (v40) so it is known before the mail tab is opened
+const ibUnseen = () => { const ml = (CO.me || {}).mail; if (!ml) return IB.loaded ? ibCount() : 0; return (ibRouter() ? ml.gen || 0 : 0) + (ml.dept || 0); };
 const ibWho = x => x.from_name && x.from_name !== x.from_email ? x.from_name : x.from_email;
-function ibHTML() {
+function ibHTML(scope) {
   if (!IB.loaded) return card(`<p class="mut" style="padding:14px 4px">${esc(t('co.loading'))}</p>`);
   if (IB.err) return `<div class="note warn">${ic('alert')}<div>${esc(t('co.loadFail'))} ${btn('ibReload', t('co.retry'), { cls: 'sm', icon: 'refresh' })}</div></div>`;
   const F = { todo: ibTodo, route: x => !x.dept, done: x => x.status === 'done', all: () => true };
-  const counts = Object.fromEntries(Object.keys(F).map(k => [k, IB.items.filter(F[k]).length]));
-  const rows = IB.items.filter(F[IB.f] || F.todo);
-  const chips = ['todo', ...(ibRouter() ? ['route'] : []), 'done', 'all'].map(k => `<button type="button" class="chipbtn ${IB.f === k ? 'on' : ''}" data-act="ibF" data-f="${k}">${esc(t('ib.f.' + k))} <span class="mut">${counts[k]}</span></button>`).join('');
+  const mine = IB.items.filter(x => ibIn(x, scope));
+  const counts = Object.fromEntries(Object.keys(F).map(k => [k, mine.filter(F[k]).length]));
+  const f = IB.f === 'route' && scope ? 'todo' : IB.f;
+  const rows = mine.filter(F[f] || F.todo);
+  const chips = ['todo', ...(ibRouter() && !scope ? ['route'] : []), 'done', 'all'].map(k => `<button type="button" class="chipbtn ${f === k ? 'on' : ''}" data-act="ibF" data-f="${k}">${esc(t('ib.f.' + k))} <span class="mut">${counts[k]}</span></button>`).join('');
   const list = rows.length ? `<div class="tw"><table class="colist ibl"><thead><tr><th>${esc(t('ib.from'))}</th><th>${esc(t('ib.subject'))}</th><th>${esc(t('ib.to'))}</th><th>${esc(t('ib.date'))}</th><th>${esc(t('co.status'))}</th></tr></thead><tbody>${rows.map(x => `<tr class="corow ${x.seen ? '' : 'unseen'}" data-act="ibOpen" data-id="${x.id}">
       <td><b>${esc(ibWho(x))}</b><br><small class="mut" dir="ltr">${esc(x.from_email || '')}</small></td>
       <td><b>${esc(x.subject || t('ib.noSubject'))}</b>${x.files ? ` ${ic('paperclip')}` : ''}<br><small class="mut">${esc(String(x.summary || '').slice(0, 110))}</small></td>
@@ -6464,7 +6498,8 @@ function ibHTML() {
       <td><small>${esc(fmtDate(String(x.received_at).slice(0, 10)))} ${esc(new Date(x.received_at).toLocaleTimeString(LANG === 'ar' ? 'ar-SA' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' }))}</small></td>
       <td>${x.status === 'done' ? chip(t('ib.st.done'), 'ok') : !x.dept ? chip(t('ib.st.route'), 'warn') : chip(t('ib.st.new'), 'info')}</td></tr>`).join('')}</tbody></table></div>`
     : `<p class="mut empty" style="padding:18px 4px">${esc(t('ib.empty'))}</p>`;
-  return card(chead(t('ib.title'), t('ib.desc')) + `<div class="ibchips">${chips}${btn('ibReload', '', { cls: 'sm', icon: 'refresh', title: t('co.retry') })}</div>${list}`);
+  const head = scope === 'gen' ? chead(t('ib.gen.title'), t('ib.gen.desc')) : scope === 'dept' ? chead(t('ib.dept.title'), t('ib.dept.desc')) : chead(t('ib.title'), t('ib.desc'));
+  return card(head + `<div class="ibchips">${chips}${btn('ibReload', '', { cls: 'sm', icon: 'refresh', title: t('co.retry') })}</div>${list}`);
 }
 A_.ibReload = () => { IB.loaded = false; render(); ibLoad(); };
 A_.ibF = d => { IB.f = d.f; render(); };
@@ -6484,7 +6519,9 @@ A_.ibView = d => {
 A_.ibOpen = async d => {
   const r = await coRpc('corr_inbox_open', { p_id: Number(d.id) }); if (!r) return;
   const x = r.data;
-  const it = IB.items.find(y => y.id === x.id); if (it) it.seen = true;
+  const it = IB.items.find(y => y.id === x.id);
+  if (it && !it.seen && it.status === 'new') { const ml = (CO.me || {}).mail; if (ml) { const k = it.dept ? 'dept' : 'gen'; ml[k] = Math.max(0, (ml[k] || 0) - 1); } applyShell(); }
+  if (it) it.seen = true;
   const kv = (k, v) => (v ? `<div><span class="mut">${esc(k)}</span><b>${v}</b></div>` : '');
   IB.view = THEME === 'dark' ? 'dark' : 'light';
   const doc = ibDoc(x, IB.view === 'dark');

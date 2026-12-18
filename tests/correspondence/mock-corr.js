@@ -29,7 +29,10 @@
       refs: S.refs.some(f => f.to_user === me().id),
       counts: { inbox: S.rows.filter(c => c.kind === 'int' && ['sent', 'archived'].includes(c.status)).reduce((s, c) => s + targets(c).filter(d => my().includes(d) && !S.rcpt.some(r => r.corr_id === c.id && r.dept === d)).length, 0),
         refs: S.refs.filter(f => f.to_user === me().id && !f.response).length, pending: S.rows.filter(c => c.status === 'pending' && my().includes(c.dept)).length,
-        overdue: S.rows.filter(c => ['sent', 'archived'].includes(c.status) && c.due_date && c.due_date < today() && !c.replied_at && !c.superseded_by && (ceo() || my().includes(c.dept) || targets(c).some(d => my().includes(d)))).length } }),
+        overdue: S.rows.filter(c => ['sent', 'archived'].includes(c.status) && c.due_date && c.due_date < today() && !c.replied_at && !c.superseded_by && (ceo() || my().includes(c.dept) || targets(c).some(d => my().includes(d)))).length },
+      /* v40: unopened new email, general (info@) and departments, and the newest id */
+      ...(S.noMailMe ? {} : (() => { const can = x => ceo() || (x.dept ? my().includes(x.dept) : my().includes('exec')); const L = (S.inbox || []).filter(can), un = x => x.status === 'new' && !(x.seenBy || []).includes(me().id);
+        return { mail: { gen: L.filter(x => !x.dept && un(x)).length, dept: L.filter(x => x.dept && un(x)).length, last: L.reduce((m, x) => Math.max(m, x.id), 0) } }; })()) }),
     corr_people: () => ok(P.map(p => ({ id: p.id, name: p.name, role: p.role }))),
     /* v30: department mailboxes and outgoing letters by email */
     mail_boxes: () => ok((S.boxes || []).map(b => ({ ...b, can_link: ceo() || (b.dept !== 'general' && (S.members[b.dept] || []).includes(me().id)) }))),
