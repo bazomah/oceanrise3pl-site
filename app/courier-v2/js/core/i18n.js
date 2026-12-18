@@ -241,6 +241,9 @@ let LANG = 'ar';
 const phoneLang = () => { try { return String((navigator.languages && navigator.languages[0]) || navigator.language || 'ar').toLowerCase().startsWith('ar') ? 'ar' : 'en'; } catch (e) { return 'ar'; } };
 try { const saved = localStorage.getItem('or_cv2_lang'); LANG = saved === 'en' || saved === 'ar' ? saved : phoneLang(); } catch (e) { LANG = phoneLang(); }
 
+/* more strings from another file (the fleet pages) */
+export function extend(ar, en) { Object.assign(D.ar, ar); Object.assign(D.en, en); }
+
 export const lang = () => LANG;
 export function setLang(l) {
   LANG = l === 'en' ? 'en' : 'ar';

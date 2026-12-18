@@ -18,9 +18,16 @@ import * as Top3 from './pages/top3.js';
 import * as Hot from './pages/hot.js';
 import * as Ready from './pages/ready.js';
 import * as N from './core/native.js';
+import * as Fault from './pages/fault.js';
+import * as Tech from './pages/tech.js';
 
-const PAGES = { home: Home, shift: Shift, requests: Requests, inbox: Inbox, alerts: Alerts, top3: Top3, hot: Hot };
-const TABS = [['home', 'home', 'nav.home'], ['requests', 'file', 'nav.requests'], ['inbox', 'inbox', 'nav.inbox'], ['alerts', 'alert', 'nav.alerts']];
+const COURIER_PAGES = { home: Home, shift: Shift, requests: Requests, inbox: Inbox, alerts: Alerts, top3: Top3, hot: Hot };
+const COURIER_TABS = [['home', 'home', 'nav.home'], ['requests', 'file', 'nav.requests'], ['inbox', 'inbox', 'nav.inbox'], ['alerts', 'alert', 'nav.alerts']];
+/* the maintenance technician (role technician, employee number M-…) gets the fleet pages instead */
+const TECH_PAGES = { tasks: Tech.QueuePage, service: Tech.ServicePage, vehicles: Tech.VehiclesPage, inbox: Inbox };
+const TECH_TABS = [['tasks', 'wrench', 'nav.tasks'], ['service', 'file', 'nav.service'], ['vehicles', 'car', 'nav.vehicles'], ['inbox', 'inbox', 'nav.inbox']];
+let PAGES = COURIER_PAGES, TABS = COURIER_TABS, HOME = 'home';
+const isTech = () => !!S.me && S.me.role === 'technician';
 const root = () => $('#app');
 let mounted = null, authed = false, timers = [];
 let pendingNid = (() => { try { const v = new URLSearchParams(location.search).get('n'); return v && /^[0-9a-f-]{36}$/i.test(v) ? v : null; } catch (e) { return null; } })();
@@ -28,14 +35,14 @@ let pendingNid = (() => { try { const v = new URLSearchParams(location.search).g
 /* ---------- routing ---------- */
 function route() {
   const [p, q] = location.hash.replace(/^#\/?/, '').split('?');
-  return { page: PAGES[p] ? p : 'home', params: new URLSearchParams(q || '') };
+  return { page: PAGES[p] ? p : HOME, params: new URLSearchParams(q || '') };
 }
 function renderShell() {
   root().innerHTML = `<div id="view"></div><nav id="tabs" class="tabs" aria-label="${esc(t('app.name'))}"></nav>`;
 }
 function renderNav() {
   const nav = $('#tabs'); if (!nav) return;
-  const badge = { inbox: inboxUnread(), alerts: alertCount() };
+  const badge = isTech() ? { inbox: inboxUnread(), tasks: Tech.Q.items.filter(m => !m.tech || !m.tech.uid).length } : { inbox: inboxUnread(), alerts: alertCount() };
   nav.innerHTML = TABS.map(([p, i, l]) => {
     const on = S.page === p || (p === 'home' && (S.page === 'top3' || S.page === 'hot'));
     const n = badge[p] || 0;
@@ -80,7 +87,9 @@ async function enter() {
   let p;
   try { p = await api.profile(s.user.id); } catch (e) { showLogin(t('auth.offline')); return; }
   if (p.status !== 'active') { await api.signOut(); showLogin(t('auth.inactive')); return; }
-  if (p.role !== 'courier') { authed = false; root().innerHTML = Login.renderStaff(p.name || p.role); return; }
+  if (p.role !== 'courier' && p.role !== 'technician') { authed = false; root().innerHTML = Login.renderStaff(p.name || p.role); return; }
+  const tech = p.role === 'technician';
+  PAGES = tech ? TECH_PAGES : COURIER_PAGES; TABS = tech ? TECH_TABS : COURIER_TABS; HOME = tech ? 'tasks' : 'home';
   S.me = { uid: p.id, name: p.name || '', role: p.role, empId: p.emp_id || '', mustChange: !!p.must_change };
   if (S.me.mustChange) {
     root().innerHTML = Login.renderPw();
@@ -90,6 +99,16 @@ async function enter() {
   root().innerHTML = `<div class="boot"><img src="${CONFIG.base}icons/icon-192.png" alt="" width="72" height="72"><span class="mut">${esc(t('common.loading'))}</span></div>`;
   try { await loadAll(); } catch (e) { showLogin(t('auth.offline')); return; }
   authed = true;
+  if (tech) {
+    await Tech.loadQueue();
+    renderShell(); renderPage(true);
+    api.stamp().then(v => { S.stamp = v; });
+    Inbox.load().then(() => { softRender(); if (N.isApp) phoneNotify(); });
+    push.init().then(() => push.sync()).then(softRender);
+    startTimers();
+    if (pendingNid) { const n = pendingNid; pendingNid = null; try { history.replaceState(null, '', CONFIG.base + '#/inbox'); } catch (e) {} openNotification(n); }
+    return;
+  }
   renderShell(); renderPage(true);
   /* the rest arrives in the background */
   api.stamp().then(v => { S.stamp = v; });
@@ -105,7 +124,7 @@ async function logout() {
   authed = false; stopTimers(); loc.stop();
   await push.detach();
   await api.signOut();
-  reset(); showLogin();
+  reset(); Tech.Q.items = []; Tech.Q.loaded = false; Tech.Q.ready = null; showLogin();
 }
 
 /* ---------- background refresh: small and only when something changed ---------- */
@@ -115,14 +134,15 @@ function startTimers() {
     if (!authed || document.hidden || !online()) return;
     const st = await api.stamp(); if (st === null || st === S.stamp) return;
     S.stamp = st;
-    try { if (await loadAll()) softRender(); } catch (e) {}
+    try { const a = await loadAll(), b = isTech() ? await Tech.loadQueue() : false; if (a || b) softRender(); } catch (e) {}
   }, CONFIG.stampEveryMs));
   timers.push(setInterval(async () => {
     /* the Android app keeps running during a shift: new messages then show as a phone notification */
-    const bg = N.isApp && S.shift.current;
+    const bg = N.isApp && (S.shift.current || isTech());
     if (!authed || (document.hidden && !bg) || !online()) return;
     if (await Inbox.load()) { softRender(); if (N.isApp) phoneNotify(); }
   }, CONFIG.inboxEveryMs));
+  if (isTech()) return;   // no shift, location or hotspots for the technician
   timers.push(setInterval(async () => {
     if (!authed || document.hidden || !online()) return;
     await Promise.all([loadShift(), loadTop3()]); loc.sync(); softRender();
@@ -147,6 +167,7 @@ function phoneNotify() {
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !authed) return;
+  if (isTech()) { if (await Tech.loadQueue()) softRender(); if (await Inbox.load()) softRender(); return; }
   await loadShift(); loc.sync(); loc.wake(); softRender();
   if (S.shift.current) Hot.loadHot(false).then(c => c && softRender());
   if (await Inbox.load()) softRender();
@@ -167,9 +188,9 @@ function openNotification(nid) {
   if (location.hash !== '#/inbox') location.hash = '#/inbox';
   Inbox.load().then(() => { softRender(); if (S.inbox.items.some(i => i.id === nid)) Inbox.open(nid); });
 }
-const NEEDS_NET = new Set(['newReq', 'ackPay', 'ackSettle', 'ackReqSettle', 'clearOpen', 'sfConfirm', 'pushEnable', 'ntReadAll']);
+const NEEDS_NET = new Set(['newReq', 'ackPay', 'ackSettle', 'ackReqSettle', 'clearOpen', 'sfConfirm', 'pushEnable', 'ntReadAll', 'tkEnroute', 'tkArrived', 'tkInspect', 'tkFinish', 'svNew']);
 const ACTIONS = {
-  ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions, ...Ready.actions,
+  ...Login.actions, ...Requests.actions, ...Inbox.actions, ...Shift.actions, ...Ready.actions, ...Fault.actions, ...Tech.actions,
   logout: () => { closeSheet(true); logout(); },
   toDash: async () => { await api.signOut(); location.href = CONFIG.dashboard; },
   pushEnable: async () => { await push.enable(); softRender(); },

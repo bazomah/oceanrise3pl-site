@@ -61,8 +61,9 @@ function t(key, vars) {
 
 /* ---------- state ---------- */
 const PAGES = ['overview', 'people', 'fleet', 'ops', 'licenses', 'approvals', 'finance', 'reports', 'attendance', 'alerts', 'portal', 'users', 'settings'];
-const ROLES = ['ceo', 'hr_manager', 'hr_officer', 'gov_relations', 'ops_manager', 'ops_supervisor', 'fleet_manager', 'fleet_supervisor', 'finance_manager', 'accountant', 'cashier', 'employee', 'courier'];
-const FIELD_ROLES = ['employee', 'courier'];
+const ROLES = ['ceo', 'hr_manager', 'hr_officer', 'gov_relations', 'ops_manager', 'ops_supervisor', 'fleet_manager', 'fleet_supervisor', 'finance_manager', 'accountant', 'cashier', 'employee', 'courier', 'technician'];
+/* technician: maintenance technician (employee number M-…); works in the mobile app like the couriers */
+const FIELD_ROLES = ['employee', 'courier', 'technician'];
 const isField = u => FIELD_ROLES.includes((u || {}).role);
 const MANAGER_ROLES = ['hr_manager', 'ops_manager', 'fleet_manager', 'finance_manager'];
 const LEVELS = ['none', 'view', 'edit', 'approve', 'full'];
@@ -89,7 +90,8 @@ const seedPerms = () => ({
   accountant: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'edit', attendance: 'none', reports: 'edit', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
   cashier: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'view', finance: 'edit', attendance: 'none', reports: 'view', alerts: 'none', portal: 'edit', users: 'none', settings: 'none' },
   employee: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'edit', finance: 'none', attendance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
-  courier: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', attendance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' }
+  courier: { overview: 'none', people: 'none', fleet: 'none', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', attendance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' },
+  technician: { overview: 'none', people: 'none', fleet: 'view', ops: 'none', licenses: 'none', approvals: 'none', finance: 'none', attendance: 'none', reports: 'none', alerts: 'view', portal: 'edit', users: 'none', settings: 'none' }
 });
 const defaults = () => ({
   employees: [], vehicles: [], licenses: [], requests: [], maint: [], ops: null, target: 300, rates: { order: 8, km: 1.15, vat: 15 },
@@ -777,10 +779,11 @@ emp.nat.non|Non-Saudi|غير سعودي
 emp.kind|Employee type|نوع الموظف
 emp.kind.courier|Courier — number starts with C|مندوب — رقمه يبدأ بـ C
 emp.kind.staff|Office employee — number starts with E|موظف إداري — رقمه يبدأ بـ E
+emp.kind.technician|Maintenance technician — number starts with M|فني صيانة — رقمه يبدأ بـ M
 emp.kindH|The employee number is also the sign-in username.|رقم الموظف هو نفسه اسم المستخدم لتسجيل الدخول.
 `);
 /* courier or office employee: couriers' numbers (and sign-in usernames) start with C, office staff with E */
-const empKind = e => (e.kind || (/^C-/i.test(e.id || '') || DB.users.some(u => u.empId === e.id && u.role === 'courier') ? 'courier' : 'staff'));
+const empKind = e => (e.kind || (/^C-/i.test(e.id || '') || DB.users.some(u => u.empId === e.id && u.role === 'courier') ? 'courier' : /^M-/i.test(e.id || '') || DB.users.some(u => u.empId === e.id && u.role === 'technician') ? 'technician' : 'staff'));
 const isSaudi = e => (e || {}).nationality === 'sa';
 function empForm(id) {
   const e = id ? emp(id) : {};
@@ -789,7 +792,7 @@ function empForm(id) {
     { id: 'name', label: t('emp.name'), req: true, value: e.name, wide: true },
     { id: 'nameEn', label: t('emp.nameEn'), value: e.nameEn, wide: true, hint: t('emp.nameEnH') },
     { id: 'nationality', label: t('emp.nat'), type: 'select', req: true, opts: [['non', t('emp.nat.non')], ['sa', t('emp.nat.sa')]], value: e.nationality || 'non' },
-    ...(id ? [] : [{ id: 'kind', label: t('emp.kind'), type: 'select', req: true, opts: [['courier', t('emp.kind.courier')], ['staff', t('emp.kind.staff')]], value: 'courier', hint: t('emp.kindH') }]),
+    ...(id ? [] : [{ id: 'kind', label: t('emp.kind'), type: 'select', req: true, opts: [['courier', t('emp.kind.courier')], ['technician', t('emp.kind.technician')], ['staff', t('emp.kind.staff')]], value: 'courier', hint: t('emp.kindH') }]),
     { id: 'phone', label: t('emp.phone'), type: 'tel', value: e.phone, ph: '05XXXXXXXX' }, { id: 'email', label: t('emp.email'), type: 'email', value: e.email },
     { section: t('emp.secWork'), desc: t('emp.secWorkD'), icon: 'clipboard', tone: 't-bl' },
     { id: 'job', label: t('emp.job'), value: e.job }, { id: 'dept', label: t('emp.dept'), type: 'select', opts: opts(DEPTS, 'dept.'), value: e.dept || 'operations' },
@@ -815,7 +818,7 @@ function empForm(id) {
       const kindNow = () => ($('#f-kind') ? $('#f-kind').value : empKind(e));
       const riderRow = $('#f-rider').closest('.fld');
       const kindApply = () => { riderRow.hidden = kindNow() !== 'courier'; };
-      if ($('#f-kind')) $('#f-kind').addEventListener('change', () => { if ($('#f-kind').value === 'courier') $('#f-dept').value = 'operations'; kindApply(); });
+      if ($('#f-kind')) $('#f-kind').addEventListener('change', () => { if ($('#f-kind').value === 'courier') $('#f-dept').value = 'operations'; if ($('#f-kind').value === 'technician') $('#f-dept').value = DEPTS.includes('fleet') ? 'fleet' : $('#f-dept').value; kindApply(); });
       kindApply();
     },
     onSubmit: v => {
@@ -824,7 +827,7 @@ function empForm(id) {
       const kind = id ? empKind(e) : v.kind;
       if (kind !== 'courier') v.rider = '';
       if (id) Object.assign(e, v, { kind, annual: Number(v.annual || 21) });
-      else { var ne = { ...v, id: kind === 'courier' ? nextId('empc', 'C-') : nextId('emp', 'E-'), kind, annual: Number(v.annual || 21), vehicleId: '' }; DB.employees.push(ne); }
+      else { var ne = { ...v, id: kind === 'courier' ? nextId('empc', 'C-') : kind === 'technician' ? nextId('empm', 'M-') : nextId('emp', 'E-'), kind, annual: Number(v.annual || 21), vehicleId: '' }; DB.employees.push(ne); }
       save(); toast(t(id ? 'toast.saved' : 'toast.added')); render();
       if (!id && SRV.on) provisionEmployee(ne);
     }
@@ -1026,17 +1029,18 @@ A_.maintDetail = d => {
   const m = maintOf(d.id); if (!m) return;
   const v = veh(m.vehicleId) || {}, staff = !isField(user());
   const kv = [[t('veh.vehicle'), `${v.type || ''} ${v.plate || m.plate || '—'}`.trim()], [t('mnt.priority'), t('pr.' + m.priority)], [t('req.status'), t('mst.' + m.status)], [t('mnt.by'), m.by || '—'], [t('req.date'), fmtDate(m.opened)]];
-  if (m.assignedName || m.technician) kv.push([t('mnt.assigned'), [m.assignedName, m.technician].filter(Boolean).join(' · ')]);
+  if (m.assignedName || m.technician) kv.push([t('mnt.assigned'), [...new Set([m.assignedName, m.technician].filter(Boolean))].join(' · ')]);
   if (m.accepted) kv.push([t('mnt.acceptedOn'), fmtDate(m.accepted)]);
   if (m.vendor) kv.push([t('mnt.vendor'), m.vendor]);
   if (m.cost) kv.push([t('mnt.cost'), SAR(m.cost)]);
   if (m.purchased) kv.push([t('mnt.purchasedOn'), fmtDate(m.purchased)]);
   if (m.closed) kv.push([t('mnt.closedOn'), fmtDate(m.closed)]);
   if (m.note) kv.push([t('req.note'), m.note]);
+  kv.push(...mFleetKV(m));
   const inv = m.invoice;
   openModal({
     title: `${t('mnt.details')} ${m.id}`, desc: m.issue, size: 'lg', noSubmit: true, cancel: t('act.close'),
-    body: kv.map(([k, val]) => `<div class="kv"><span>${esc(k)}</span><b>${esc(val)}</b></div>`).join('') +
+    body: kv.map(([k, val]) => `<div class="kv"><span>${esc(k)}</span><b>${esc(val)}</b></div>`).join('') + mLocHTML(m) +
       ((m.files || []).length ? `<h4 style="margin:18px 0 2px">${esc(t('req.files'))}</h4>${filesHTML(m.files)}` : '') +
       (m.status === 'declined' ? '' : `<h4 style="margin:20px 0 4px">${esc(t('mnt.path'))}</h4>${maintSteps(m)}`) +
       (staff ? `<h4 style="margin:22px 0 0">${esc(t('mnt.linked'))}</h4>${linkedReqHTML(m, true)}` : '') +
@@ -1045,6 +1049,21 @@ A_.maintDetail = d => {
     extraFoot: btn('printMaint', t('print.form'), { icon: 'printer', data: { id: m.id } }) + (m.settle ? settleBtns(m) : '') + (canEdit('fleet') && ['open', 'purchased'].includes(m.status) ? btn('maintParts', t('mnt.partsReq'), { icon: 'package', data: { id: m.id } }) + btn('maintCustody', t('mnt.custodyReq'), { icon: 'wallet', data: { id: m.id } }) : '')
   });
 };
+/* reports from the mobile app (v38): kind, the technician's step and his inspection */
+const mStage = m => (m.status === 'closed' ? 'done' : m.stage || '');
+const mKindChips = m => (m.kind ? chip(t('mk.' + m.kind), m.kind === 'breakdown' ? 'bad' : 'info nodot') + (m.status !== 'declined' && mStage(m) ? chip(t('mstg.' + mStage(m)), mStage(m) === 'done' ? 'ok' : ['tow', 'part'].includes(mStage(m)) ? 'bad' : 'warn') : '') : '');
+function mFleetKV(m) {
+  const kv = [];
+  if (m.kind) kv.push([t('mnt.kind'), t('mk.' + m.kind)]);
+  if (m.cat) kv.push([t('mnt.cat'), t((m.kind === 'service' ? 'msv.' : 'mcat.') + m.cat)]);
+  if (m.stage) kv.push([t('mnt.stage'), t('mstg.' + mStage(m))]);
+  if (m.km) kv.push([t('mnt.km'), Number(m.km).toLocaleString('en-US')]);
+  const x = m.inspect;
+  if (x) { kv.push([t('mnt.fault'), t('mft.' + x.fault)], [t('mnt.action'), t('ma.' + x.action)]); if (x.part) kv.push([t('mnt.part'), x.part]); if (x.notes) kv.push([t('mnt.techNotes'), x.notes]); }
+  if (m.finish && m.finish.notes) kv.push([t('mstg.done'), m.finish.notes]);
+  return kv;
+}
+const mLocHTML = m => (m.loc && isFinite(m.loc.lat) ? `<div class="kv"><span>${esc(t('mnt.loc'))}</span><b><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.loc.lat + ',' + m.loc.lng)}" target="_blank" rel="noopener">${esc(t('mnt.map'))}</a></b></div>` : '');
 function maintCard(m) {
   const v = veh(m.vehicleId) || {}, ed = canEdit('fleet'), plate = v.plate || m.plate || '—';
   const tone = m.status === 'requested' ? 't-vi' : m.priority === 'high' ? 't-co' : m.priority === 'medium' ? 't-sa' : 't-gr';
@@ -1057,8 +1076,8 @@ function maintCard(m) {
   if (m.settle) acts.push(settleBtns(m));
   if (ed && ['open', 'purchased'].includes(m.status)) acts.push(btn('maintClose', t('mnt.close'), { cls: 'ok sm', icon: 'check', data: { id: m.id } }));
   const lr = linkedReqs(m), nf_ = (m.files || []).length;
-  const assigned = [m.assignedName, m.technician].filter(Boolean).join(' · ');
-  return `<div class="rq rqwide card glass spot"><span class="orb ${tone}">${ic('wrench')}</span><div><div style="display:flex;gap:9px;align-items:center;margin-bottom:6px;flex-wrap:wrap">${m.source === 'portal' ? chip(t('mnt.fromEmployee'), 'info nodot') : ''}${chip(t('pr.' + m.priority), m.priority === 'high' ? 'bad' : m.priority === 'medium' ? 'warn' : 'ok')}${m.status === 'declined' ? chip(t('mst.declined'), 'bad') : ''}${settleChip(m)}<span class="mut sm">${esc(m.id)}</span></div><h4>${esc(m.issue)}</h4><div class="meta"><span>${ic('truck')}${esc(v.type || '')} ${esc(plate)}</span>${m.source === 'portal' ? `<span>${ic('user')}${esc(m.by)}</span>` : ''}<span>${ic('calendar')}${esc(fmtDate(m.opened))}</span>${m.cost ? `<span>${esc(SAR(m.cost))}${m.vendor ? ' · ' + esc(m.vendor) : ''}</span>` : ''}${assigned ? `<span>${ic('user-check')}${esc(assigned)}</span>` : ''}${nf_ ? `<span>${ic('paperclip')}${nf_}</span>` : ''}</div>${m.status === 'declined' ? (m.note ? `<div class="mut sm" style="margin-top:8px">${esc(t('req.note'))}: ${esc(m.note)}</div>` : '') : maintSteps(m)}${lr.length ? `<div style="margin-top:6px">${linkedReqHTML(m, false)}</div>` : ''}${m.invoice && m.invoice.files && m.invoice.files.length ? `<div style="margin-top:8px"><span class="mut sm">${esc(t('mnt.invoice'))}${m.invoice.no ? ' · ' + esc(m.invoice.no) : ''}</span>${filesHTML(m.invoice.files)}</div>` : ''}</div><div class="ra">${acts.join('')}</div></div>`;
+  const assigned = [...new Set([m.assignedName, m.technician].filter(Boolean))].join(' · ');
+  return `<div class="rq rqwide card glass spot"><span class="orb ${tone}">${ic('wrench')}</span><div><div style="display:flex;gap:9px;align-items:center;margin-bottom:6px;flex-wrap:wrap">${m.source === 'portal' ? chip(t('mnt.fromEmployee'), 'info nodot') : ''}${mKindChips(m)}${chip(t('pr.' + m.priority), m.priority === 'high' ? 'bad' : m.priority === 'medium' ? 'warn' : 'ok')}${m.status === 'declined' ? chip(t('mst.declined'), 'bad') : ''}${settleChip(m)}<span class="mut sm">${esc(m.id)}</span></div><h4>${esc(m.issue)}</h4><div class="meta"><span>${ic('truck')}${esc(v.type || '')} ${esc(plate)}</span>${m.source === 'portal' || m.source === 'app' ? `<span>${ic('user')}${esc(m.by)}</span>` : ''}<span>${ic('calendar')}${esc(fmtDate(m.opened))}</span>${m.cost ? `<span>${esc(SAR(m.cost))}${m.vendor ? ' · ' + esc(m.vendor) : ''}</span>` : ''}${assigned ? `<span>${ic('user-check')}${esc(assigned)}</span>` : ''}${nf_ ? `<span>${ic('paperclip')}${nf_}</span>` : ''}</div>${m.status === 'declined' ? (m.note ? `<div class="mut sm" style="margin-top:8px">${esc(t('req.note'))}: ${esc(m.note)}</div>` : '') : maintSteps(m)}${lr.length ? `<div style="margin-top:6px">${linkedReqHTML(m, false)}</div>` : ''}${m.invoice && m.invoice.files && m.invoice.files.length ? `<div style="margin-top:8px"><span class="mut sm">${esc(t('mnt.invoice'))}${m.invoice.no ? ' · ' + esc(m.invoice.no) : ''}</span>${filesHTML(m.invoice.files)}</div>` : ''}</div><div class="ra">${acts.join('')}</div></div>`;
 }
 function pgFleet() {
   const tab = UI.tab.fleet || 'vehicles';
@@ -3229,7 +3248,7 @@ function adopt(db) { DB = db; SRV.dirty = false; snapshot(); }
 /* new record numbers are chosen in the browser; when two people save at once,
    take the next free number from the server and update every reference to it */
 const ID_FMT = { employees: ['emp', 'E-', 3], vehicles: ['veh', 'V-', 3], licenses: ['lic', 'L-', 3], requests: ['req', 'REQ-', 4], maint: ['mnt', 'M-', 3] };
-const ID_ALT = { employees: { 'C-': 'empc' } };   /* couriers: C-001, C-002 … with their own counter */
+const ID_ALT = { employees: { 'C-': 'empc', 'M-': 'empm' } };   /* couriers C-001 …, maintenance technicians M-001 …: each with its own counter */
 async function reId(k, rows) {
   const f = ID_FMT[k]; if (!f) return false;
   const r = await sb.from(k).select('id').range(0, 99999); if (r.error) return false;
@@ -3314,7 +3333,7 @@ async function enter() {
   const { data } = await sb.auth.getSession(); const uid = data.session.user.id;
   const pr = await sb.from('profiles').select('*').eq('id', uid).single();
   if (pr.error || pr.data.status !== 'active') { await sb.auth.signOut(); throw new Error('profile'); }
-  if (!COURIER && pr.data.role === 'courier') { SRV.leaving = true; try { await sb.auth.signOut(); } catch (e) {} location.replace('/app/courier-v2/'); return; }
+  if (!COURIER && (pr.data.role === 'courier' || pr.data.role === 'technician')) { SRV.leaving = true; try { await sb.auth.signOut(); } catch (e) {} location.replace('/app/courier-v2/'); return; }
   if (COURIER && pr.data.role !== 'courier') { SRV.me = null; staffInCourier(pr.data.name || t('role.' + pr.data.role)); return; }
   const me = userObj(pr.data); SRV.me = { userId: uid, must: me.mustChange }; SRV.stamp = null; CUR = uid;
   let db; if (me.mustChange) { db = defaults(); db.users = [me]; } else db = await fetchAll();
@@ -3429,7 +3448,7 @@ async function provisionEmployee(e) {
   save(); await flush();
   const ex = DB.users.find(x => x.empId === e.id);
   if (ex) return resetPassword(ex, `${e.name} · ${e.id}`);
-  await createAccount({ empId: e.id, name: e.name, email: e.email || '', role: empKind(e) === 'courier' ? 'courier' : 'employee' }, `${e.name} · ${e.id}`);
+  await createAccount({ empId: e.id, name: e.name, email: e.email || '', role: empKind(e) === 'courier' ? 'courier' : empKind(e) === 'technician' ? 'technician' : 'employee' }, `${e.name} · ${e.id}`);
 }
 async function resetPassword(u, who) {
   await flush();
@@ -4449,6 +4468,58 @@ role.ops_manager|Operations manager|مدير العمليات
 role.ops_supervisor|Operations supervisor|مشرف العمليات
 role.fleet_manager|Fleet manager|مدير الأسطول
 role.fleet_supervisor|Fleet supervisor|مشرف الأسطول
+role.technician|Maintenance technician|فني صيانة
+mk.breakdown|Breakdown on the road|تعطّل على الطريق
+mk.mechanical|Mechanical fault|عطل ميكانيكي
+mk.service|General maintenance|صيانة عامة
+mk.accident|Accident|حادث
+mstg.new|Waiting for the technician|بانتظار الفني
+mstg.enroute|Technician on the way|الفني في الطريق
+mstg.arrived|Technician on site|الفني في الموقع
+mstg.tow|Needs towing|تحتاج إلى سحب
+mstg.part|Waiting for a part|بانتظار قطعة غيار
+mstg.work|In the workshop|في الورشة
+mstg.done|Repaired|تم الإصلاح
+mnt.kind|Kind|النوع
+mnt.cat|Type|النوع الفرعي
+mnt.stage|Technician step|مرحلة الفني
+mnt.fault|Fault found|العطل
+mnt.action|Action|الإجراء
+mnt.part|Part needed|القطعة المطلوبة
+mnt.techNotes|Technician notes|ملاحظات الفني
+mnt.loc|Report location|موقع البلاغ
+mnt.map|Open in maps|فتح في الخرائط
+mnt.km|Odometer (km)|العداد (كم)
+ma.fixed|Fixed on site|أُصلحت في الموقع
+ma.tow|Needs towing|تحتاج إلى سحب
+ma.part|Needs a spare part|تحتاج إلى قطعة غيار
+mft.engine|Engine|المحرك
+mft.battery|Battery|البطارية
+mft.tire|Tyres|الإطارات
+mft.electrical|Electrical|الكهرباء
+mft.brakes|Brakes|المكابح
+mft.cooling|Cooling|التبريد
+mft.transmission|Gearbox|ناقل الحركة
+mft.other|Other|غيره
+mcat.no_start|Does not start|لا تعمل
+mcat.battery|Battery|البطارية
+mcat.tire|Tyre|الإطار
+mcat.overheat|Overheating|ارتفاع الحرارة
+mcat.fuel|Out of fuel|نفاد الوقود
+mcat.engine|Engine|المحرك
+mcat.brakes|Brakes|المكابح
+mcat.ac|Air conditioning|التكييف
+mcat.electrical|Electrical|الكهرباء
+mcat.noise|Strange noise|صوت غير طبيعي
+mcat.leak|Oil or water leak|تسريب زيت أو ماء
+mcat.other|Other|أخرى
+msv.oil|Oil change|تغيير زيت
+msv.filter|Filter change|تغيير فلتر
+msv.oil_filter|Oil and filter|زيت وفلتر
+msv.tires|Tyres|إطارات
+msv.light|Light fault|عطل خفيف
+msv.medium|Medium fault|عطل متوسط
+msv.other|Other|أخرى
 role.finance_manager|Finance manager|مدير المالية
 role.accountant|Accountant|المحاسب
 role.cashier|Cashier|أمين الصندوق
