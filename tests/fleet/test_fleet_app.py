@@ -79,7 +79,7 @@ with sync_playwright() as p:
     # ---------- 1) courier: road breakdown with location and a photo ----------
     ctx, page, errs = new_page(b, COURIER)
     page.goto(BASE + '#/home'); wait_js(page, "!!document.querySelector('[data-act=newReq][data-type=maint]')")
-    check('courier: services tile now reads "report a fault"', 'الإبلاغ عن عطل' in page.inner_text('[data-act=newReq][data-type=maint]'))
+    check('courier: services tile now reads "report an accident or fault"', 'عطل' in page.inner_text('[data-act=newReq][data-type=maint]'))
     page.click('[data-act=newReq][data-type=maint]')
     wait_js(page, "!!document.querySelector('[data-act=faultKind]')")
     check('courier: two kinds offered (breakdown, mechanical)', page.locator('[data-act=faultKind]').count() == 2)

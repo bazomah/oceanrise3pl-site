@@ -8,6 +8,7 @@ import { $, esc, online } from '../core/util.js';
 import { ic, chip, empty, toast, openSheet, closeSheet, setBusy } from '../core/ui.js';
 import { kindOf, stageOf, stageLabel, stageTone, trackHTML, inspectRows, photosHTML } from './fault.js';
 import '../core/i18n-fleet.js';
+import { accRows, techTriage } from './accident.js';
 
 export const Q = { items: [], ready: null, loaded: false };
 
@@ -31,7 +32,7 @@ function card(m) {
   const when = m.reportedAt || m.opened;
   return `<button type="button" class="item tcard r${rankOf(m)}" data-act="tkOpen" data-id="${esc(m.id)}">
     <span class="item-ic ${rankOf(m) <= 2 ? 'y' : ''}">${ic(k === 'breakdown' || k === 'accident' ? 'alert' : 'wrench')}</span>
-    <span class="grow"><b class="t14" dir="auto">${esc((m.courier && m.courier.name) || m.by || '—')} · ${esc(m.cat ? t('cat.' + m.cat) : String(m.issue || '').slice(0, 40))}</b>
+    <span class="grow"><b class="t14" dir="auto">${esc((m.courier && m.courier.name) || m.by || '—')} · ${esc(k === 'accident' ? t('kind.accident') + (m.injury ? ' · ' + t('ac.injYes') : '') : m.cat ? t('cat.' + m.cat) : String(m.issue || '').slice(0, 40))}</b>
       <span class="mut t12" dir="auto">${esc([m.id, vehOf(m), when ? ago(when) : ''].filter(Boolean).join(' · '))}</span>
       ${otherTech(m) ? `<span class="t12 mut">${esc(t('tq.other'))}: ${esc(m.tech.name)}</span>` : ''}</span>
     ${mine(m) && s !== 'new' ? chip(t('tq.mine'), 'y') : ''}${chip(stageLabel(m), stageTone(m))}
@@ -62,17 +63,19 @@ function ticket(id) {
   const c = m.courier || { name: m.by, phone: '' };
   const rows = [kv(t('md.kind'), t('kind.' + k)), kv(t('rd.status'), stageLabel(m)), kv(t('tk.courier'), c.name || '—'), kv(t('tk.vehicle'), vehOf(m))];
   if (m.cat) rows.push(kv(t('tk.cat'), t('cat.' + m.cat)));
-  rows.push(kv(t('tk.desc'), m.issue || '—'));
+  rows.push(kv(t('tk.desc'), m.issue || m.desc || '—'));
+  const accExtra = k === 'accident' ? accRows(m) : '';
   const locBox = m.loc || m.live ? `<div class="stack8">
       ${m.loc ? `<a class="item" href="${esc(mapLink(m.loc))}" target="_blank" rel="noopener">${ic('pin')}<span class="grow"><b class="t14">${esc(t('tk.loc'))}</b><span class="mut t12">${esc(t('tk.map'))} · ${esc(ago(m.loc.at))}</span></span>${ic('chevron', 'flip')}</a>` : ''}
       ${m.live ? `<a class="item" href="${esc(mapLink(m.live))}" target="_blank" rel="noopener">${ic('pin')}<span class="grow"><b class="t14">${esc(t('tk.live'))}</b><span class="mut t12">${esc(t('tk.map'))} · ${esc(ago(m.live.at))}</span></span>${ic('chevron', 'flip')}</a>` : ''}</div>`
-    : k === 'breakdown' ? `<div class="note">${ic('pinOff')}<span>${esc(t('tk.noLoc'))}</span></div>` : '';
+    : k === 'breakdown' || k === 'accident' ? `<div class="note">${ic('pinOff')}<span>${esc(t('tk.noLoc'))}</span></div>` : '';
   const call = c.phone ? `<a class="btn sm" href="tel:${esc(String(c.phone).replace(/[^0-9+]/g, ''))}">${ic('bell')}${esc(t('tk.call'))}</a>` : '';
   let foot = '';
   const closed = m.status === 'closed' || m.status === 'declined';
   if (!closed && !otherTech(m)) {
     const b = (act, label, cls = 'yellow big') => `<button type="button" class="btn ${cls}" data-act="${act}" data-id="${esc(m.id)}">${esc(label)}</button>`;
-    if (s === 'new' && k === 'breakdown') foot = b('tkEnroute', t('tk.enroute'));
+    if (k === 'accident') foot = s === 'new' ? b('tkEnroute', t('tk.enroute')) : s === 'enroute' ? b('tkArrived', t('tk.arrived')) : s === 'arrived' ? b('tkTriage', t('ac.tri')) : '';
+    else if (s === 'new' && k === 'breakdown') foot = b('tkEnroute', t('tk.enroute'));
     else if (s === 'new') foot = b('tkInspect', t('tk.inspect')) + b('tkEnroute', t('tk.enroute'), 'ghost');
     else if (s === 'enroute') foot = b('tkArrived', t('tk.arrived'));
     else if (s === 'arrived' || (s === 'work' && !m.stage)) foot = b('tkInspect', t('tk.inspect'));
@@ -82,9 +85,10 @@ function ticket(id) {
     title: `${t('kind.' + k)} · ${m.id}`,
     body: `<div class="stack14">${otherTech(m) && !closed ? `<div class="note">${ic('info')}<span>${esc(t('tk.taken'))} (${esc(m.tech.name)})</span></div>` : ''}
       <div class="row between"><div class="grow"></div>${call}</div>
-      <div class="kvs">${rows.join('')}${inspectRows(m)}</div>${locBox}${photosHTML(m.files)}${trackHTML(m)}</div>`,
+      <div class="kvs">${rows.join('')}${accExtra}${inspectRows(m)}</div>${m.injury ? `<div class="note y">${ic('alert')}<span>${esc(t('ac.injYes'))}${m.injuryNote ? ' · ' + esc(m.injuryNote) : ''}</span></div>` : ''}${locBox}${photosHTML(k === 'accident' ? [...(m.photos || []), ...(m.extra || []), ...((m.tri && m.tri.photos) || [])] : m.files)}${trackHTML(m)}</div>`,
     foot,
-    onOpen: root => photo.fill(root)
+    onOpen: root => photo.fill(root),
+    onClose: () => window.dispatchEvent(new Event('cv2:render'))   // the list behind may have changed while it was open
   });
 }
 
@@ -104,7 +108,7 @@ function upsert(d) {
   const i = Q.items.findIndex(x => x.id === d.id);
   const keep = i >= 0 ? { courier: Q.items[i].courier, vehicle: Q.items[i].vehicle, live: Q.items[i].live } : {};
   const row = { ...d, ...keep };
-  if (d.status === 'closed' || d.status === 'declined') { if (i >= 0) Q.items.splice(i, 1); }
+  if (d.status === 'closed' || d.status === 'declined' || (d.kind === 'accident' && !['new', 'enroute', 'arrived'].includes(d.stage))) { if (i >= 0) Q.items.splice(i, 1); }
   else if (i >= 0) Q.items[i] = row; else Q.items.push(row);
   const j = S.maint.findIndex(x => x.id === d.id);
   if (j >= 0) S.maint[j] = d; else S.maint.unshift(d);
@@ -246,17 +250,20 @@ function vehicle(id) {
   openSheet({
     title: vehicleLabel(v), desc: v.id,
     body: `<div class="stack14">
-      ${ms.length ? `<div><h3 class="t14">${esc(t('vh.maint'))}</h3><div class="list">${ms.map(m => `<button type="button" class="item" data-act="tkOpen" data-id="${esc(m.id)}"><span class="grow"><b class="t13" dir="auto">${esc(String(m.issue || '').slice(0, 60))}</b><span class="mut t12">${esc(m.id)} · ${esc(fmtDate(m.opened))}</span></span>${chip(stageLabel(m), stageTone(m))}</button>`).join('')}</div></div>` : ''}
+      ${ms.length ? `<div><h3 class="t14">${esc(t('vh.maint'))}</h3><div class="list">${ms.map(m => `<button type="button" class="item" data-act="tkOpen" data-id="${esc(m.id)}"><span class="grow"><b class="t13" dir="auto">${esc(String(m.issue || (m.kind === 'accident' ? t('kind.accident') + ' · ' + (m.desc || '') : '')).slice(0, 60))}</b><span class="mut t12">${esc(m.id)} · ${esc(fmtDate(m.opened))}</span></span>${chip(stageLabel(m), stageTone(m))}</button>`).join('')}</div></div>` : ''}
       <div><h3 class="t14">${esc(t('vh.log'))}</h3>${log.length ? `<ol class="flow">${log.map(l => `<li class="done"><span class="dot"></span><span class="grow t13" dir="auto">${esc(l.text)}</span><span class="mut t12">${esc(fmtDate(l.date))}</span></li>`).join('')}</ol>` : `<p class="mut t13">—</p>`}</div></div>`,
     foot: `<button type="button" class="btn yellow big" data-act="svNew" data-v="${esc(v.id)}">${ic('plus')}${esc(t('sv.new'))}</button>`
   });
 }
 
+const isAcc = id => /^A-/.test(String(id)) || ((Q.items.find(x => x.id === id) || {}).kind === 'accident');
+
 export const actions = {
   tqRefresh: async () => { if (!online()) return; await loadQueue(); window.dispatchEvent(new Event('cv2:render')); },
   tkOpen: d => { closeSheet(true); ticket(d.id); },
-  tkEnroute: d => step(api.techEnroute, d.id, t('tk.enrouteOk')),
-  tkArrived: d => step(api.techArrived, d.id, t('tk.arrivedOk')),
+  tkEnroute: d => step(isAcc(d.id) ? api.accEnroute : api.techEnroute, d.id, t('tk.enrouteOk')),
+  tkArrived: d => step(isAcc(d.id) ? api.accArrived : api.techArrived, d.id, t('tk.arrivedOk')),
+  tkTriage: d => { const m = Q.items.find(x => x.id === d.id) || S.maint.find(x => x.id === d.id); if (!m) return; closeSheet(true); techTriage(m, r => { upsert(r); ticket(r.id); window.dispatchEvent(new Event('cv2:render')); }); },
   tkInspect: d => { closeSheet(true); inspect(d.id); },
   tkFinish: d => { closeSheet(true); finish(d.id); },
   svNew: d => { closeSheet(true); serviceNew(d.v || ''); },

@@ -8,6 +8,7 @@ import { t, fmtDate, fmtTime } from '../core/i18n.js';
 import { $, esc, today } from '../core/util.js';
 import { ic, chip, toast, openSheet, closeSheet, setBusy } from '../core/ui.js';
 import '../core/i18n-fleet.js';
+import { accidentDetail } from './accident.js';
 
 export const CATS = {
   breakdown: ['no_start', 'battery', 'tire', 'overheat', 'fuel', 'other'],
@@ -18,6 +19,7 @@ const MAX_PHOTOS = 4;
 /* ---------- how a report reads ---------- */
 export const kindOf = m => (['breakdown', 'mechanical', 'service', 'accident'].includes(m.kind) ? m.kind : 'old');
 export function stageOf(m) {
+  if (m.kind === 'accident') return m.status === 'closed' ? 'closed' : m.stage || 'new';
   if (m.status === 'closed') return 'done';
   if (m.status === 'declined') return 'declined';
   return m.stage || (m.status === 'requested' ? 'new' : 'work');
@@ -28,7 +30,7 @@ export function stageLabel(m) {
   if (kindOf(m) === 'old' && s !== 'done') return t('mst.' + m.status);
   return t('stg.' + s);
 }
-export const stageTone = m => { const s = stageOf(m); return s === 'done' ? 'ok' : s === 'declined' ? 'bad' : s === 'tow' || s === 'part' ? 'bad' : 'warn'; };
+export const stageTone = m => { const s = stageOf(m); return s === 'done' || s === 'closed' ? 'ok' : s === 'declined' ? 'bad' : s === 'tow' || s === 'part' ? 'bad' : 'warn'; };
 
 const kv = (k, v) => `<div class="kv"><span class="mut">${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`;
 const at = s => (s ? `${fmtDate(String(s).slice(0, 10))} · ${fmtTime(s)}` : '');
@@ -58,6 +60,7 @@ export const photosHTML = list => {
 
 /* the courier's own report */
 export function courierDetail(m) {
+  if (m.kind === 'accident') return accidentDetail(m.id);
   const rows = [kv(t('md.kind'), t('kind.' + kindOf(m))), kv(t('rd.status'), stageLabel(m)), kv(t('rd.date'), fmtDate(m.opened)),
     kv(t('f.vehicle'), m.plate || m.vehicleId || '—')];
   if (m.cat) rows.push(kv(t('flt.cat'), t('cat.' + m.cat)));
@@ -78,7 +81,8 @@ export function openFault(kind) {
   if (!kind) {
     openSheet({
       title: t('flt.title'), desc: t('flt.choose'),
-      body: `<div class="stack10">${['breakdown', 'mechanical'].map(k => `<button type="button" class="item big" data-act="faultKind" data-k="${k}">
+      body: `<div class="stack10"><button type="button" class="item big acc" data-act="newAccident">
+        <span class="item-ic y">${ic('alert')}</span><span class="grow"><b class="t15">${esc(t('flt.k.accident'))}</b><span class="mut t13">${esc(t('flt.k.accidentD'))}</span></span>${ic('chevron', 'flip')}</button>${['breakdown', 'mechanical'].map(k => `<button type="button" class="item big" data-act="faultKind" data-k="${k}">
         <span class="item-ic ${k === 'breakdown' ? 'y' : ''}">${ic(k === 'breakdown' ? 'alert' : 'wrench')}</span>
         <span class="grow"><b class="t15">${esc(t('flt.k.' + k))}</b><span class="mut t13">${esc(t('flt.k.' + k + 'D'))}</span></span>${ic('chevron', 'flip')}</button>`).join('')}</div>`
     });
