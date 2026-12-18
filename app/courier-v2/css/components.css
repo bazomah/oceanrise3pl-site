@@ -96,7 +96,7 @@ select.in { appearance: none; -webkit-appearance: none; }
 .sheet-foot { padding: 12px 20px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 
 /* bottom tabs */
-.tabs { position: fixed; bottom: 0; inset-inline: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px 10px calc(8px + var(--safe-b)); background: var(--bg); border-top: 1px solid var(--line); max-width: 560px; margin: 0 auto; }
+.tabs { position: fixed; bottom: 0; inset-inline: 0; z-index: 20; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 8px 10px calc(8px + var(--safe-b)); background: var(--bg); border-top: 1px solid var(--line); max-width: 560px; margin: 0 auto; }
 .tabs a { position: relative; min-height: 52px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .tabs a.on { background: var(--accent); color: var(--ink); font-weight: 700; }
 .tabs em { position: absolute; top: 4px; inset-inline-end: calc(50% - 22px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ink); color: #FFFFFF; font-size: 11px; font-style: normal; font-weight: 700; display: flex; align-items: center; justify-content: center; }

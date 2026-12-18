@@ -50,7 +50,7 @@ with sync_playwright() as p:
       out.ceoCanActOwn = canAct(n2);
       as('hr_manager'); out.hrCanAct2 = canAct(n2); advanceReq(n2.id, 'approve', ''); out.n2 = { status: n2.status, ded: !!n2.ded };
       // other types unchanged
-      out.leaveRoute = WF.leave.join(','); out.expenseRoute = WF.expense.join(',');
+      out.leaveRoute = wfRoute('leave', '', 0).join(','); out.expenseRoute = wfRoute('expense', '', 0).join(',');
       return out; }""")
     print(json.dumps(r, ensure_ascii=False)[:900])
     check('HR manager issues: HR step done, CEO step current', r['route1'] == 'hrx:done,ceo:current', r['route1'])
@@ -66,7 +66,7 @@ with sync_playwright() as p:
     check('printed notice in English', r['printEn'] and r['langRestored'])
     check('CEO issues: CEO step done, HR manager step current; CEO cannot pass it', r['route2'] == 'ceo:done,hrx:current' and r['ceoCanActOwn'] is False, r['route2'])
     check('HR manager approves the CEO-issued warning; no amount -> no deduction', r['hrCanAct2'] and r['n2']['status'] == 'approved' and not r['n2']['ded'])
-    check('other request routes unchanged', r['leaveRoute'] == 'hrm' and r['expenseRoute'] == 'ceo,fim')
+    check('other request routes (v41: expense goes to finance)', r['leaveRoute'] == 'hrm' and r['expenseRoute'] == 'fim')
     check('no script errors', not errs, ' | '.join(errs[:3]))
     b.close()
 srv.shutdown()

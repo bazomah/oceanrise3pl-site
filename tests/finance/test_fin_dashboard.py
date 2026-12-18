@@ -111,12 +111,12 @@ with sync_playwright() as p:
     check('no account: only the CEO confirms', r['ceo'] and not r['fin'] and not r['fleet'], json.dumps(r))
     # ---------- expense category, export tab, report, month close ----------
     r = pg.evaluate("""() => {
-      const o = {}; as('fleet_manager');
+      const o = {}; as('ops_manager');
       A_.newReq({ type: 'expense' }); o.catField = !!document.querySelector('#f-category'); o.catOpts = document.querySelectorAll('#f-category option').length; closeModal();
       const ex = addRequest({ type: 'expense', from: userName(user()), empId: '', dept: 'fleet', category: 'fuel', details: 'وقود الأسطول', amount: 250 });
       as('ceo'); advanceReq(ex.id, 'approve', ''); as('finance_manager'); if (ex.status !== 'approved') advanceReq(ex.id, 'approve', '');
       A_.finPay({ id: ex.id }); setv('method', 'cash'); setv('doc', 'voucher'); subm();
-      as('fleet_manager'); A_.ackPay({ id: ex.id }); subm();
+      as('ops_manager'); A_.ackPay({ id: ex.id }); subm();
       A_.reqDetail({ id: ex.id }); o.detailCat = (document.querySelector('.modal') || {}).innerText.includes('وقود'); closeModal();
       as('finance_manager'); UI.page = 'finance'; UI.tab.finance = 'export'; render(true);
       const v = document.querySelector('#view').textContent; o.exportTab = v.includes('الربط والتصدير') && v.includes(ADV) && v.includes(CUS) && v.includes(ex.id);

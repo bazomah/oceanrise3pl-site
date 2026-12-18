@@ -17,9 +17,9 @@ with sync_playwright() as p:
       if (!DB.employees.find(x => x.id === 'E-901')) DB.employees.push({ id: 'E-901', name: 'مندوب تجريبي', job: 'مندوب', dept: 'operations', annual: 21 });
       document.getElementById('loginRoot').innerHTML = ''; document.body.classList.add('authed'); LANG = 'ar'; render(); }""")
     # new notice from the form: the English reason is asked for and required
-    pg.evaluate("() => A_.newReq({ type: 'notice' })"); pg.wait_for_timeout(400)
+    pg.evaluate("() => A_.newReq({ type: 'notice', nkind: 'deduction' })"); pg.wait_for_timeout(400)
     check('the notice form has a required "reason in English" field', pg.locator('#f-detailsEn').is_visible() and 'السبب بالإنجليزي' in pg.inner_text('#modalRoot'))
-    pg.select_option('#f-subject', 'E-901'); pg.select_option('#f-nkind', 'deduction'); pg.fill('#f-deduct', '100'); pg.fill('#f-details', 'غياب عن الدوام')
+    pg.select_option('#f-subject', 'E-901'); pg.fill('#f-deduct', '100'); pg.fill('#f-details', 'غياب عن الدوام')
     pg.click('#modalRoot button[type="submit"]'); pg.wait_for_timeout(300)
     check('without the English reason the notice is not saved', pg.locator('#modalRoot .modal').count() > 0 and pg.locator('#f-detailsEn.err, #f-detailsEn[aria-invalid]').count() + (1 if 'اكتب السبب بالإنجليزي' in pg.inner_text('#modalRoot') else 0) > 0)
     pg.fill('#f-detailsEn', 'Absence from work'); pg.click('#modalRoot button[type="submit"]'); pg.wait_for_timeout(400)

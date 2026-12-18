@@ -30,7 +30,7 @@ const kv = rows => `<table class="nd-kv">${rows.map(([k, v]) => `<tr><th>${esc(k
 export function noticeDoc(r) {
   /* a notice that deducts from the salary is a deduction notice, whatever type was picked */
   const amt = Number(r.deduct) || 0;
-  const kind = r.noticeKind === 'deduction' || amt > 0 ? 'deduction' : 'warning';
+  const kind = r.noticeKind === 'violation' && !(amt > 0) ? 'violation' : r.noticeKind === 'deduction' || amt > 0 ? 'deduction' : 'warning';
   const e = S.emp && S.emp.id === r.empId ? S.emp : null;
   const ded = r.ded ? (r.ded.status === 'done' ? t('ded.done') + (r.ded.month ? ' · ' + r.ded.month : '') : t('ded.due')) : t('ded.waiting');
   const flow = (r.workflow || []).map((w, i) => `<tr><td>${i + 1}</td><td>${esc(t('wf.' + w.role))}</td><td dir="auto">${esc(trLabel(w.by) || '—')}</td><td>${esc(t('wfs.' + w.status))}</td><td>${esc(w.at ? fmtDate(w.at) : '—')}</td></tr>`).join('');
