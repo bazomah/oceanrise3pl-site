@@ -20,7 +20,7 @@ export function check() {
   const c = S.shift.current;
   if (shownFor === c.id) return;
   shownFor = c.id;
-  const rows = [['clock', 'hrs.r1'], ['wallet', 'hrs.r2'], ['bell', 'hrs.r3'], ['alert', 'hrs.r4']]
+  const rows = [['clock', 'hrs.r1'], ['wallet', 'hrs.r2'], ['alert', 'hrs.r4']]
     .map(([i, k]) => `<li>${ic(i)}<span>${esc(t(k))}</span></li>`).join('');
   openSheet({
     title: t('hrs.title'), desc: t('hrs.desc'), locked: true,

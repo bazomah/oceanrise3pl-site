@@ -1,15 +1,12 @@
+-- v40: courier acknowledgement and mail counts (the attendance cases are in scenario_att.sql). Everything rolls back.
 begin;
--- v40: courier working hours.
--- * When the courier starts a shift he is told that actual working hours are 8, followed by up to 3 optional hours
---   paid by productivity; his acknowledgement is kept on the shift (time and text version).
--- * Reminders during the shift: after 5 hours, take a break of at least half an hour (Labour Law, art. 101);
---   after 8 hours, the actual working hours are over and the next hours are optional. The 30-minute warning and the
---   automatic close at 11 hours stay as they were.
+-- v40: working hours.
+-- * Couriers: when the courier starts a shift he is told that actual working hours are 8, followed by up to 3 optional
+--   hours paid by productivity; his acknowledgement is kept on the shift (time and text version). The 30-minute warning
+--   and the automatic close at 11 hours stay as they were.
 
 alter table public.shifts add column if not exists ack_at timestamptz;
 alter table public.shifts add column if not exists ack_ver int;
-alter table public.shifts add column if not exists n5_at timestamptz;
-alter table public.shifts add column if not exists n8_at timestamptz;
 
 -- the courier acknowledges the hours notice for his running shift
 create or replace function public.courier_shift_ack(p_ver int)
@@ -23,65 +20,13 @@ end $f$;
 revoke all on function public.courier_shift_ack(int) from public, anon;
 grant execute on function public.courier_shift_ack(int) to authenticated;
 
-create or replace function public.shift_autoclose()
- returns integer language plpgsql security definer set search_path to 'public' as $function$
-declare s public.shifts; lp record; n integer := 0; st text; en text; lim interval := interval '11 hours'; warn interval := interval '10 hours 30 minutes';
-begin
-  -- v40: after 5 hours, a break of at least half an hour
-  for s in select * from public.shifts where status = 'active' and n5_at is null and started_at <= now() - interval '5 hours' and started_at > now() - interval '8 hours' for update skip locked loop
-    update public.shifts set n5_at = now() where id = s.id;
-    perform public.notify_users(array[s.user_id], 'shift_closed',
-      'حان وقت الاستراحة',
-      'مضت 5 ساعات على بدء مناوبتك. خذ استراحة لا تقل عن نصف ساعة للصلاة والطعام والراحة.',
-      'Time for a break',
-      'Your shift started 5 hours ago. Take a break of at least half an hour to pray, eat and rest.',
-      jsonb_build_object('key', 'shift_break:' || s.id, 'shift_id', s.id));
-  end loop;
-  -- v40: after 8 hours, the actual working hours are over; the next 3 hours are optional and paid by productivity
-  for s in select * from public.shifts where status = 'active' and n8_at is null and started_at <= now() - interval '8 hours' and started_at > now() - warn for update skip locked loop
-    update public.shifts set n8_at = now() where id = s.id;
-    perform public.notify_users(array[s.user_id], 'shift_closed',
-      'انتهت ساعات العمل الفعلية',
-      'أتممت 8 ساعات عمل فعلية. الساعات التالية حتى 3 ساعات اختيارية وتُحتسب بالإنتاجية، ولك أن تنهي المناوبة الآن.',
-      'Your actual working hours are done',
-      'You have completed 8 actual working hours. The next hours, up to 3, are optional and paid by productivity; you may end the shift now.',
-      jsonb_build_object('key', 'shift_8h:' || s.id, 'shift_id', s.id));
-  end loop;
-  -- 30 minutes before the limit: one reminder per shift to close it and photograph the vehicle
-  for s in select * from public.shifts where status = 'active' and warned_at is null and started_at <= now() - warn and started_at > now() - lim for update skip locked loop
-    update public.shifts set warned_at = now() where id = s.id;
-    en := to_char((s.started_at + lim) at time zone 'Asia/Riyadh', 'HH12:MI AM');
-    perform public.notify_users(array[s.user_id], 'shift_closed',
-      'باقي 30 دقيقة على نهاية مناوبتك',
-      format('باقي 30 دقيقة على نهاية مناوبتك (11 ساعة). أنهِ المناوبة وصوّر المركبة قبل الإقفال التلقائي الساعة %s.', replace(replace(en, 'AM', 'ص'), 'PM', 'م')),
-      '30 minutes left in your shift',
-      format('30 minutes left in your shift (11 hours). End the shift and photograph the vehicle before it closes automatically at %s.', en),
-      jsonb_build_object('key', 'shift_warn:' || s.id, 'shift_id', s.id));
-  end loop;
-  for s in select * from public.shifts where status = 'active' and started_at <= now() - lim order by started_at for update skip locked loop
-    select lat, lng, acc into lp from public.location_log where shift_id = s.id and at <= s.started_at + lim order by at desc limit 1;
-    update public.shifts set status = 'ended', ended_at = s.started_at + lim, auto_closed = true,
-           end_lat = lp.lat, end_lng = lp.lng, end_acc = lp.acc
-     where id = s.id;
-    update public.courier_locations set state = 'off', shift_id = null, updated_at = now() where user_id = s.user_id and shift_id = s.id;
-    st := to_char(s.started_at at time zone 'Asia/Riyadh', 'HH12:MI AM');
-    en := to_char((s.started_at + lim) at time zone 'Asia/Riyadh', 'HH12:MI AM');
-    perform public.notify_users(array[s.user_id], 'shift_closed',
-      'أُغلقت مناوبتك تلقائياً',
-      format('وصلت مناوبتك الحد الأعلى 11 ساعة فأُغلقت تلقائياً. البداية %s والنهاية %s.', replace(replace(st, 'AM', 'ص'), 'PM', 'م'), replace(replace(en, 'AM', 'ص'), 'PM', 'م')),
-      'Your shift was closed automatically',
-      format('Your shift reached the 11-hour limit and was closed automatically. Started %s, ended %s.', st, en),
-      jsonb_build_object('key', 'shift_closed:' || s.id, 'shift_id', s.id));
-    n := n + 1;
-  end loop;
-  return n;
-end $function$;
-
--- * Office employees: the system checks the employee out once 8 actual working hours are reached
---   (8 hours of work after the unpaid break, as att_compute counts them), whichever comes first with the end of the
---   schedule. Covers a check-in after the schedule ended, a rest day and an employee with no schedule, which were left
---   open before. The limit is the attendance setting max_work_min (480 by default). Punches stay immutable: the
---   automatic check-out is a new punch marked auto, and the employee's own check-out still replaces it.
+-- * Office employees: the system checks the employee out once he has been at work 8 hours (from his check-in, counting
+--   earlier check-ins of the same day), and never before the end of his schedule:
+--     on time 09:00 -> 17:00;  late 10:00 -> 18:00 (he completes his 8 hours);  early 08:00 -> 17:00 (end of schedule);
+--     check-in after the schedule ended, a rest day or no schedule -> 8 hours after the check-in.
+--   The limit is the attendance setting max_work_min (480 by default). Punches stay immutable: the automatic check-out is a
+--   new punch marked auto, and the employee's own check-out still replaces it. The employee gets a notice with the time;
+--   it reaches his phone or computer only if he turned on device notifications himself (see push_subscribe below).
 
 -- minutes between check-in and check-out already closed today, before the open check-in
 create or replace function public.att_closed_min(p_emp text, p_d date, p_before timestamptz)
@@ -95,7 +40,7 @@ revoke all on function public.att_closed_min(text, date, timestamptz) from publi
 
 create or replace function public.att_autoclose()
  returns integer language plpgsql security definer set search_path to 'public' as $function$
-declare x record; r jsonb; s_start timestamptz; s_end timestamptz; k int := 0; cap int; brk int; t_cap timestamptz; t_out timestamptz; why text;
+declare x record; r jsonb; s_start timestamptz; s_end timestamptz; k int := 0; cap int; t_out timestamptz; why text; tm text;
 begin
   cap := public.att_set_num('max_work_min', 480);
   for x in select distinct on (emp_id) * from public.att_punches where work_date >= public.att_today() - 2 order by emp_id, at desc, id desc loop
@@ -107,27 +52,52 @@ begin
       s_end := (x.work_date + (r->>'end')::time) at time zone 'Asia/Riyadh';
       if s_end <= s_start then s_end := s_end + interval '1 day'; end if;
     end if;
-    -- 8 hours of work: the unpaid break is not work, so presence may reach 8 hours plus the break
-    brk := case when r is not null and not coalesce((r->>'paid')::boolean, false) then coalesce((r->>'brk')::int, 0) else 0 end;
-    t_cap := x.at + make_interval(mins => greatest(0, cap + brk - public.att_closed_min(x.emp_id, x.work_date, x.at)));
-    -- the end of the schedule still closes a check-in made before it; a check-in after it runs to the 8-hour limit
-    if s_end is not null and x.at < s_end and s_end <= t_cap then t_out := s_end; why := 'schedule'; else t_out := t_cap; why := 'max_hours'; end if;
+    -- 8 hours at work today, then the end of the schedule if that is later
+    t_out := x.at + make_interval(mins => greatest(0, cap - public.att_closed_min(x.emp_id, x.work_date, x.at)));
+    why := 'max_hours';
+    if s_end is not null and x.at < s_end and s_end > t_out then t_out := s_end; why := 'schedule'; end if;
     continue when now() < t_out;
     insert into public.att_punches (emp_id, user_id, kind, at, work_date, loc, device, auto)
     values (x.emp_id, x.user_id, 'out', t_out, x.work_date, 'off', 'auto', true);
     perform public.att_compute(x.emp_id, x.work_date);
     perform public.att_log('auto_out', x.emp_id, x.work_date, jsonb_build_object('at', t_out, 'why', why));
-    if why = 'max_hours' and x.user_id is not null then
-      perform public.notify_users(array[x.user_id], 'notice',
-        'سُجّل انصرافك تلقائياً',
-        format('أكملت %s ساعات عمل فعلية، فسجّل النظام انصرافك تلقائياً الساعة %s.', cap / 60, replace(replace(to_char(t_out at time zone 'Asia/Riyadh', 'HH12:MI AM'), 'AM', 'ص'), 'PM', 'م')),
-        'You were checked out automatically',
-        format('You completed %s actual working hours, so the system checked you out at %s.', cap / 60, to_char(t_out at time zone 'Asia/Riyadh', 'HH12:MI AM')),
-        jsonb_build_object('key', 'att_max:' || x.emp_id || ':' || x.work_date));
-    end if;
+    tm := to_char(t_out at time zone 'Asia/Riyadh', 'HH12:MI AM');
+    perform public.notify_users(array[x.user_id], 'notice',
+      'سُجّل انصرافك تلقائياً',
+      case when why = 'schedule'
+        then format('انتهى دوامك ولم تسجّل انصرافك، فسجّله النظام تلقائياً الساعة %s.', replace(replace(tm, 'AM', 'ص'), 'PM', 'م'))
+        else format('أكملت %s ساعات عمل، فسجّل النظام انصرافك تلقائياً الساعة %s.', cap / 60, replace(replace(tm, 'AM', 'ص'), 'PM', 'م')) end,
+      'You were checked out automatically',
+      case when why = 'schedule'
+        then format('Your working day ended and you did not check out, so the system checked you out at %s.', tm)
+        else format('You completed %s working hours, so the system checked you out at %s.', cap / 60, tm) end,
+      jsonb_build_object('key', 'att_out:' || x.emp_id || ':' || x.work_date || ':' || extract(epoch from t_out)::bigint));
     k := k + 1;
   end loop;
   return k;
+end $function$;
+
+-- * Device notifications for every signed-in employee, not only couriers: the employee turns them on himself from
+--   "بوابتي" in the dashboard; nothing is sent to a device he did not turn on.
+create or replace function public.push_subscribe(p_endpoint text, p_p256dh text, p_auth text, p_ua text default null)
+ returns boolean language plpgsql security definer set search_path to 'public' as $function$
+declare uid uuid := auth.uid();
+begin
+  if uid is null or public.app_role() is null then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if p_endpoint !~ '^https://' or char_length(p_endpoint) > 1000
+     or p_p256dh !~ '^[A-Za-z0-9_-]{80,100}$' or p_auth !~ '^[A-Za-z0-9_-]{16,30}$' then
+    raise exception 'invalid subscription' using errcode = '22023';
+  end if;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+  values (uid, p_endpoint, p_p256dh, p_auth, left(p_ua, 300))
+  on conflict (endpoint) do update
+    set user_id = uid, p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent,
+        status = 'active', fail_count = 0, last_error = null, updated_at = now();
+  delete from public.push_subscriptions
+   where user_id = uid and id in (select id from public.push_subscriptions where user_id = uid order by updated_at desc offset 10);
+  return true;
 end $function$;
 
 -- * Correspondence: email that is new and not yet opened, counted apart for the general mailbox (info@) and the
@@ -161,36 +131,14 @@ begin
   ) into res;
   return res;
 end $function$;
+
 do $t$
 declare sid uuid; s record; ok boolean; n int; dd record; me jsonb; me2 jsonb; nn int; pid bigint; out text := '';
   cu uuid := '42adb00d-7aa0-4533-a5ae-348894878471'; ceo uuid := '0f1fabb4-66da-45bb-a1be-ab16fc1296d8'; hr uuid := '9faa019c-498a-4867-8896-7f32f61e1561';
 begin
-  -- 1) courier shift: 5-hour break reminder
   insert into shifts (user_id, emp_id, vehicle_id, vehicle_label, status, started_at, start_lat, start_lng, is_test)
-  values (cu, 'E-001', 'V-T40', 'test', 'active', now() - interval '5 hours 10 minutes', 24.7, 46.7, true) returning id into sid;
-  perform shift_autoclose();
-  select * into s from shifts where id = sid;
-  out := out || format('n5=%s n8=%s warn=%s status=%s | ', s.n5_at is not null, s.n8_at is not null, s.warned_at is not null, s.status);
-  select count(*) into nn from notifications n join notification_recipients r on r.notification_id = n.id where r.user_id = cu and n.meta->>'key' = 'shift_break:' || sid;
-  out := out || 'breakNotif=' || nn || ' | ';
-  perform shift_autoclose();
-  select count(*) into nn from notifications n join notification_recipients r on r.notification_id = n.id where r.user_id = cu and n.meta->>'key' = 'shift_break:' || sid;
-  out := out || 'breakOnce=' || nn || ' | ';
-  -- 2) after 8 hours
-  update shifts set started_at = now() - interval '8 hours 5 minutes' where id = sid;
-  perform shift_autoclose();
-  select * into s from shifts where id = sid;
-  select count(*) into nn from notifications n join notification_recipients r on r.notification_id = n.id where r.user_id = cu and n.meta->>'key' = 'shift_8h:' || sid;
-  out := out || format('n8=%s 8hNotif=%s status=%s | ', s.n8_at is not null, nn, s.status);
-  -- 3) 10h35: warning, still active; 11h05: closed
-  update shifts set started_at = now() - interval '10 hours 35 minutes' where id = sid;
-  perform shift_autoclose(); select * into s from shifts where id = sid;
-  out := out || format('warn=%s status=%s | ', s.warned_at is not null, s.status);
-  update shifts set started_at = now() - interval '11 hours 5 minutes' where id = sid;
-  perform shift_autoclose(); select * into s from shifts where id = sid;
-  out := out || format('closed=%s auto=%s | ', s.status, s.auto_closed);
+  values (cu, 'E-001', 'V-T40', 'test', 'active', now(), 24.7, 46.7, true) returning id into sid;
   -- 4) acknowledgement: courier yes, other roles no
-  update shifts set status = 'active', ended_at = null, auto_closed = false, started_at = now() where id = sid;
   perform set_config('request.jwt.claims', json_build_object('sub', cu, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   ok := courier_shift_ack(1);
@@ -201,20 +149,6 @@ begin
   execute 'set local role authenticated';
   begin perform courier_shift_ack(1); out := out || 'hrAck=ALLOWED | '; exception when others then out := out || 'hrAck=denied | '; end;
   execute 'reset role';
-  -- 5) office employee: check-in on a rest day (today) 9h10 ago -> auto out at 8 working hours + 1h unpaid break
-  insert into att_punches (emp_id, user_id, kind, at, work_date, loc, device, auto)
-  values ('E-003', hr, 'in', now() - interval '9 hours 10 minutes', att_today(), 'office', 'test', false) returning id into pid;
-  n := att_autoclose();
-  select * into dd from att_days where emp_id = 'E-003' and d = att_today();
-  out := out || format('attClosed=%s worked=%s auto=%s open=%s outAfterIn=%s | ', n, dd.worked_min, dd.auto_out, dd.open,
-    (select round(extract(epoch from (select at from att_punches where emp_id='E-003' and kind='out' and auto and work_date=att_today() order by id desc limit 1) - (now() - interval '9 hours 10 minutes'))/60)));
-  select count(*) into nn from att_audit where emp_id = 'E-003' and action = 'auto_out' and (data->>'why') = 'max_hours';
-  out := out || 'log=' || nn || ' | ';
-  -- 6) check-in 3h ago: not closed yet
-  insert into att_punches (emp_id, user_id, kind, at, work_date, loc, device, auto)
-  values ('E-005', '828a15c4-9b23-4985-979d-82c94f1228f7', 'in', now() - interval '3 hours', att_today(), 'office', 'test', false);
-  n := att_autoclose();
-  out := out || 'short=' || n || ' | ';
   -- 7) mail counts: general and department
   perform set_config('request.jwt.claims', json_build_object('sub', ceo, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated'; me := corr_me(); execute 'reset role';

@@ -75,7 +75,7 @@ with sync_playwright() as p:
     check('notice shows as soon as the shift starts', len(rpcs(page, 'courier_shift_start')) == 1 and 'ساعات العمل في مناوبتك' in tx)
     check('says 8 actual hours only', 'ساعات العمل الفعلية ثماني ساعات فقط' in tx)
     check('says 3 optional hours paid by productivity', 'ثلاث ساعات عمل إضافية اختيارية' in tx and 'بالإنتاجية' in tx)
-    check('mentions the break and the 11-hour close', 'استراحة' in tx and '11 ساعة' in tx)
+    check('mentions the 11-hour close, no break reminder', '11 ساعة' in tx and 'استراحة' not in tx)
     check('locked: no close button', page.locator('#sheet [data-sheet-close]').count() == 0)
     page.click('#sheet .sheet-dim', position={'x': 20, 'y': 20}, force=True); page.wait_for_timeout(200)
     page.keyboard.press('Escape'); page.wait_for_timeout(200)

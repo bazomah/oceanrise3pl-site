@@ -4,6 +4,8 @@
    Never put the service_role / secret key here. */
 window.OR_CONFIG = {
   url: 'https://cvldaddhjgaaqkacdfpe.supabase.co',
+  /* public half of the Web Push key (safe to publish); the private half is kept only in Supabase */
+  vapidPublicKey: 'BM9N50e4-J7UnClGkuSBDTvQT2qTNBymTlm3KKLEAtqeQWlbCWzdSYh-nauV-xHf5atvw7b2CPyNAJBWSsU7r6w',
   anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN2bGRhZGRoamdhYXFrYWNkZnBlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1NTAwNzMsImV4cCI6MjExMTEyNjA3M30.fVPbGFXh0dMEAbhqP_OC3VHj_oJPVP8y35ZBCFKge3w'
 };
 var OR_CONFIG = window.OR_CONFIG;
@@ -1556,7 +1558,7 @@ function pgPortal() {
   const myM = DB.maint.filter(m => m.byUser === u.id).slice().reverse();
   const svc = [['calendar', 't-cy', 'svc.leave', 'newReq', 'leave'], ...(canFull('people') ? [['calendar-plus', 't-cy', 'svc.balance', 'newReq', 'balance']] : []), ['receipt', 't-sa', 'svc.advance', 'newReq', 'advance'], ['briefcase', 't-vi', 'svc.custody', 'newReq', 'custody'], ['file', 't-bl', 'svc.general', 'newReq', 'general'], ['wrench', 't-co', 'svc.maint', 'portalMaint', '']];
   return `<div class="pg">${phead(t('page.portal'), t('portal.desc'))}
-    ${COURIER ? pushCard(false) : ''}
+    ${COURIER ? pushCard(false) : dpCard()}
     ${card(chead(t('svc.title'), t('svc.sub')) + `<div class="qa">${svc.map(([i, tone, k, a, ty]) => `<button class="${tone}" data-act="${a}" data-type="${ty}"><span class="orb">${ic(i)}</span>${esc(t(k))}</button>`).join('')}</div>`)}
     <div class="grid split stag">
       ${card(`<div class="pc-top">${avatar(name)}<div><b style="font-size:20px">${esc(name)}</b><small>${esc(e ? (e.job || '') + ' · ' + e.id : t('role.' + u.role))}</small></div></div>${e ? Object.entries(DOC_KINDS).filter(([k, f]) => e[f]).map(([k, f]) => `<div class="kv"><span>${esc(t('doc.' + k))}${e[DOC_NO[k]] ? ` · ${esc(e[DOC_NO[k]])}` : ''}</span><b>${expChip(e[f])}</b></div>`).join('') + `<div class="kv"><span>${esc(t('emp.dept'))}</span><b>${esc(t('dept.' + e.dept))}</b></div>` : `<div class="note info" style="margin:6px 0 0">${ic('info')}<div>${esc(t('portal.noProfile'))}</div></div>`}`)}
@@ -1623,8 +1625,8 @@ function pgUsers() {
 
 /* ================= SETTINGS ================= */
 A_.theme = () => { THEME = THEME === 'dark' ? 'light' : 'dark'; setPref('theme', THEME); applyShell(); if (UI.page === 'settings') render(); };
-A_.lang = () => { LANG = LANG === 'en' ? 'ar' : 'en'; setPref('lang', LANG); render(true); };
-A_.setLang = d => { LANG = d.v; setPref('lang', LANG); render(true); };
+A_.lang = () => { LANG = LANG === 'en' ? 'ar' : 'en'; setPref('lang', LANG); dpLangSave(); render(true); };
+A_.setLang = d => { LANG = d.v; setPref('lang', LANG); dpLangSave(); render(true); };
 A_.setTheme = d => { THEME = d.v; setPref('theme', THEME); applyShell(); render(); };
 A_.exportJSON = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(DB, null, 1)], { type: 'application/json' })); a.download = `oceanrise-backup-${today()}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 600); toast(t('set.exported')); };
 A_.importJSON = () => $('#jsonfile')?.click();
@@ -3582,7 +3584,7 @@ async function enter() {
   let db; if (me.mustChange) { db = defaults(); db.users = [me]; } else db = await fetchAll();
   adopt(db); $('#loginRoot').innerHTML = ''; document.body.classList.add('authed');
   UI.page = firstPage(); render(true);
-  if (me.mustChange) pwModal(true); else { courierEntered(); zohoResult(); }
+  if (me.mustChange) pwModal(true); else { courierEntered(); zohoResult(); if (!COURIER) dpSync(); }
 }
 async function bootServer() {
   if (!sbConfig()) return false;
@@ -5420,6 +5422,55 @@ async function courierEntered() {
   if (PENDING_NID) { const n = PENDING_NID; PENDING_NID = null; try { history.replaceState(null, '', COURIER_BASE); } catch (e) {} openFromPush(n); }
 }
 
+/* ---------- device notifications for office staff (v40) ----------
+   Off until the employee turns them on himself in "بوابتي". Then notices addressed to him (for example: the system checked
+   you out automatically) also reach this computer or phone, even with the dashboard closed. */
+const DP_BASE = '/app/dashbord/';
+const DVN = { ready: false, busy: false, supported: false, perm: 'default', reg: null, sub: null };
+function dpLangSave() { try { if (window.caches) caches.open('or-dash-prefs').then(c => c.put('/__lang', new Response(LANG))).catch(() => {}); } catch (e) {} }
+async function dpRefresh() {
+  DVN.supported = !COURIER && pushSupported() && !!vapidKey();
+  if (DVN.supported) {
+    DVN.perm = Notification.permission;
+    try { DVN.reg = await navigator.serviceWorker.getRegistration(DP_BASE); DVN.sub = DVN.reg ? await DVN.reg.pushManager.getSubscription() : null; } catch (e) { DVN.reg = null; DVN.sub = null; }
+  }
+  DVN.ready = true;
+}
+const dpSave = async sub => { const j = sub.toJSON(); const r = await sb.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent.slice(0, 300) }); return !r.error; };
+/* after sign-in: a device that already has notifications on is moved to the account now signed in */
+async function dpSync() {
+  await dpRefresh(); dpLangSave();
+  if (!DVN.supported || DVN.perm !== 'granted' || !DVN.sub || !SRV.on || !SRV.me || SRV.me.must) return;
+  try { await dpSave(DVN.sub); } catch (e) {}
+}
+function dpCard() {
+  if (COURIER || !SRV.on || !sb) return '';
+  if (!DVN.ready) { setTimeout(() => dpRefresh().then(() => { if (UI.page === 'portal') render(); }), 0); return ''; }
+  const head = `<div style="flex:1"><b>${esc(t('dp.title'))}</b> `;
+  if (!DVN.supported) return `<div class="note info">${ic('bell')}${head}${esc(t('dp.unsupported'))}</div></div>`;
+  if (DVN.perm === 'granted' && DVN.sub) return `<div class="note" style="align-items:center">${ic('circle-check')}${head}${esc(t('dp.on'))}</div>${btn('dpOff', t('dp.turnOff'), { cls: 'sm ghost' })}</div>`;
+  if (DVN.perm === 'denied') return `<div class="note warn" style="align-items:center">${ic('bell')}${head}${esc(t('dp.denied'))}</div></div>`;
+  return `<div class="note info" style="align-items:center">${ic('bell')}${head}${esc(t('dp.off'))}</div>${btn('dpOn', t('dp.turnOn'), { cls: 'sm pri', icon: 'bell' })}</div>`;
+}
+A_.dpOn = async () => {
+  if (DVN.busy) return; DVN.busy = true;
+  try {
+    const p = await Notification.requestPermission(); DVN.perm = p;
+    if (p !== 'granted') { DVN.busy = false; render(); return; }
+    const reg = await navigator.serviceWorker.register(DP_BASE + 'sw.js', { scope: DP_BASE });
+    await navigator.serviceWorker.ready;
+    DVN.reg = reg;
+    DVN.sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(vapidKey()) }));
+    dpLangSave();
+    if (await dpSave(DVN.sub)) toast(t('dp.done')); else toast(t('dp.fail'), 'bad');
+  } catch (e) { toast(t('dp.fail'), 'bad'); }
+  DVN.busy = false; render();
+};
+A_.dpOff = () => confirmBox({ title: t('dp.turnOff'), text: t('dp.offD'), ok: t('dp.turnOff'), danger: false, onOk: async () => {
+  try { await dpRefresh(); if (DVN.sub) { const ep = DVN.sub.endpoint; await sb.rpc('push_unsubscribe', { p_endpoint: ep }); await DVN.sub.unsubscribe(); DVN.sub = null; } toast(t('dp.offDone'), 'warn'); } catch (e) { toast(t('dp.fail'), 'bad'); }
+  render();
+} });
+
 /* ================= dashboard: send notifications to couriers ================= */
 /* who may send: the existing Operations permission at "edit" or above (checked again on the server) */
 const canSendPush = () => SRV.on && canEdit('ops');
@@ -5701,6 +5752,17 @@ co.lg.approve|approved|اعتمد
 co.lg.send|sent|أرسل
 co.lg.email|emailed to|أرسل بالإيميل إلى
 ib.tab|Email inbox|البريد الوارد
+dp.title|Device notifications|إشعارات الجهاز
+dp.off|Turn them on to get notices addressed to you on this device, such as when the system checks you out automatically, even with the dashboard closed.|فعّلها ليوصلك على هذا الجهاز ما يخصك من إشعارات، مثل تسجيل انصرافك التلقائي، حتى لو كانت لوحة التحكم مقفلة.
+dp.on|On for this device. Notices addressed to you reach it even with the dashboard closed.|مفعّلة على هذا الجهاز، ويوصلك ما يخصك حتى لو كانت لوحة التحكم مقفلة.
+dp.denied|Blocked in this browser's settings. Allow notifications for this site from the browser settings, then come back.|محظورة من إعدادات المتصفح. اسمح بالإشعارات لهذا الموقع من إعدادات المتصفح ثم ارجع هنا.
+dp.unsupported|This browser cannot receive notifications. On iPhone, add the dashboard to the Home Screen first.|هذا المتصفح لا يستقبل الإشعارات. في الآيفون أضف لوحة التحكم إلى الشاشة الرئيسية أولاً.
+dp.turnOn|Turn on|تفعيل
+dp.turnOff|Turn off|إيقاف
+dp.offD|Notices will no longer reach this device. You can still see them in the dashboard.|ما راح توصل الإشعارات لهذا الجهاز بعد الآن، وتقدر تشوف حضورك في لوحة التحكم.
+dp.done|Device notifications are on|تم تفعيل إشعارات الجهاز
+dp.offDone|Device notifications are off on this device|تم إيقاف إشعارات الجهاز
+dp.fail|Could not change device notifications. Try again.|تعذّر تغيير إشعارات الجهاز، حاول مرة ثانية.
 ib.tab.gen|General mail|البريد العام
 ib.tab.dept|Department mail|بريد الإدارة
 ib.gen.title|General mail|البريد العام
