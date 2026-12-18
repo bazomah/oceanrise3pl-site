@@ -1207,6 +1207,33 @@ A_.accStep = async d => {
     } });
 };
 
+/* ---------- drivers' papers (fleet): driver card, residence permit and Ajeer contract of everyone who drives ---------- */
+const drvList = () => DB.employees.filter(e => empKind(e) === 'courier' || DB.vehicles.some(v => (v.drivers || []).some(d => d.active && d.empId === e.id)));
+const drvVeh = e => DB.vehicles.find(v => (v.drivers || []).some(d => d.active && d.empId === e.id)) || veh(e.vehicleId);
+const drvKinds = e => (isSaudi(e) ? ['driver'] : ['driver', 'iqama', 'ajeer']);
+function drvState(e) {
+  const ds = drvKinds(e).map(k => daysUntil(e[DOC_KINDS[k]]));
+  if (ds.some(d => d !== null && d < 0)) return 'expired';
+  if (ds.some(d => d === null)) return 'missing';
+  if (ds.some(d => d <= 30)) return 'soon';
+  return 'ok';
+}
+function driversTab() {
+  const all = drvList(), f = UI.flt.drvdocs || 'all', ed = canEdit('people') || canEdit('fleet');
+  const cnt = k => all.filter(e => k === 'all' || drvState(e) === k).length;
+  const rank = { expired: 0, missing: 1, soon: 2, ok: 3 };
+  const list = all.filter(e => (f === 'all' || drvState(e) === f) && matchQ('fleet', e.name, e.id, e.phone || '', e.driverNo || '', (drvVeh(e) || {}).plate || ''))
+    .sort((a, b) => rank[drvState(a)] - rank[drvState(b)] || Math.min(...drvKinds(a).map(k => daysUntil(a[DOC_KINDS[k]]) ?? 9e9)) - Math.min(...drvKinds(b).map(k => daysUntil(b[DOC_KINDS[k]]) ?? 9e9)));
+  const cell = (e, k) => {
+    if (!drvKinds(e).includes(k)) return `<td class="mut">${esc(t('drv.na'))}</td>`;
+    const no = e[DOC_NO[k]], dt = e[DOC_KINDS[k]];
+    return `<td><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">${dt ? expChip(dt) : chip(t('drv.missing'), 'bad')}<small class="mut">${esc(no || '—')}${dt ? ' · ' + esc(fmtDate(dt)) : ''}</small>${ed && dt ? btn('renewDoc', t('act.renew'), { cls: 'sm', icon: 'refresh', data: { id: e.id, k } }) : ''}</div></td>`;
+  };
+  const chips = ['all', 'expired', 'soon', 'missing', 'ok'].map(k => `<button class="${f === k ? 'on' : ''}" data-act="flt" data-page="drvdocs" data-v="${k}">${esc(t('drv.f.' + k))} · ${cnt(k)}</button>`).join('');
+  return `<div class="toolbar">${searchBox('fleet', t('drv.search'))}<div class="fchips">${chips}</div></div>` +
+    (list.length ? `<div class="tw"><table><thead><tr><th>${esc(t('drv.driver'))}</th><th>${esc(t('veh.vehicle'))}</th><th>${esc(t('doc.driver'))}</th><th>${esc(t('doc.iqama'))}</th><th>${esc(t('doc.ajeer'))}</th></tr></thead><tbody>${list.map(e => { const v = drvVeh(e); return `<tr><td><div class="person">${avatar(e.name)}<div><b>${esc(e.name)}</b><small>${esc(e.id)}${e.phone ? ' · ' + esc(e.phone) : ''}</small></div></div></td><td>${v ? `<b>${esc(v.type || '')}</b><br><small class="mut">${esc(v.plate || '')}</small>` : `<span class="mut">${esc(t('drv.noVeh'))}</span>`}</td>${cell(e, 'driver')}${cell(e, 'iqama')}${cell(e, 'ajeer')}</tr>`; }).join('')}</tbody></table></div>`
+      : emptyState(t(all.length ? 'drv.noMatch' : 'drv.emptyT'), all.length ? '' : t('drv.emptyD')));
+}
 function pgFleet() {
   const tab = UI.tab.fleet || 'vehicles';
   let body = '';
@@ -1225,12 +1252,14 @@ function pgFleet() {
       }).join('')}</div>` : card(emptyState(DB.vehicles.length ? t('empty.noMatch') : t('veh.emptyT'), DB.vehicles.length ? '' : t('veh.emptyD'), canEdit('fleet') && !DB.vehicles.length ? btn('addVeh', t('veh.add'), { cls: 'pri', icon: 'plus' }) : '')));
   } else if (tab === 'accidents') {
     body = accTab('fleet');
+  } else if (tab === 'drivers') {
+    body = card(driversTab());
   } else {
     const list = DB.maint.slice().reverse();
     body = list.length ? `<div class="list stag">${list.map(maintCard).join('')}</div>` : card(emptyState(t('mnt.emptyT'), t('mnt.emptyD'), canEdit('fleet') ? btn('newMaint', t('mnt.new'), { cls: 'pri', icon: 'plus' }) : ''));
   }
   const act = canEdit('fleet') ? btn('newMaint', t('mnt.new'), { icon: 'wrench' }) + btn('addVeh', t('veh.add'), { cls: 'pri', icon: 'plus' }) : '';
-  return `<div class="pg">${phead(t('page.fleet'), t('fleet.desc'), act)}${tabsBar('fleet', [['vehicles', t('tab.vehicles'), DB.vehicles.length], ['maint', t('tab.maint'), DB.maint.filter(m => ['requested', 'open', 'purchased'].includes(m.status)).length], ['accidents', t('acc.tab'), accCount('fleet')]])}<div>${body}</div></div>`;
+  return `<div class="pg">${phead(t('page.fleet'), t('fleet.desc'), act)}${tabsBar('fleet', [['vehicles', t('tab.vehicles'), DB.vehicles.length], ['maint', t('tab.maint'), DB.maint.filter(m => ['requested', 'open', 'purchased'].includes(m.status)).length], ['accidents', t('acc.tab'), accCount('fleet')], ['drivers', t('drv.tab'), drvList().filter(e => ['expired', 'missing', 'soon'].includes(drvState(e))).length]])}<div>${body}</div></div>`;
 }
 A_.flt = d => { UI.flt[d.page] = d.page === 'approvals' && UI.flt[d.page] === d.v ? 'all' : d.v; render(); };
 A_.clearRange = d => { UI.dr[d.page] = {}; render(); };
@@ -4735,6 +4764,20 @@ msv.light|Light fault|عطل خفيف
 msv.medium|Medium fault|عطل متوسط
 msv.other|Other|أخرى
 acc.tab|Accidents|الحوادث
+drv.tab|Drivers' papers|أوراق السائقين
+drv.search|Search by name, number or plate…|ابحث بالاسم أو الرقم أو اللوحة…
+drv.driver|Driver|السائق
+drv.na|Not needed|غير مطلوب
+drv.missing|Not recorded|غير مسجّل
+drv.noVeh|No vehicle|بلا مركبة
+drv.f.all|All|الكل
+drv.f.expired|Expired|منتهية
+drv.f.soon|Within 30 days|خلال 30 يومًا
+drv.f.missing|Missing|ناقصة
+drv.f.ok|Valid|سارية
+drv.noMatch|No driver matches.|لا يوجد سائق مطابق.
+drv.emptyT|No drivers yet|لا يوجد سائقون بعد
+drv.emptyD|Couriers and anyone assigned to a vehicle show here with their papers.|يظهر هنا المناديب وكل من سُلّمت له مركبة مع أوراقهم.
 acc.tabHr|Accident claims|مطالبات الحوادث
 acc.tabFin|Accident compensation|تعويضات الحوادث
 acc.one|Accident|الحادث
