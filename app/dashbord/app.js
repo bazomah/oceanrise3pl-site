@@ -3728,7 +3728,7 @@ cmd.theme|Switch light / dark theme|تبديل المظهر فاتح / داكن
 cmd.lang|Switch language|تبديل اللغة
 usr.switch|Switch user|تبديل المستخدم
 page.overview|Command Center|مركز القيادة
-page.people|People|الموظفون
+page.people|Human Resources|الموارد البشرية
 page.fleet|Fleet|الأسطول
 page.ops|Operations|العمليات
 page.licenses|Licenses|التراخيص
