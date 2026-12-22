@@ -7073,7 +7073,7 @@ function coEditPaperHTML() {
   const p = coPaper(r, { edit: true, parentNo: e.replyNo,
     toField: r.kind === 'out' ? `<div class="pfld"><span class="lb">${esc(P.to)}:</span><textarea id="ltTo" rows="1" maxlength="1000" placeholder="${esc(P.toPh)}">${esc(r.to_external)}</textarea></div>` : `<div class="pfld"><span class="lb">${esc(P.to)}:</span><div class="v" id="coToShow">${esc(r.circular ? P.all : coTargets(r).map(c => coDept(c, l)).join('، ') || '—')}</div></div>`,
     subjField: `<div class="pfld psubj"><span class="lb">${esc(P.subject)}:</span><input id="ltSubj" maxlength="500" placeholder="${esc(P.subjPh)}" value="${esc(r.subject)}"></div>`,
-    bodyField: `<div class="pbody" id="ltBody" contenteditable="true" spellcheck="true">${r.body}</div>`,
+    bodyField: `<div class="pbody" id="ltBody" contenteditable="true" spellcheck="true">${ltrClean(r.body || '')}</div>`,
     dateField: `<input type="date" id="ltDate" value="${esc(r.letter_date || today())}" required> <span id="ltDates">${ltDateLine(r.letter_date, l)}</span>` });
   return `<div class="ltpage lp" id="ltPage" lang="${l}" dir="${l === 'ar' ? 'rtl' : 'ltr'}">${ltHead(l)}${p.main}${p.foot}</div>`;
 }
