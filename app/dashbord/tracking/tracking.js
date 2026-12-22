@@ -32,6 +32,10 @@ const D = {
     route: 'مسار المناوبة', points: '{n} نقطة', noRoute: 'لا توجد نقاط مسار لهذه المناوبة',
     timeline: 'الأحداث', ev_start: 'بدء المناوبة', ev_end: 'انتهاء المناوبة', ev_auto: 'أُغلقت تلقائياً بعد 11 ساعة', ev_off: 'تعطيل خدمة الموقع', ev_on: 'إعادة تشغيل خدمة الموقع', ev_gap: 'انقطاع التحديث {m} دقيقة',
     photos: 'صور المركبة: البداية والنهاية', removed: 'حُذفت تلقائيًا بعد 7 أيام', notYet: 'لم تُلتقط بعد', photoErr: 'تعذّر عرض الصورة',
+    np_due: 'بانتظار صور التسليم', np_late: 'صور متأخرة', np_covered: 'بلا صور تسليم', np_waived: 'أُعفي من الصور', a_np: '{n}: أُغلقت المناوبة دون تصوير المركبة ({t})',
+    npD_due: 'أُغلقت المناوبة تلقائياً دون تصوير المركبة. لا يستطيع المندوب بدء مناوبة جديدة قبل تصويرها.', npD_late: 'التُقطت صور النهاية بعد الإغلاق التلقائي، ووصلت {t}.',
+    npD_covered: 'استلم {n} المركبة {t} قبل أن يصورها هذا المندوب. صور بداية مناوبته تبيّن حالتها.', npD_waived: 'أعفاه {n} من التصوير {t}. السبب: {r}',
+    npBtn: 'إعفاء من التصوير', npWhy: 'سبب الإعفاء (مثال: المركبة في الورشة)', npNeed: 'اكتب سبب الإعفاء.', npErr: 'تعذّر حفظ الإعفاء.',
     side_front: 'الأمامية', side_right: 'اليمنى', side_back: 'الخلفية', side_left: 'اليسرى', test: 'تجريبي',
     from: 'من', to: 'إلى', all: 'الكل', status: 'الحالة', st_active: 'جارية', st_ended: 'منتهية', search: 'عرض', noRows: 'لا توجد مناوبات في هذه الفترة', rows: '{n} مناوبة',
     noSession: 'سجّل دخولك إلى لوحة الإدارة أولًا، ثم افتح صفحة التتبع من القائمة.', noAccess: 'ليست لديك صلاحية عرض التتبع؛ إذ تتطلب صلاحية عرض العمليات أو الأسطول.',
@@ -59,6 +63,10 @@ const D = {
     route: 'Shift route', points: '{n} points', noRoute: 'No route points for this shift',
     timeline: 'Events', ev_start: 'Shift started', ev_end: 'Shift ended', ev_auto: 'Closed automatically after 11 hours', ev_off: 'Location switched off', ev_on: 'Location back on', ev_gap: 'No updates for {m} min',
     photos: 'Car photos: start and end', removed: 'Deleted automatically after 7 days', notYet: 'Not taken yet', photoErr: 'Could not show the photo',
+    np_due: 'Waiting for hand-over photos', np_late: 'Late photos', np_covered: 'No hand-over photos', np_waived: 'Photos waived', a_np: '{n}: shift closed without car photos ({t})',
+    npD_due: 'The shift closed automatically without photos of the car. The courier cannot start a new shift before taking them.', npD_late: 'The end photos were taken after the automatic closing and arrived {t}.',
+    npD_covered: '{n} took over the car {t} before this courier photographed it. The start photos of that shift show its condition.', npD_waived: '{n} waived the photos {t}. Reason: {r}',
+    npBtn: 'Waive the photos', npWhy: 'Reason (for example: the car is in the workshop)', npNeed: 'Write the reason.', npErr: 'Could not save.',
     side_front: 'Front', side_right: 'Right', side_back: 'Back', side_left: 'Left', test: 'Test',
     from: 'From', to: 'To', all: 'All', status: 'Status', st_active: 'Running', st_ended: 'Ended', search: 'Show', noRows: 'No shifts in this period', rows: '{n} shifts',
     noSession: 'Sign in to the dashboard first, then open tracking from its menu.', noAccess: 'You do not have access to tracking. It needs view access to Operations or Fleet.',
@@ -110,6 +118,9 @@ async function loadLive() {
   });
   const names = Object.fromEntries(shifts.map(s => [s.id, nameOf(s)]));
   S.events = ev.map(e => ({ ...e, name: names[e.shift_id] || e.emp_id }));
+  /* shifts that closed automatically and still wait for photos (v43; none before the migration) */
+  const due = await sb.from('shifts').select('*').eq('photos_state', 'due').order('ended_at', { ascending: false }).limit(100);
+  S.due = due.error ? [] : due.data || [];
   S.at = new Date(); S.err = false;
 }
 
@@ -190,6 +201,7 @@ function paintLive() {
   const now = L_.filter(r => r.st === 'off' || r.st === 'stale').map(r => ({ sev: r.st, id: r.id,
     txt: r.st === 'off' ? t('a_off', { n: iso8(nameOf(r)) }) : t('a_stale', { n: iso8(nameOf(r)), m: mins(r.loc.updated_at) }) }))
     .concat(L_.filter(r => r.loc && r.loc.app === 'android' && r.loc.app_ready === false).map(r => ({ sev: 'stale', id: r.id, txt: t('a_app', { n: iso8(nameOf(r)), m: appMissing(r.loc) }) })));
+  (S.due || []).forEach(s => now.push({ sev: 'stale', id: s.id, txt: t('a_np', { n: iso8(nameOf(s)), t: fmtDT(s.ended_at) }) }));
   const evs = S.events.map(e => ({ sev: e.kind === 'loc_off' ? 'off' : 'ok', id: e.shift_id, txt: t(e.kind === 'loc_off' ? 'a_evOff' : 'a_evOn', { n: iso8(e.name), t: fmtT(e.at) }) }));
   $('#alerts').innerHTML = now.length || evs.length
     ? `<ul class="alist">${now.map(a => `<li class="${a.sev}"><button data-act="open" data-id="${esc(a.id)}">${dot(a.sev)}<span>${esc(a.txt)}</span></button></li>`).join('')}
@@ -246,6 +258,12 @@ function fitAll(pts) {
 }
 
 /* ---------- shift details (drawer) ---------- */
+const npTag = s => s.photos_state ? ` <em class="tag">${esc(t('np_' + s.photos_state))}</em>` : '';
+function photoNote(s) {
+  if (!s.photos_state) return '';
+  const txt = t('npD_' + s.photos_state, { n: iso8(s.photos_by || '—'), t: s.photos_at ? fmtDT(s.photos_at) : '', r: s.photos_note || '' });
+  return `<p class="npnote sm">${esc(txt)}</p>${s.photos_state === 'due' && S.canWaive ? `<form class="npform" id="npform" data-id="${esc(s.id)}"><input name="why" maxlength="300" placeholder="${esc(t('npWhy'))}" aria-label="${esc(t('npWhy'))}"><button class="btn sm">${esc(t('npBtn'))}</button><span class="xs bad" id="nperr" role="alert"></span></form>` : ''}`;
+}
 async function openShift(id) {
   const dr = $('#drawer');
   dr.hidden = false; dr.innerHTML = `<div class="scrim" data-act="close"></div><section class="panel" role="dialog" aria-modal="true"><p class="mut empty">…</p></section>`;
@@ -267,7 +285,7 @@ async function openShift(id) {
   /* the photos the viewer can page through: start then end, front-right-back-left */
   const capOf = p => `${fmtDT(p.taken_at)}${p.lat != null ? ` · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : ''}${p.bytes ? ' · ' + t('kb', { n: Math.round(p.bytes / 1024) }) : ''}`;
   S.photos = ['start', 'end'].flatMap(k => SIDES.map(sd => ph(k, sd))).filter(p => p && p.url && !p.removed_at)
-    .map(p => ({ id: p.id, url: p.url, side: p.side, kind: p.kind, label: `${t('side_' + p.side)} · ${t(p.kind === 'start' ? 'start' : 'end')}`, cap: capOf(p) }));
+    .map(p => ({ id: p.id, url: p.url, side: p.side, kind: p.kind, label: `${t('side_' + p.side)} · ${p.kind === 'end' && s.photos_state === 'late' ? t('np_late') : t(p.kind === 'start' ? 'start' : 'end')}`, cap: capOf(p) }));
   const cell = p => !p ? `<div class="ph none">${esc(t('notYet'))}</div>`
     : p.removed_at ? `<div class="ph none">${esc(t('removed'))}</div>`
     : p.url ? `<button class="ph" data-act="zoom" data-idx="${S.photos.findIndex(x => x.id === p.id)}" title="${esc(t('pv_tap'))}"><span class="zoomi" aria-hidden="true">⤢</span><img src="${esc(p.url)}" alt="" loading="lazy" data-err="1"><span class="cap xs">${esc(fmtDT(p.taken_at))}${p.lat != null ? ` · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : ''}${p.bytes ? ' · ' + esc(t('kb', { n: Math.round(p.bytes / 1024) })) : ''}</span></button>`
@@ -286,8 +304,8 @@ async function openShift(id) {
     <div id="dmap" class="dmap" dir="ltr">${d.pts.length ? '' : `<p class="mut empty">${esc(t('noRoute'))}</p>`}</div>
     <h3>${esc(t('timeline'))}</h3>
     <ol class="tl">${tl.map(e => `<li class="${e.k}"><span class="xs mut">${esc(fmtT(e.at))}</span><span>${esc(evTxt(e))}</span></li>`).join('')}</ol>
-    <h3>${esc(t('photos'))}</h3>
-    <div class="cmp"><div class="cmph"><span></span><b>${esc(t('start'))}</b><b>${esc(t('end'))}</b></div>
+    <h3>${esc(t('photos'))}</h3>${photoNote(s)}
+    <div class="cmp"><div class="cmph"><span></span><b>${esc(t('start'))}</b><b>${esc(t('end'))}${s.photos_state === 'late' ? ` <em class="tag">${esc(t('np_late'))}</em>` : ''}</b></div>
       ${SIDES.map(sd => `<div class="cmpr"><b class="sdn">${esc(t('side_' + sd))}</b>${cell(ph('start', sd))}${cell(ph('end', sd))}</div>`).join('')}</div>`;
   $$('img[data-err]', dr).forEach(img => img.addEventListener('error', () => { const b = img.closest('.ph'); if (b) b.outerHTML = `<div class="ph none">${esc(t('photoErr'))}</div>`; }, { once: true }));
   if (d.pts.length && window.L) {
@@ -335,7 +353,7 @@ function paintHistory() {
   el.innerHTML = rows.length ? `<p class="mut sm">${esc(t('rows', { n: rows.length }))}</p><div class="tablew"><table>
       <thead><tr><th>${esc(t('courier'))}</th><th>${esc(t('vehicle'))}</th><th>${esc(t('start'))}</th><th>${esc(t('end'))}</th><th>${esc(t('dur'))}</th><th></th></tr></thead>
       <tbody>${rows.map(s => `<tr data-act="open" data-id="${esc(s.id)}" tabindex="0">
-        <td><b>${esc(nameOf(s))}</b>${s.is_test ? ` <em class="tag">${esc(t('test'))}</em>` : ''}</td><td dir="auto">${esc(s.vehicle_label || s.vehicle_id)}</td>
+        <td><b>${esc(nameOf(s))}</b>${s.is_test ? ` <em class="tag">${esc(t('test'))}</em>` : ''}${npTag(s)}</td><td dir="auto">${esc(s.vehicle_label || s.vehicle_id)}</td>
         <td>${esc(fmtDT(s.started_at))}</td><td>${s.ended_at ? esc(fmtDT(s.ended_at)) : `<span class="okc">${esc(t('running'))}</span>`}</td>
         <td>${esc(durTxt(mins(s.started_at, s.ended_at)))}</td><td><span class="lnk">${esc(t('open'))}</span></td></tr>`).join('')}</tbody></table></div>`
     : `<p class="mut empty">${esc(t('noRows'))}</p>`;
@@ -430,6 +448,15 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('submit', async e => {
   if (e.target.id === 'hotform') { e.preventDefault(); return; }
+  if (e.target.id === 'npform') {
+    e.preventDefault();
+    const f = e.target, why = f.why.value.trim(), er = $('#nperr');
+    if (why.length < 3) { er.textContent = t('npNeed'); return; }
+    const b = $('button', f); b.disabled = true;
+    const r = await sb.rpc('shift_photos_waive', { p_shift: f.dataset.id, p_note: why });
+    if (r.error) { b.disabled = false; er.textContent = t('npErr'); return; }
+    await openShift(f.dataset.id); refresh(); return;
+  }
   if (e.target.id !== 'hform') return; e.preventDefault();
   const fd = new FormData(e.target); S.hf = { from: fd.get('from'), to: fd.get('to'), emp: fd.get('emp'), veh: fd.get('veh'), status: fd.get('status') };
   if (S.hf.to < S.hf.from) [S.hf.from, S.hf.to] = [S.hf.to, S.hf.from];
@@ -453,7 +480,12 @@ async function boot() {
   if (ok.error || ok.data !== true) { block(t('noAccess')); return; }
   shell();
   ready = true;
+  /* who may waive the photos: edit rights on operations or fleet (the database checks again) */
+  const w = await Promise.all(['ops', 'fleet'].map(p => sb.rpc('can_do', { page: p, lvl: 'edit' })));
+  S.canWaive = w.some(r => !r.error && r.data === true);
   await setTab('live');
+  /* opened from an alert on the dashboard */
+  const m = /^#s=([0-9a-f-]{36})$/i.exec(location.hash); if (m) { history.replaceState(null, '', location.pathname); openShift(m[1]); }
   timer = setInterval(refresh, CFG.refreshMs);
 }
 boot();

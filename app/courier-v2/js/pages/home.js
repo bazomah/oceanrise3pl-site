@@ -1,6 +1,6 @@
 /* الرئيسية: المناوبة، حالة الموقع، أبطال اليوم، الخدمات، ملفي، أدائي */
 import { S, myVehicle, vehicleLabel, leaveBalance, leaveTotal } from '../core/store.js';
-import { t, fmtTime, lang } from '../core/i18n.js';
+import { t, fmtDate, fmtTime, lang } from '../core/i18n.js';
 import { esc, nf, r2 } from '../core/util.js';
 import { ic } from '../core/ui.js';
 import { pushBanner } from '../core/push.js';
@@ -23,7 +23,14 @@ function duration(startIso) {
 
 function shiftCard() {
   const cur = S.shift.current, v = myVehicle();
-  const on = !!cur;
+  const on = !!cur, due = !on && S.shift.due;
+  if (due) return `<section class="card shift" id="shift-due" aria-label="${esc(t('page.shift'))}">
+    <div class="row"><span class="badge-ic y">${ic('camera')}</span>
+      <div class="grow"><b class="t16">${esc(t('shift.dueT'))}</b><span class="mut t13">${esc(t('shift.dueSub', { d: fmtDate(new Date(due.ended_at).toLocaleDateString('en-CA')), t: fmtTime(due.ended_at) }))}</span></div></div>
+    <div class="tile"><span class="mut t12">${esc(t('shift.vehicle'))}</span><b dir="auto">${esc(due.vehicle_label || due.vehicle_id)}</b></div>
+    <div class="note y">${ic('info')}<span>${esc(t('shift.dueD'))}</span></div>
+    <a class="btn yellow big" href="#/shift?m=late">${ic('camera')}${esc(t('shift.dueBtn'))}</a>
+  </section>`;
   const sv = on && cur.vehicle_id ? S.vehicles.find(x => x.id === cur.vehicle_id) : null;
   const vName = on ? (sv ? vehicleLabel(sv) : cur.vehicle_id || vehicleLabel(v)) : vehicleLabel(v);
   return `<section class="card shift ${on ? 'on' : ''}" aria-label="${esc(t('page.shift'))}">

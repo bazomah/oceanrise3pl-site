@@ -33,8 +33,11 @@ export async function loadPerf() {
   try { S.perf = await api.performance(monthStart(), today()); } catch (e) { S.perf = null; }
 }
 export async function loadShift() {
-  try { const r = await api.shiftCurrent(); S.shift = { ready: r.ready, current: r.ready ? r.data || null : null }; }
-  catch (e) { S.shift = { ready: S.shift.ready, current: S.shift.current }; }
+  /* due: a shift that closed automatically and still waits for its hand-over photos (v43) */
+  let due = S.shift.due || null;
+  try { const d = await api.shiftDue(); due = d.ready ? d.data || null : null; } catch (e) { /* keep what is known */ }
+  try { const r = await api.shiftCurrent(); S.shift = { ready: r.ready, current: r.ready ? r.data || null : null, due }; }
+  catch (e) { S.shift = { ready: S.shift.ready, current: S.shift.current, due }; }
 }
 export async function loadTop3() {
   try {

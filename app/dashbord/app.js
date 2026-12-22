@@ -1675,12 +1675,30 @@ function pgReports() {
 }
 
 /* ================= ALERTS ================= */
+/* shifts that closed automatically without the hand-over photos (v43): for whoever can edit operations or fleet */
+const SHP = { rows: [], at: 0, busy: false };
+const canShp = () => !COURIER && (canEdit('ops') || canEdit('fleet'));
+function loadShp() {
+  if (!SRV.on || !sb || SHP.busy || !canShp() || Date.now() - SHP.at < 60000) return;
+  SHP.busy = true;
+  sb.from('shifts').select('id,emp_id,emp_name,vehicle_id,vehicle_label,ended_at').eq('photos_state', 'due').order('ended_at', { ascending: false }).limit(100).then(r => {
+    SHP.busy = false; SHP.at = Date.now();
+    const rows = r.error ? [] : r.data || [], ch = JSON.stringify(rows) !== JSON.stringify(SHP.rows);
+    SHP.rows = rows; if (ch && !MODAL) render();
+  }, () => { SHP.busy = false; SHP.at = Date.now(); });
+}
+setInterval(() => { if (!document.hidden && SRV.me && !SRV.me.must) loadShp(); }, 60000);
+function shpNotices(out) {
+  loadShp();
+  if (canShp()) SHP.rows.forEach(s => out.push({ kind: 'shphoto', id: s.id, icon: 'truck', tone: 'warn', title: t('shp.title', { n: s.emp_name || s.emp_id }), sub: s.vehicle_label || s.vehicle_id, date: iso(new Date(s.ended_at)), chip: chip(t('shp.chip'), 'warn') }));
+}
 function noticeList() {
   const out = [], u = user(), me = myEmp();
   const cut = iso(new Date(Date.now() - 14 * 864e5));
   if (canEdit('fleet')) DB.maint.filter(m => m.status === 'requested').forEach(m => out.push({ kind: 'fault', id: m.id, icon: 'wrench', tone: m.priority === 'high' ? 'bad' : 'warn', title: m.issue, sub: `${t('mnt.fromEmployee')} · ${m.by || ''} · ${maintLabel(m)}`, date: m.opened, chip: chip(t('pr.' + m.priority), m.priority === 'high' ? 'bad' : m.priority === 'medium' ? 'warn' : 'ok') }));
   finNotices(out, me, u);
   cashNotices(out);
+  shpNotices(out);
   DB.requests.filter(r => canAct(r)).forEach(r => out.push({ kind: 'approve', id: r.id, icon: (TYPE_TONE[r.type] || TYPE_TONE.general)[0], tone: 'warn', title: reqTitle(r), sub: `${t('rtype.' + r.type)} · ${r.from}${r.assignedTo === u.id ? ' · ' + t('assign.toMe') : ''}`, date: r.date, chip: chip(t('wf.' + curStep(r).role), 'info nodot') }));
   DB.maint.filter(m => m.byUser === u.id && m.status !== 'requested').forEach(m => { const d = [m.closed, m.purchased, m.accepted, m.declinedAt].filter(Boolean).sort().pop(); if (d && d >= cut) out.push({ kind: 'update', id: m.id, icon: 'wrench', tone: m.status === 'declined' ? 'bad' : 'ok', title: m.issue, sub: `${t('mnt.title')} · ${maintLabel(m)}`, date: d, chip: chip(t('mst.' + m.status), m.status === 'declined' ? 'bad' : m.status === 'closed' ? 'ok' : 'warn') }); });
   DB.requests.filter(r => me && r.empId === me.id && ['approved', 'rejected'].includes(r.status)).forEach(r => { const d = r.decidedAt || (r.workflow || []).map(w => w.at).filter(Boolean).sort().pop(); if (d && d >= cut) out.push({ kind: 'update', id: r.id, icon: (TYPE_TONE[r.type] || TYPE_TONE.general)[0], tone: r.status === 'approved' ? 'ok' : 'bad', title: reqTitle(r), sub: t('rtype.' + r.type), date: d, chip: chip(t('st.' + r.status), r.status === 'approved' ? 'ok' : 'bad') }); });
@@ -1688,6 +1706,7 @@ function noticeList() {
 }
 A_.goNotice = d => {
   if (d.k === 'fault') { UI.tab.fleet = 'maint'; go('fleet'); return; }
+  if (d.k === 'shphoto') { location.href = '/app/dashbord/tracking/#s=' + encodeURIComponent(d.id); return; }
   if (d.k === 'cash') { UI.tab.ops = 'today'; go(canView('ops') ? 'ops' : 'alerts'); return; }
   if (String(d.id).startsWith('M-')) { A_.maintDetail({ id: d.id }); return; }
   A_.reqDetail({ id: d.id });
@@ -1695,7 +1714,7 @@ A_.goNotice = d => {
 function pgAlerts() {
   const al = collectAlerts();
   const nt = noticeList();
-  const nGroups = [['fault', t('al.faults'), 'bad'], ['cash', t('al.cash'), 'bad'], ['pay', t('al.pay'), 'warn'], ['ack', t('al.ack'), 'info'], ['settle', t('al.settle'), 'warn'], ['approve', t('al.actions'), 'warn'], ['update', t('al.updates'), 'info']].map(([k, title, tone]) => [k, title, tone, nt.filter(n => n.kind === k)]).filter(g => g[3].length);
+  const nGroups = [['fault', t('al.faults'), 'bad'], ['cash', t('al.cash'), 'bad'], ['shphoto', t('al.shphoto'), 'warn'], ['pay', t('al.pay'), 'warn'], ['ack', t('al.ack'), 'info'], ['settle', t('al.settle'), 'warn'], ['approve', t('al.actions'), 'warn'], ['update', t('al.updates'), 'info']].map(([k, title, tone]) => [k, title, tone, nt.filter(n => n.kind === k)]).filter(g => g[3].length);
   const groups = [['bad', t('al.expired'), al.filter(a => a.days < 0)], ['warn', t('al.soon'), al.filter(a => a.days >= 0 && a.days <= 30)], ['info', t('al.next'), al.filter(a => a.days > 30)]].filter(g => g[2].length);
   const maint = DB.maint.filter(m => ['requested', 'open', 'purchased'].includes(m.status) && m.priority === 'high' && canView('fleet') && !(canEdit('fleet') && m.status === 'requested'));
   const nCards = nGroups.map(([k, title, tone, items]) => card(chead(title, t('al.count', { n: items.length })) + `<div class="tl">${items.map(n => `<div class="tli" data-act="goNotice" data-k="${n.kind}" data-id="${esc(n.id)}" style="--c:var(--${n.tone === 'ok' ? 'ok' : n.tone === 'bad' ? 'bad' : n.tone === 'warn' ? 'warn' : 'info'})"><i></i><div><b>${esc(n.title)}</b><small>${esc(n.sub)} · ${esc(fmtDate(n.date))}</small></div>${n.chip}</div>`).join('')}</div>`)).join('');
@@ -2594,6 +2613,9 @@ opt.cashNone|Nobody holds more than the limit.|لا أحد يحمل أكثر م�
 opt.cashNotice|{n} holds cash above the limit|{n} يحمل نقداً أعلى من الحد
 opt.cashLimit|limit {l} SAR|الحد {l} ريال
 al.cash|Cash above the limit|نقد أعلى من الحد
+al.shphoto|Shifts closed without car photos|مناوبات أُغلقت دون تصوير المركبة
+shp.title|{n}: hand-over photos missing|{n}: لم يصوّر المركبة عند التسليم
+shp.chip|Waiting for photos|بانتظار الصور
 opt.dayAch|Day achievement|تحقيق اليوم
 opt.dayAchFoot|Average orders per worked day against {d} ({m} ÷ {n})|متوسط الطلبات لكل يوم عمل مقابل {d} ({m} ÷ {n})
 opt.monAch|Month achievement|تحقيق الشهر

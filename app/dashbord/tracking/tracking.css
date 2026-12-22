@@ -162,3 +162,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--rowh)}
 .filters label.chk{flex-direction:row;align-items:center;gap:8px}
 .covr{display:flex;align-items:center;gap:10px;padding:8px 4px}.covr .grow{display:flex;flex-direction:column}
 .covr .bar{width:90px;height:8px;border-radius:6px;background:rgba(124,138,154,.25);overflow:hidden;flex:none}.covr .bar i{display:block;height:100%;background:#22c55e}
+
+/* photos of a shift that closed automatically (v43) */
+.npnote{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:var(--warnb);color:var(--ink)}
+.npform{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.npform input{flex:1;min-width:200px;border:1px solid var(--gb);background:var(--row);color:var(--ink);border-radius:10px;padding:8px 12px;font:inherit}.npform .bad{flex-basis:100%;color:var(--bad)}

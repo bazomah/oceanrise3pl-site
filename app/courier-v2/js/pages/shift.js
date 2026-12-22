@@ -14,11 +14,12 @@ import * as Ready from './ready.js';
 const SIDES = ['front', 'right', 'back', 'left'];
 const F = { mode: 'start', phase: 'loc', step: 0, shots: {}, pos: null, watch: null, stream: null, root: null, busy: false, snapping: false, folder: null, done: new Set() };
 
-const modeTitle = () => t(F.mode === 'end' ? 'shift.endT' : 'shift.startT');
+/* start · end · late (the shift closed automatically and its hand-over photos are taken afterwards) */
+const modeTitle = () => t({ end: 'shift.endT', late: 'shift.lateT' }[F.mode] || 'shift.startT');
 const sideName = s => t('side.' + s);
 
 export function render(params) {
-  F.mode = params.get('m') === 'end' ? 'end' : 'start';
+  F.mode = ['end', 'late'].includes(params.get('m')) ? params.get('m') : 'start';
   return `<div class="shift-flow">
     <header class="flow-head">
       <a class="icon-btn" href="#/home" aria-label="${esc(t('act.close'))}">${ic('x')}</a>
@@ -37,9 +38,10 @@ export async function mount(root) {
   if (!F.root) return;
   const cur = S.shift.current;
   if (F.mode === 'end' && S.shift.ready && !cur) { location.hash = '#/home'; return; }
-  if (F.mode === 'start' && cur) { location.hash = '#/home'; return; }
+  if (F.mode === 'start' && (cur || S.shift.due)) { location.hash = '#/home'; if (!cur) toast(t('shift.errLate'), 'warn'); return; }
+  if (F.mode === 'late' && !S.shift.due) { location.hash = '#/home'; return; }
   const v = myVehicle();
-  $('#sf-veh', root).textContent = cur ? (cur.vehicle_label || cur.vehicle_id) : (v ? vehicleLabel(v) : '—');
+  $('#sf-veh', root).textContent = F.mode === 'late' ? (S.shift.due.vehicle_label || S.shift.due.vehicle_id) : cur ? (cur.vehicle_label || cur.vehicle_id) : (v ? vehicleLabel(v) : '—');
   /* 1) a vehicle must be assigned to this courier before the shift can start */
   if (F.mode === 'start' && !(S.emp && S.emp.vehicleId && v && v.id === S.emp.vehicleId)) { F.phase = 'noVeh'; paint(); return; }
   /* one running shift per vehicle: say so before any photo is taken */
@@ -97,7 +99,7 @@ function stopCamera() { if (F.stream) { F.stream.getTracks().forEach(tr => tr.st
 
 function stampText(side, pos) {
   const where = pos ? `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}` : '—';
-  return `${sideName(side)} · ${fmtDate(today())} ${fmtTime(new Date())} · ${where} · ${S.me.empId || ''}`;
+  return `${sideName(side)}${F.mode === 'late' ? ' · ' + t('shift.lateTag') : ''} · ${fmtDate(today())} ${fmtTime(new Date())} · ${where} · ${S.me.empId || ''}`;
 }
 const toBlob = (c, q) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
 
@@ -158,7 +160,7 @@ async function snap() {
 }
 
 /* ---------- 4) upload the 4 photos, then save the shift ---------- */
-const ERR = { 'vehicle in use': 'shift.busyD', 'location required': 'shift.errLoc', 'no vehicle': 'shift.errVeh', 'shift already active': 'shift.errActive', 'no active shift': 'shift.errNoShift', 'photo not uploaded': 'shift.errPhotos', 'four photos required': 'shift.errPhotos' };
+const ERR = { 'vehicle in use': 'shift.busyD', 'location required': 'shift.errLoc', 'no vehicle': 'shift.errVeh', 'shift already active': 'shift.errActive', 'no active shift': 'shift.errNoShift', 'late photos required': 'shift.errLate', 'no photos due': 'shift.errNotDue', 'photo not uploaded': 'shift.errPhotos', 'four photos required': 'shift.errPhotos' };
 async function confirm() {
   if (F.busy) return;
   if (!online()) { toast(t('net.off'), 'warn'); return; }
@@ -173,7 +175,7 @@ async function confirm() {
 
     /* the same folder is reused if the courier presses again after a dropped upload, so nothing is sent twice */
     F.folder = F.folder || `${S.me.empId}/${today()}/${F.mode}-${Date.now()}`;
-    const vid = (S.shift.current && S.shift.current.vehicle_id) || (myVehicle() || {}).id || '';
+    const vid = (F.mode === 'late' && S.shift.due && S.shift.due.vehicle_id) || (S.shift.current && S.shift.current.vehicle_id) || (myVehicle() || {}).id || '';
     let i = 0;
     for (const s of SIDES) {
       const path = `${F.folder}/${s}.jpg`;
@@ -190,16 +192,18 @@ async function confirm() {
       const p = F.shots[s].pos;
       return { side: s, path: `${F.folder}/${s}.jpg`, at: F.shots[s].at, lat: p ? p.lat : null, lng: p ? p.lng : null, acc: p ? p.acc : null };
     });
-    const r = F.mode === 'end' ? await api.shiftEnd(photos, pos) : await api.shiftStart(photos, pos);
+    const r = F.mode === 'late' ? await api.shiftLatePhotos(photos) : F.mode === 'end' ? await api.shiftEnd(photos, pos) : await api.shiftStart(photos, pos);
     if (!r.ready) { toast(t('shift.notReady'), 'warn'); F.busy = false; setBusy(btn, false); return; }
     await loadShift(); loc.sync();
-    toast(t(F.mode === 'end' ? 'shift.ended' : 'shift.started'));
+    toast(t({ end: 'shift.ended', late: 'shift.lateDone' }[F.mode] || 'shift.started'));
     location.hash = '#/home';
   } catch (e) {
     console.warn('shift save failed', e);
     F.busy = false; setBusy(btn, false);
     const key = ERR[(e && e.message) || ''];
-    if (key === 'shift.errActive' || key === 'shift.errNoShift') { await loadShift(); loc.sync(); toast(t(key), 'warn'); location.hash = '#/home'; return; }
+    /* the 11-hour limit passed while he was photographing: the same photos are saved as late photos */
+    if (key === 'shift.errNoShift' && F.mode === 'end') { await loadShift(); if (S.shift.due) { F.mode = 'late'; return confirm(); } }
+    if (['shift.errActive', 'shift.errNoShift', 'shift.errLate', 'shift.errNotDue'].includes(key)) { await loadShift(); loc.sync(); toast(t(key), 'warn'); location.hash = '#/home'; return; }
     toast(t(key || 'shift.saveFail'), 'bad');
   }
 }
@@ -242,7 +246,7 @@ function paint(onlyCamera) {
     body.innerHTML = `<div class="review stack14">
         <div class="flow-msg slim"><span class="okdot">${ic('check')}</span><b class="t18">${esc(t('shift.reviewT'))}</b><span class="mut t13">${esc(t('shift.reviewD'))}</span></div>
         <div class="grid2">${SIDES.map(s => `<figure class="shot"><img src="${F.shots[s].url}" alt="${esc(sideName(s))}"><figcaption>${esc(sideName(s))} · ${Math.max(1, Math.round(F.shots[s].blob.size / 1024))} KB</figcaption></figure>`).join('')}</div>
-        <button type="button" class="btn ${F.mode === 'end' ? 'dark' : 'yellow'} big" id="sf-confirm" data-act="sfConfirm">${esc(t(F.mode === 'end' ? 'shift.confirmEnd' : 'shift.confirmStart'))}</button>
+        <button type="button" class="btn ${F.mode === 'end' ? 'dark' : 'yellow'} big" id="sf-confirm" data-act="sfConfirm">${esc(t({ end: 'shift.confirmEnd', late: 'shift.confirmLate' }[F.mode] || 'shift.confirmStart'))}</button>
         <button type="button" class="btn ghost" data-act="sfRestart">${esc(t('shift.retake'))}</button>
       </div>`;
   }

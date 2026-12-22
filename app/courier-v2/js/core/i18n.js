@@ -17,6 +17,8 @@ const D = {
     'pw.wrongOld': 'كلمة السر الحالية غير صحيحة.', 'pw.same': 'اختر كلمة سر مختلفة عن الحالية.', 'pw.leaked': 'كلمة السر هذه مسرّبة على الإنترنت، فاختر غيرها.', 'pw.done': 'تم تغيير كلمة السر.',
 
     'shift.none': 'لم تبدأ المناوبة بعد', 'shift.noneSub': 'صوِّر المركبة من جهاتها الأربع لبدء المناوبة', 'shift.active': 'المناوبة جارية', 'shift.since': 'بدأت {t}',
+    'shift.dueT': 'صوّر المركبة لإكمال مناوبتك السابقة', 'shift.dueSub': 'أُغلقت تلقائيًا {d} الساعة {t}', 'shift.dueD': 'لا يمكنك بدء مناوبة جديدة قبل تصوير المركبة من جهاتها الأربع.', 'shift.dueBtn': 'تصوير المركبة',
+    'shift.lateT': 'تصوير المركبة بعد الإغلاق', 'shift.lateTag': 'متأخرة', 'shift.confirmLate': 'إرسال الصور', 'shift.lateDone': 'وصلت الصور. يمكنك الآن بدء مناوبة جديدة.', 'shift.errLate': 'صوّر المركبة لمناوبتك السابقة أولًا.', 'shift.errNotDue': 'لم تعد الصور مطلوبة لهذه المناوبة.',
     'shift.start': 'بدء المناوبة', 'shift.end': 'إنهاء المناوبة وتسليم المركبة', 'shift.vehicle': 'المركبة', 'shift.duration': 'مدة المناوبة', 'shift.noVehicle': 'غير محددة',
     'shift.cameraOnly': 'التصوير بالكاميرا فقط', 'shift.needPhotos': 'يلزم تصوير المركبة من جهاتها الأربع قبل التسليم',
     'shift.startT': 'بدء المناوبة', 'shift.endT': 'إنهاء المناوبة', 'shift.photoN': 'صورة {n} من 4', 'shift.doneN': 'اكتمل التصوير',
@@ -140,6 +142,8 @@ const D = {
     'pw.wrongOld': 'The current password is wrong.', 'pw.same': 'Choose a password different from the current one.', 'pw.leaked': 'This password appeared in a leak. Choose another one.', 'pw.done': 'Password changed.',
 
     'shift.none': 'Shift not started', 'shift.noneSub': 'Photograph the car from 4 sides to start', 'shift.active': 'Shift running', 'shift.since': 'Started {t}',
+    'shift.dueT': 'Photograph the car to complete your last shift', 'shift.dueSub': 'Closed automatically {d} at {t}', 'shift.dueD': 'You cannot start a new shift before photographing the car from its 4 sides.', 'shift.dueBtn': 'Photograph the car',
+    'shift.lateT': 'Photos after automatic closing', 'shift.lateTag': 'late', 'shift.confirmLate': 'Send the photos', 'shift.lateDone': 'Photos received. You can start a new shift now.', 'shift.errLate': 'Photograph the car for your last shift first.', 'shift.errNotDue': 'The photos are no longer needed for this shift.',
     'shift.start': 'Start shift', 'shift.end': 'End shift and hand over the car', 'shift.vehicle': 'Vehicle', 'shift.duration': 'Shift time', 'shift.noVehicle': 'Not set',
     'shift.cameraOnly': 'Camera only', 'shift.needPhotos': '4 photos of the car are needed before handover',
     'shift.startT': 'Start shift', 'shift.endT': 'End shift', 'shift.photoN': 'Photo {n} of 4', 'shift.doneN': 'All photos taken',
