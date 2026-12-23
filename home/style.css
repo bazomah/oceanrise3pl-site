@@ -181,7 +181,7 @@ fieldset{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}legend{margin
 .lines{margin-top:clamp(36px,4vw,64px)}
 .lines div{display:grid;grid-template-columns:minmax(150px,1fr) 2fr;align-items:baseline;gap:20px;padding-block:clamp(20px,2.2vw,34px);border-top:1px solid var(--rule);transition:padding .5s var(--ease)}
 .lines dt{color:var(--mist)}.lines dd{font:500 clamp(20px,2.5vw,38px)/1.5 var(--disp);overflow-wrap:anywhere}.lines a{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em;text-decoration-color:var(--gold)}
-.lines div:hover{padding-inline-start:22px}.lines .todo{color:var(--mist);font-weight:400}
+.lines div:hover{padding-inline-start:22px}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px;padding-block:40px;margin-top:clamp(50px,6vw,100px);border-top:1px solid var(--rule);color:var(--mist)}.foot img{width:230px}
 
 /* reveal: only when the script runs, content is never lost without it */

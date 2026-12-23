@@ -1,6 +1,6 @@
 /* Ocean Rise 3PL home page. Plain script, no libraries, no server calls. Used by /index.html only. */
 'use strict';
-/* ---------- fill these in: a [bracketed] value is still waiting for the real one ---------- */
+/* ---------- fill these in: an empty value keeps its line off the page until it is known ---------- */
 const CONTACT = {
   phone: '',                      // e.g. '+9665XXXXXXXX' (also makes the WhatsApp link)
   email: 'info@oceanrise3pl.com',
@@ -190,14 +190,14 @@ matchMedia('(min-width:1001px)').addEventListener('change', () => menu(false));
 
 /* ---------- contact ---------- */
 function contacts() {
-  const c = CONTACT, todo = s => `<span class="todo">${s}</span>`, a = (h, s) => `<a href="${h}" ${h.startsWith('http') ? 'target="_blank" rel="noopener"' : ''} dir="ltr">${s}</a>`;
+  const c = CONTACT, a = (h, s) => `<a href="${h}" ${h.startsWith('http') ? 'target="_blank" rel="noopener"' : ''} dir="ltr">${s}</a>`;
   const soc = [c.linkedin && a(c.linkedin, 'LinkedIn'), c.x && a(c.x, 'X')].filter(Boolean).join(' · ');
   $('#contactList').innerHTML = [
-    [L('الهاتف وواتساب', 'Phone and WhatsApp'), c.phone ? a('tel:' + c.phone, c.phone) + ' · ' + a('https://wa.me/' + c.phone.replace(/\D/g, ''), 'WhatsApp') : todo(L('[رقم الجوال]', '[Mobile number]'))],
-    [L('البريد الإلكتروني', 'Email'), c.email ? a('mailto:' + c.email, c.email) : todo(L('[البريد الرسمي]', '[Official email]'))],
-    [L('المقر', 'Head office'), c.address.ar ? L(c.address.ar, c.address.en || c.address.ar) : todo(L('[عنوان الشركة]', '[Company address]'))],
-    ['LinkedIn · X', soc || todo(L('[روابط الحسابات]', '[Account links]'))]
-  ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    [L('الهاتف وواتساب', 'Phone and WhatsApp'), c.phone ? a('tel:' + c.phone, c.phone) + ' · ' + a('https://wa.me/' + c.phone.replace(/\D/g, ''), 'WhatsApp') : ''],
+    [L('البريد الإلكتروني', 'Email'), c.email ? a('mailto:' + c.email, c.email) : ''],
+    [L('المقر', 'Head office'), c.address.ar ? L(c.address.ar, c.address.en || c.address.ar) : ''],
+    ['LinkedIn · X', soc]
+  ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 }
 
 /* ---------- quote: opens a ready e-mail; nothing is stored or sent from this page ---------- */
