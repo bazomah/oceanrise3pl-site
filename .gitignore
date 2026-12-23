@@ -37,3 +37,4 @@ desktop.ini
 .idea/
 *.swp
 *~
+__pycache__/

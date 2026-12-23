@@ -1,0 +1,12 @@
+/* OceanRise brand tokens: the only file of the public pages that holds colour values.
+   Black and white, the same values as the courier app (app/courier-v2/css/base.css). */
+:root{
+  --black:#0A0F13; --white:#FFFFFF; --soft:#F6F6F4; --rule:#E4E4E1; --edge:#8A8F93; --grey:#5A5F64; --alert:#8A1C1C;
+  --text:Plex,"Segoe UI",Tahoma,sans-serif;                            /* the same family as the courier app */
+  --display:Markazi,"Times New Roman",serif;
+  --r:16px; --r-s:10px; --ease:.2s ease-out;
+  color-scheme:light;
+}
+.t-white{--bg:var(--white);--fg:var(--black);--mut:var(--grey);--line:var(--rule)}
+.t-soft{--bg:var(--soft);--fg:var(--black);--mut:var(--grey);--line:var(--rule)}
+.t-black{--bg:var(--black);--fg:var(--white);--mut:color-mix(in srgb,var(--white) 74%,var(--black));--line:color-mix(in srgb,var(--white) 20%,var(--black))}

@@ -1,0 +1,19 @@
+<form id="form" novalidate>
+        <label for="q-name"><span data-en="Name">الاسم</span><input id="q-name" name="name" type="text" autocomplete="name" required aria-describedby="q-err"></label>
+        <label for="q-org"><span data-en="Business name">اسم المنشأة</span><input id="q-org" name="org" type="text" autocomplete="organization"></label>
+        <label for="q-phone"><span data-en="Mobile number">رقم الجوال</span><input id="q-phone" name="phone" type="tel" dir="ltr" autocomplete="tel" required aria-describedby="q-err"></label>
+        <label for="q-mail"><span data-en="Email">البريد الإلكتروني</span><input id="q-mail" name="mail" type="email" dir="ltr" autocomplete="email"></label>
+        <label for="q-city" class="full"><span data-en="City">المدينة</span><input id="q-city" name="city" type="text" autocomplete="address-level2"></label>
+        <fieldset class="full"><legend data-en="Request type">نوع الطلب</legend>
+          <label class="pick" for="s1"><input id="s1" type="radio" name="service" value="0" checked><span data-en="Parcel delivery">توصيل الطرود</span></label>
+          <label class="pick" for="s2"><input id="s2" type="radio" name="service" value="1"><span data-en="Restaurant delivery">توصيل المطاعم</span></label>
+          <label class="pick" for="s3"><input id="s3" type="radio" name="service" value="2"><span data-en="E-commerce">التجارة الإلكترونية</span></label>
+          <label class="pick" for="s4"><input id="s4" type="radio" name="service" value="3"><span data-en="Fleet management">إدارة الأساطيل</span></label>
+          <label class="pick" for="s5"><input id="s5" type="radio" name="service" value="4"><span data-en="Cooperation">تعاون أو شراكة</span></label>
+        </fieldset>
+        <label for="q-more" class="full"><span data-en="Average daily orders or parcels, and other details">متوسط الطلبات أو الطرود اليومية، وتفاصيل أخرى</span><textarea id="q-more" name="more" rows="3"></textarea></label>
+        <p id="q-err" class="err full" role="alert"></p>
+        <button class="btn full" type="submit" data-en="Send request">إرسال الطلب</button>
+      </form>
+      <div class="done" id="done" role="status" tabindex="-1" hidden></div>
+      <aside class="stub" aria-hidden="true"><p id="stubName"></p><p id="stubCity"></p><p id="stubSvc"></p></aside>
