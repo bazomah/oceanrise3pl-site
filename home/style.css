@@ -97,4 +97,6 @@ footer{border-top:1px solid var(--line)}.foot{display:flex;flex-wrap:wrap;align-
 @media(max-width:480px){form{grid-template-columns:1fr}.acts .btn{flex:1 1 auto}.bar-in{gap:10px}.btn.small{padding:2px 14px;font-size:15px}.pick,.pick>span{width:100%}.traits li{grid-template-columns:4.2em 1fr}.end .btn{width:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto}}
 /* sizes for the drawn Arabic headings */
-[lang=ar] h1,[lang=ar] h2{line-height:1.32}[lang=ar] .hero h1{font-size:clamp(39px,4.1vw,70px)}[lang=ar] .phead h1{font-size:clamp(37px,4.7vw,70px)}[lang=ar] h2{font-size:clamp(31px,3.3vw,50px)}[lang=ar] :is(.rows,.srv,.ask) h2{font-size:clamp(28px,2.8vw,40px)}[lang=ar] .call h2{font-size:clamp(20px,1.6vw,24px);line-height:1.4}[lang=ar] h3{font-size:clamp(20px,1.6vw,23px);line-height:1.4}
+[lang=ar] h1,[lang=ar] h2{line-height:1.32}[lang=ar] .hero h1{font-size:max(min(39px,10.4vw),min(4.1vw,70px))}[lang=ar] .hero h1 .w{white-space:nowrap}[lang=ar] .phead h1{font-size:clamp(37px,4.7vw,70px)}[lang=ar] h2{font-size:clamp(31px,3.3vw,50px)}[lang=ar] :is(.rows,.srv,.ask) h2{font-size:clamp(28px,2.8vw,40px)}[lang=ar] .call h2{font-size:clamp(20px,1.6vw,24px);line-height:1.4}[lang=ar] h3{font-size:clamp(20px,1.6vw,23px);line-height:1.4}
+/* Safari balances lines of drawn words wrongly */
+@supports (font:-apple-system-body){[lang=ar] :is(h1,h2,h3,p){text-wrap:wrap}}

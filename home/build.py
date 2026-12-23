@@ -1,7 +1,7 @@
 """Writes the seven pages of the public site from one source, so the header, footer and words stay the same everywhere.
 Run from the repository root:  python3 home/build.py"""
 import json, os, re
-V = 14
+V = 15
 SITE = 'https://oceanrise3pl.com'; EMAIL = 'info@oceanrise3pl.com'; CR = '7055157536'     # the same two values are in CONTACT, home/site.js
 old = open('home/form.html', encoding='utf8').read()
 t = lambda tag, en, ar, cls='': f'<{tag}{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} data-en="{en}">{ar}</{tag.split()[0]}>'
@@ -62,7 +62,7 @@ BODY = {
 '': f'''<section id="start" class="hero t-black"><div class="stage">
   {photo("hero", "OceanRise cars side by side on a night road", "سيارات OceanRise جنبًا إلى جنب على طريق ليلي", 1760, 990, False, "for-ar")}{photo("hero-en", "OceanRise cars side by side on a night road", "سيارات OceanRise جنبًا إلى جنب على طريق ليلي", 1760, 990, True, "for-en")}
   <div class="hero-text">
-    <h1>{t("span", "Professional delivery,", "توصيل يُدار باحتراف،")} {t("span", "measured by data.", "ويُقاس بالأرقام.")}</h1>
+    <h1>{t("span", "Professional delivery", "توصيل يُدار باحتراف")} {t("span", "measured by data", "ويُقاس بالأرقام")}</h1>
     {t("p", "OceanRise runs delivery for restaurants, online stores and delivery apps, with trained couriers, monitored vehicles and its own technology.", "تتولى OceanRise تشغيل التوصيل للمطاعم والمتاجر الإلكترونية وتطبيقات التوصيل، بمناديب مدرَّبين ومركبات تحت المتابعة وأنظمة تقنية خاصة بها.", "lede")}
     <p class="acts"><a class="btn inv" href="/contact/" data-en="Get a quote">اطلب عرض سعر</a><a class="btn ghost" href="/solutions/" data-en="Our technology">حلولنا التقنية</a></p>
   </div>
