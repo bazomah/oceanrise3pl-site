@@ -1,7 +1,7 @@
 """Writes the seven pages of the public site from one source, so the header, footer and words stay the same everywhere.
 Run from the repository root:  python3 home/build.py"""
 import json, os, re
-V = 13
+V = 14
 SITE = 'https://oceanrise3pl.com'; EMAIL = 'info@oceanrise3pl.com'; CR = '7055157536'     # the same two values are in CONTACT, home/site.js
 old = open('home/form.html', encoding='utf8').read()
 t = lambda tag, en, ar, cls='': f'<{tag}{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} data-en="{en}">{ar}</{tag.split()[0]}>'
