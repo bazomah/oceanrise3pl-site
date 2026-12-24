@@ -1,7 +1,7 @@
 """Writes the seven pages of the public site from one source, so the header, footer and words stay the same everywhere.
 Run from the repository root:  python3 home/build.py"""
 import json, os, re
-V = 16
+V = 17
 SITE = 'https://oceanrise3pl.com'; EMAIL = 'info@oceanrise3pl.com'; CR = '7055157536'     # the same two values are in CONTACT, home/site.js
 old = open('home/form.html', encoding='utf8').read()
 t = lambda tag, en, ar, cls='': f'<{tag}{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} data-en="{en}">{ar}</{tag.split()[0]}>'
@@ -237,7 +237,7 @@ def raw(slug, en, ar):
 <main id="main">
 {BODY[slug]}
 </main>
-<footer class="t-white"><div class="wrap foot"><img src="/home/img/logo-dark.webp" width="721" height="160" alt="Ocean Rise 3PL Logistics" loading="lazy"><p>{foot}</p><span dir="ltr" data-en="{EMAIL}">{EMAIL}</span><span data-en="Commercial registration {CR}">السجل التجاري {CR}</span></div></footer>
+<footer class="t-white"><div class="wrap foot"><img src="/home/img/logo-dark.webp" width="721" height="160" alt="Ocean Rise 3PL Logistics" loading="lazy"><p class="tiles">{foot}</p><p class="tiles info"><a href="mailto:{EMAIL}" dir="ltr" data-en="{EMAIL}">{EMAIL}</a><span data-en="Commercial registration {CR}">السجل التجاري {CR}</span></p></div></footer>
 <script src="/home/site.js?v={V}"></script>
 </body>
 </html>
