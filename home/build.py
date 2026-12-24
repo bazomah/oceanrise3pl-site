@@ -1,7 +1,7 @@
 """Writes the seven pages of the public site from one source, so the header, footer and words stay the same everywhere.
 Run from the repository root:  python3 home/build.py"""
 import json, os, re
-V = 15
+V = 16
 SITE = 'https://oceanrise3pl.com'; EMAIL = 'info@oceanrise3pl.com'; CR = '7055157536'     # the same two values are in CONTACT, home/site.js
 old = open('home/form.html', encoding='utf8').read()
 t = lambda tag, en, ar, cls='': f'<{tag}{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} data-en="{en}">{ar}</{tag.split()[0]}>'
@@ -55,7 +55,7 @@ steps = f'''<ol class="steps">
 {chr(10).join(f'    <li><b data-en="{i+1}">{i+1}</b>{t("h3", a, b)}{t("p", c, d, "mut")}</li>' for i, (a, b, c, d) in enumerate(STEPS))}
   </ol>'''
 def photo(name, en, ar, w=1200, h=1000, lazy=True, cls=''):
-    return f'<img{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} src="/home/img/{name}.webp?v=2" srcset="/home/img/{name}-s.webp?v=2 {w // 2}w, /home/img/{name}.webp?v=2 {w}w" sizes="{"(max-width:1120px) 100vw, 1600px" if name.startswith("hero") else "(max-width:940px) 94vw, 50vw"}" width="{w}" height="{h}"{" loading=lazy" if lazy else " fetchpriority=high"} alt="{ar}" data-en-alt="{en}">'
+    return f'<img{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} src="/home/img/{name}.webp?v=3" srcset="/home/img/{name}-s.webp?v=3 {w // 2}w, /home/img/{name}.webp?v=3 {w}w" sizes="{"(max-width:1120px) 100vw, 1600px" if name.startswith("hero") else "100vw" if name == "desk" else "(max-width:940px) 94vw, 50vw"}" width="{w}" height="{h}"{" loading=lazy" if lazy else " fetchpriority=high"} alt="{ar}" data-en-alt="{en}">'
 PHOTOS = {'box': ('parcels', 'Parcels with OceanRise labels', 'طرود عليها ملصق OceanRise'), 'bag': ('bag', 'Restaurant order bags with the OceanRise sticker', 'أكياس طلبات مطعم عليها ملصق OceanRise'), 'store': ('store', 'Online store shipment ready for pickup', 'شحنة متجر إلكتروني جاهزة للاستلام'), 'car': ('fleet', 'OceanRise cars parked side by side', 'سيارات OceanRise مصطفة')}
 
 BODY = {
