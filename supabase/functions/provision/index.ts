@@ -63,6 +63,8 @@ Deno.serve(async (req) => {
     if (b.action === "create") {
       if (!ROLES.includes(b.role)) return json({ error: "role" }, 400);
       const role = b.role;
+      // M-6: only CEO can create a CEO account (matches guard_profile_update)
+      if (role === "ceo" && me.profile.role !== "ceo") return json({ error: "forbidden" }, 403);
       const ok = (await can(me.profile, "users", "full")) || (FIELD.includes(role) && (await can(me.profile, "people", "full")));
       if (!ok) return json({ error: "forbidden" }, 403);
       const name = cleanName(b.name);
@@ -99,6 +101,8 @@ Deno.serve(async (req) => {
     if (!UUID.test(userId)) return json({ error: "fail" }, 400);
     const { data: target } = await admin.from("profiles").select("*").eq("id", userId).maybeSingle();
     if (!target) return json({ error: "fail" }, 404);
+    // M-6: only CEO can reset or delete a CEO account
+    if (target.role === "ceo" && me.profile.role !== "ceo") return json({ error: "forbidden" }, 403);
     if (b.action === "reset") {
       const ok = (await can(me.profile, "users", "full")) || (FIELD.includes(target.role) && (await can(me.profile, "people", "full")));
       if (!ok) return json({ error: "forbidden" }, 403);
@@ -106,9 +110,13 @@ Deno.serve(async (req) => {
       const r = await admin.auth.admin.updateUserById(target.id, { password: pw.real });
       if (r.error) return json({ error: "fail" }, 500);
       await admin.from("profiles").update({ must_change: true }).eq("id", target.id);
+      // M-1: revoke active sessions and refresh tokens immediately after password reset
+      try { await admin.rpc("admin_revoke_user_sessions", { p_user: target.id }); } catch (_e) { /* keep going */ }
       return json({ username: target.username, password: pw.shown });
     }
     if (!(await can(me.profile, "users", "full")) || target.id === me.profile.id) return json({ error: "forbidden" }, 403);
+    // M-1: revoke sessions before deleting the user account
+    try { await admin.rpc("admin_revoke_user_sessions", { p_user: target.id }); } catch (_e) { /* keep going */ }
     const r = await admin.auth.admin.deleteUser(target.id);
     if (r.error) return json({ error: "fail" }, 500);
     return json({ ok: true });

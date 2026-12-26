@@ -1,7 +1,7 @@
 /* Ocean Rise courier app (v2) · service worker (scope /app/courier-v2/)
    App files: network first (a new release shows up at once), cached copy only when offline.
    Supabase (sessions, records, files) is never cached. */
-const VERSION = 'v2-20';
+const VERSION = 'v2-21';
 const SHELL = 'or-cv2-shell-' + VERSION;
 const STATIC = 'or-cv2-static-v1';
 const BASE = '/app/courier-v2/';
