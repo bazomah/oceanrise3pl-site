@@ -1,68 +1,15 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr" data-theme="dark">
+<html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob: https://cvldaddhjgaaqkacdfpe.supabase.co; connect-src 'self' https://cvldaddhjgaaqkacdfpe.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com; frame-src 'self' blob:; media-src 'none'; object-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
-<meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#030b16">
-<title>oceanrise</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://cvldaddhjgaaqkacdfpe.supabase.co" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Readex+Pro:wght@300;400;500;600;700&family=Sora:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-<script src="/app/dashbord/boot.js?v=57761500f9"></script>
-<link rel="stylesheet" href="/app/dashbord/css/tokens.css?v=7d992cc15a">
-<link rel="stylesheet" href="/app/dashbord/css/layout.css?v=a73d92d883">
-<link rel="stylesheet" href="/app/dashbord/css/components.css?v=5934b2e23e">
-<link rel="stylesheet" href="/app/dashbord/css/responsive.css?v=e55de53e96">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fgQ+Gz1OfGOWHUTHlhGor/FgZA735qT07myxESWwROw='; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>oceanrise — لوحة التحكم</title>
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url=/app/dashboard/">
+<link rel="canonical" href="/app/dashboard/">
+<script>location.replace('/app/dashboard/' + location.search + location.hash);</script>
 </head>
-<body>
-<div class="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="tex"></div></div>
-<div class="app">
-  <aside class="rail glass" id="rail">
-    <div class="brandrow"><div class="logo" id="brandLogo"></div><div class="wordmark"><b>ocean<em>rise</em></b><small>3PL LOGISTICS</small></div></div>
-    <div class="navlabel" id="navLabelMain"></div>
-    <nav class="nav" id="nav"><i class="pill"></i></nav>
-    <div id="sysWrap"><div class="navlabel" id="navLabelSys"></div><nav class="nav" id="sysNav"><i class="pill"></i></nav></div>
-    <div class="railfoot">oceanrise · v5.0</div>
-    <div class="railwaves" aria-hidden="true"><i></i><i></i></div>
-  </aside>
-  <div class="scrim" data-act="closeRail"></div>
-  <div class="stage">
-    <div class="topwrap"><header class="topbar glass">
-      <button class="iconbtn mobbtn" id="menuBtn" data-act="openRail" aria-label="Menu"></button>
-      <button class="iconbtn" id="minibtn" data-act="mini" aria-label="Toggle sidebar"></button>
-      <div class="crumb"><small id="crumbSmall"></small><h2 id="crumbTitle"></h2></div>
-      <div class="tb-sp"></div>
-      <button class="cmdk-trigger" data-act="cmdk"><span id="cmdIcon" style="display:inline-flex;font-size:18px"></span><span id="cmdText"></span><kbd>Ctrl K</kbd></button>
-      <button class="iconbtn" id="bell" data-act="bell" aria-label="Alerts"></button>
-      <div class="seg" id="langSeg" data-v="0"><button data-act="setLang" data-v="en">EN</button><button data-act="setLang" data-v="ar">AR</button></div>
-      <button class="iconbtn" id="themeBtn" data-act="theme" aria-label="Theme"></button>
-      <div class="userchip"><span id="uAvatar" style="display:inline-flex"></span><select id="userSel"></select><span id="uName" class="uname"></span><button class="iconbtn sm" id="pwBtn" data-act="changePw" type="button"></button><button class="iconbtn sm" id="outBtn" data-act="logout" type="button"></button></div>
-    </header></div>
-    <main id="view"></main>
-  </div>
-</div>
-<div id="loginRoot"></div><div id="modalRoot"></div><div id="cmdRoot"></div><div class="toasts" id="toasts"></div>
-<script src="/app/dashbord/logo-data.js?v=a6fcb0267c"></script>
-<script src="/app/dashbord/i18n-data.js?v=b58b8837fe"></script>
-<script src="/app/dashbord/js/core/state.js?v=3804413d1e"></script>
-<script src="/app/dashbord/js/core/ui.js?v=490284c625"></script>
-<script src="/app/dashbord/js/pages/requests.js?v=f35f543557"></script>
-<script src="/app/dashbord/js/pages/overview.js?v=db7659ba38"></script>
-<script src="/app/dashbord/js/pages/people.js?v=04b5e8abad"></script>
-<script src="/app/dashbord/js/pages/fleet.js?v=f2bd42d38c"></script>
-<script src="/app/dashbord/js/pages/licenses.js?v=3f5de5f212"></script>
-<script src="/app/dashbord/js/pages/reports.js?v=7f7c66817c"></script>
-<script src="/app/dashbord/js/pages/admin.js?v=0e7903efa9"></script>
-<script src="/app/dashbord/js/core/files.js?v=6722c0ee8c"></script>
-<script src="/app/dashbord/js/pages/ops.js?v=fc064593df"></script>
-<script src="/app/dashbord/js/pages/finance.js?v=ff34c6a387"></script>
-<script src="/app/dashbord/js/core/print-pdf.js?v=4d9dc9d0b5"></script>
-<script src="/app/dashbord/js/core/sync.js?v=9f89172816"></script>
-<script src="/app/dashbord/js/core/auth.js?v=6ed945d6bf"></script>
-<script src="/app/dashbord/js/core/shell.js?v=5485c7786c"></script>
-<script src="/app/dashbord/mod-corr.js?v=f61eb7f5ad"></script>
-<script src="/app/dashbord/mod-att.js?v=77ddeaabbd"></script>
+<body style="font-family:sans-serif;text-align:center;padding:40px">
+<a href="/app/dashboard/">فتح لوحة التحكم</a>
 </body>
 </html>

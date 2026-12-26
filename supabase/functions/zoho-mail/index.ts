@@ -10,7 +10,7 @@ const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 const ACCOUNTS = 'https://accounts.zoho.com';
 const MAIL = 'https://mail.zoho.com';
 const SELF = `${URL_}/functions/v1/zoho-mail`;
-const DASH = 'https://oceanrise3pl.com/app/dashbord/';
+const DASH = 'https://oceanrise3pl.com/app/dashboard/';
 const SCOPES = 'ZohoMail.accounts.READ,ZohoMail.folders.READ,ZohoMail.messages.ALL';
 const EXT_MIME: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',

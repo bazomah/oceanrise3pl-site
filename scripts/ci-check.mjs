@@ -39,7 +39,7 @@ const sha10LF = filePath => {
 };
 
 // 1. JS syntax check across dashboard, courier-v2, and marketing site
-const jsDirs = ['app/dashbord', 'app/courier-v2', 'home'];
+const jsDirs = ['app/dashboard', 'app/dashbord', 'app/courier-v2', 'home'];
 const jsFiles = jsDirs.flatMap(d => walk(path.join(ROOT, d)).filter(f => f.endsWith('.js')));
 for (const f of jsFiles) {
   try {
@@ -50,28 +50,28 @@ for (const f of jsFiles) {
 }
 ok.push(`Checked JS syntax across ${jsFiles.length} frontend files`);
 
-// 2. Dashboard ?v= SHA-256 hash verification (JS + CSS)
-const dashHtmlPath = path.join(ROOT, 'app/dashbord/index.html');
+// 2. Dashboard ?v= SHA-256 hash verification (eager JS/CSS + lazy meta or-lazy)
+const dashHtmlPath = path.join(ROOT, 'app/dashboard/index.html');
 const dashHtml = fs.readFileSync(dashHtmlPath, 'utf8');
 if (/<style[\s>]/i.test(dashHtml)) {
-  errors.push('app/dashbord/index.html contains an inline <style> block; place styles in app/dashbord/css/*.css');
+  errors.push('app/dashboard/index.html contains an inline <style> block; place styles in app/dashboard/css/*.css');
 }
-const dashRefs = [...dashHtml.matchAll(/\/app\/dashbord\/((?:(?:css|js\/core|js\/pages)\/)?[a-z0-9-]+\.(?:js|css))\?v=([0-9a-f]+)/g)];
-if (dashRefs.length < 20) {
-  errors.push(`Expected at least 20 versioned assets in app/dashbord/index.html, found ${dashRefs.length}`);
+const dashRefs = [...dashHtml.matchAll(/\/app\/dashboard\/((?:(?:css|js\/core|js\/pages)\/)?[a-z0-9-]+\.(?:js|css))\?v=([0-9a-f]+)/g)];
+if (dashRefs.length < 22) {
+  errors.push(`Expected at least 22 versioned assets in app/dashboard/index.html, found ${dashRefs.length}`);
 }
 for (const [, sub, v] of dashRefs) {
-  const target = path.join(ROOT, 'app/dashbord', sub);
+  const target = path.join(ROOT, 'app/dashboard', sub);
   if (!fs.existsSync(target)) {
-    errors.push(`Missing dashboard asset referenced in index.html: app/dashbord/${sub}`);
+    errors.push(`Missing dashboard asset referenced in index.html: app/dashboard/${sub}`);
     continue;
   }
   const actual = sha10LF(target);
   if (actual !== v) {
-    errors.push(`Stale ?v= hash for app/dashbord/${sub}: index.html has ?v=${v}, expected ?v=${actual}`);
+    errors.push(`Stale ?v= hash for app/dashboard/${sub}: index.html has ?v=${v}, expected ?v=${actual}`);
   }
 }
-ok.push(`Verified ${dashRefs.length} dashboard asset ?v= SHA-256 hashes`);
+ok.push(`Verified ${dashRefs.length} dashboard asset ?v= SHA-256 hashes (eager + lazy)`);
 
 // 3. Courier PWA version & SHELL_FILES sync
 const cv2Html = fs.readFileSync(path.join(ROOT, 'app/courier-v2/index.html'), 'utf8');

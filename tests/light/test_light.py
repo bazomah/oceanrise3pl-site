@@ -13,7 +13,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errs.append(str(e)))
     for h in ['https://fonts.googleapis.com/**', 'https://fonts.gstatic.com/**', 'https://cdn.jsdelivr.net/**', 'https://*.supabase.co/**']: pg.route(h, lambda r: r.abort())
     pg.add_init_script("localStorage.setItem('or5_lang','ar')")
-    pg.goto(f'http://localhost:{PORT}/app/dashbord/'); pg.wait_for_timeout(1000)
+    pg.goto(f'http://localhost:{PORT}/app/dashboard/'); pg.wait_for_timeout(1000)
     pg.evaluate("() => { SRV.on = false; DB.users.push({ id: 'U-C', name: 'CEO', role: 'ceo', status: 'active', empId: '' }); CUR = 'U-C'; document.getElementById('loginRoot').innerHTML = ''; document.body.classList.add('authed'); go('overview'); }")
     pg.wait_for_timeout(800)
     check('background bubbles hidden', pg.evaluate("() => [...document.querySelectorAll('.bg i')].every(i => getComputedStyle(i).display === 'none')"))

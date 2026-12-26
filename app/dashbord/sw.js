@@ -1,6 +1,6 @@
 /* Dashboard device notifications (v40). This worker only shows the notices the employee turned on himself from
    "بوابتي" (for example: you were checked out automatically). It keeps no files and does not change how the page loads. */
-const BASE = '/app/dashbord/';
+const BASE = '/app/dashboard/';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 

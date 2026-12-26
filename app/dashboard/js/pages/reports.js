@@ -59,7 +59,7 @@ async function empWorkMake(x) {
   const R = { x, emp, acct, name, days, acts };
   closeModal();
   if (x.fmt === 'csv') { downloadCSV(`oceanrise-employee-work-${(emp && emp.id) || 'user'}-${x.from}-${x.to}.csv`, empWorkRows(R)); return; }
-  printHTML(empWorkHTML(R));
+  await loadMod('print'); printHTML(empWorkHTML(R));
 }
 function empWorkSums(days) {
   const s = { present: 0, absent: 0, leave: 0, off: 0, late: 0, lateMin: 0, early: 0, earlyMin: 0, ot: 0, worked: 0, expected: 0, auto: 0, missing: 0 };
