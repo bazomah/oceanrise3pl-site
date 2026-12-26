@@ -2,6 +2,8 @@
 // One mailbox per department (zoho_boxes). Keys and refresh tokens stay encrypted in Supabase Vault.
 // Callers: signed-in dashboard users (their own token decides what they may do), the server itself (x-zoho-token),
 // and Zoho's redirect after a manager approves the link (GET ?code=&state=).
+import { corsPreflight, jsonReply } from '../_shared/http.ts';
+
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -10,7 +12,6 @@ const MAIL = 'https://mail.zoho.com';
 const SELF = `${URL_}/functions/v1/zoho-mail`;
 const DASH = 'https://oceanrise3pl.com/app/dashbord/';
 const SCOPES = 'ZohoMail.accounts.READ,ZohoMail.folders.READ,ZohoMail.messages.ALL';
-const ORIGINS = ['https://oceanrise3pl.com', 'https://www.oceanrise3pl.com', 'https://bazomah.github.io'];
 const EXT_MIME: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
   pdf: 'application/pdf',
@@ -21,17 +22,6 @@ const EXT_MIME: Record<string, string> = {
 const SAFE_INBOX_MIME = new Set(Object.values(EXT_MIME));
 const SAFE_INBOX_EXT = /\.(jpe?g|png|webp|gif|pdf|docx?|xlsx?|csv|txt)$/i;
 
-const corsFor = (req: Request) => {
-  const o = req.headers.get('Origin') || '';
-  return {
-    'Access-Control-Allow-Origin': ORIGINS.includes(o) ? o : ORIGINS[0],
-    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Vary': 'Origin',
-  };
-};
-const reply = (req: Request) => (b: unknown, s = 200) =>
-  new Response(JSON.stringify(b), { status: s, headers: { ...corsFor(req), 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 // Server-side HTML sanitizer for outgoing correspondence emails (defense-in-depth alongside dashboard ltrClean)
 function sanitizeEmailHtml(raw: string): string {
@@ -60,11 +50,13 @@ async function whoAmI(auth: string) {
   const u = await r.json(); return u && u.id ? u.id as string : null;
 }
 async function box(dept: string) { const r = await db(`zoho_boxes?dept=eq.${encodeURIComponent(dept)}&select=*`); const a = r.ok ? await r.json() : []; return a[0] || null; }
+// deno-lint-ignore no-explicit-any
 const isLinked = (b: any) => !!(b && (b.refresh_secret_id || b.refresh_token));
 const keysCache: Record<string, { id: string; secret: string }> = {};
 async function keys(client: string) { return keysCache[client] ||= await rpcSvc('zoho_client_keys', { p_client: client }); }
 
 /* ---------- Zoho ---------- */
+// deno-lint-ignore no-explicit-any
 async function accessToken(b: any): Promise<string> {
   const rt = await rpcSvc('zoho_box_token', { p_dept: b.dept });
   if (!rt) throw new Error('token: unlinked');
@@ -113,9 +105,11 @@ async function callback(u: URL) {
   const tj = await tr.json();
   if (!tj.refresh_token) return back('token', st.dept, { ze: String(tj.error || tr.status).slice(0, 60) });
   const acc = await zget(tj.access_token, '/api/accounts');
+  // deno-lint-ignore no-explicit-any
   const list: any[] = (acc.body && acc.body.data) || [];
   const want = String(b.email).toLowerCase();
   const a = list.find(x => String(x.primaryEmailAddress || x.mailboxAddress || '').toLowerCase() === want
+    // deno-lint-ignore no-explicit-any
     || (x.emailAddress || []).some((e: any) => String(e.mailId || '').toLowerCase() === want));
   if (!a) {
     const got = list.map(x => x.primaryEmailAddress || x.mailboxAddress).filter(Boolean).join(', ').slice(0, 120) || '-';
@@ -128,6 +122,7 @@ async function callback(u: URL) {
 }
 
 /* ---------- send an outgoing letter ---------- */
+// deno-lint-ignore no-explicit-any
 async function sendLetter(json: (b: unknown, s?: number) => Response, auth: string, uid: string, body: any) {
   const id = String(body.id || '');
   const chk = await rpcUser(auth, 'corr_mail_check', { p_id: id });
@@ -139,6 +134,7 @@ async function sendLetter(json: (b: unknown, s?: number) => Response, auth: stri
   const b = await box(chk.box || chk.dept);
   if (!isLinked(b)) return json({ error: 'check', why: 'unlinked' }, 403);
   const at = await accessToken(b);
+  // deno-lint-ignore no-explicit-any
   const att: any[] = [];
   const mode = body.pdf ? 'pdf' : 'html';
   if (body.pdf) {
@@ -163,6 +159,7 @@ async function sendLetter(json: (b: unknown, s?: number) => Response, auth: stri
   const html = mode === 'html' ? sanitizeEmailHtml(String(body.html || '')) : '';
   const content = `<div dir="${ar ? 'rtl' : 'ltr'}" style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;color:#111">${msg ? `<p>${msg}</p>` : ''}${html}</div>`;
   const subject = String(body.subject || `${chk.number || ''} ${chk.subject || ''}`).trim().slice(0, 250);
+  // deno-lint-ignore no-explicit-any
   const payload: any = { fromAddress: b.email, toAddress: to.join(','), subject, content, mailFormat: 'html', askReceipt: 'no' };
   if (cc.length) payload.ccAddress = cc.join(',');
   if (att.length) payload.attachments = att;
@@ -178,7 +175,9 @@ async function sendLetter(json: (b: unknown, s?: number) => Response, auth: stri
 
 /* ---------- employee notices waiting in emp_mail (every 2 minutes) ---------- */
 async function flush(json: (b: unknown, s?: number) => Response) {
+  // deno-lint-ignore no-explicit-any
   const rows: any[] = (await rpcSvc('emp_mail_claim', { p_limit: 25 })) || [];
+  // deno-lint-ignore no-explicit-any
   const tokens: Record<string, { b: any; at: string } | null> = {};
   let ok = 0, bad = 0;
   for (const m of rows) {
@@ -209,11 +208,13 @@ async function flush(json: (b: unknown, s?: number) => Response) {
 const SKIP_FROM = /(^|@)(noreply@zoho|no-reply@zoho|mailer-daemon|postmaster)|@zohoaccounts\.com$|@zohocorp\.com$/i;
 const textOf = (h: string) => String(h || '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
 const parseFrom = (s: string) => { const m = String(s || '').match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/); return m ? { name: m[1].trim() || null, email: m[2].trim().toLowerCase() } : { name: null, email: String(s || '').trim().toLowerCase() }; };
+// deno-lint-ignore no-explicit-any
 async function pullBox(b: any, ours: Set<string>) {
   const at = await accessToken(b);
   let folder = b.inbox_folder;
   if (!folder) {
     const f = await zget(at, `/api/accounts/${b.account_id}/folders`);
+    // deno-lint-ignore no-explicit-any
     folder = ((f.body.data || []).find((x: any) => x.folderType === 'Inbox') || {}).folderId;
     if (!folder) throw new Error('no inbox folder');
     await db(`zoho_boxes?dept=eq.${encodeURIComponent(b.dept)}`, { method: 'PATCH', body: JSON.stringify({ inbox_folder: String(folder) }) });
@@ -223,6 +224,7 @@ async function pullBox(b: any, ours: Set<string>) {
   const since = new Date(b.last_pull).getTime();
   const l = await zget(at, `/api/accounts/${b.account_id}/messages/view?folderId=${folder}&limit=50&sortorder=false`);
   if (!l.ok) throw new Error('list ' + l.status);
+  // deno-lint-ignore no-explicit-any
   const fresh = ((l.body.data || []) as any[]).filter(m => Number(m.receivedTime) > since).sort((a, b2) => Number(a.receivedTime) - Number(b2.receivedTime));
   let added = 0, skipped = 0, last = since;
   for (const m of fresh) {
@@ -241,7 +243,9 @@ async function pullBox(b: any, ours: Set<string>) {
     added++;
     if (String(m.hasAttachment) === '1' || m.hasAttachment === true) {
       const ai = await zget(at, `/api/accounts/${b.account_id}/folders/${folder}/messages/${m.messageId}/attachmentinfo`);
+      // deno-lint-ignore no-explicit-any
       const list: any[] = (ai.body.data && ai.body.data.attachments) || [];
+      // deno-lint-ignore no-explicit-any
       const atts: any[] = [];
       for (const a of list.slice(0, 10)) {
         if (Number(a.attachmentSize) > 15 * 1024 * 1024) { atts.push({ name: a.attachmentName, size: Number(a.attachmentSize), skipped: true }); continue; }
@@ -269,16 +273,19 @@ async function pullBox(b: any, ours: Set<string>) {
 }
 async function pull(json: (b: unknown, s?: number) => Response) {
   const r = await db('zoho_boxes?or=(refresh_secret_id.not.is.null,refresh_token.not.is.null)&select=*');
+  // deno-lint-ignore no-explicit-any
   const boxes: any[] = r.ok ? await r.json() : [];
+  // deno-lint-ignore no-explicit-any
   const all = await db('zoho_boxes?select=email'); const ours = new Set<string>(((all.ok ? await all.json() : []) as any[]).map(x => String(x.email).toLowerCase()));
+  // deno-lint-ignore no-explicit-any
   const out: any[] = [];
   for (const b of boxes) { try { out.push(await pullBox(b, ours)); } catch (e) { console.error('zoho-mail pull', b.dept, e); out.push({ box: b.dept, error: 'failed' }); } }
   return json({ boxes: out });
 }
 
 Deno.serve(async req => {
-  const json = reply(req);
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsFor(req) });
+  const json = jsonReply(req, 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') return corsPreflight(req, 'GET, POST, OPTIONS');
   const u = new URL(req.url);
   try {
     if (req.method === 'GET') return u.searchParams.has('state') ? await callback(u) : new Response('ok');

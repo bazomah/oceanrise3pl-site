@@ -2,60 +2,26 @@
 //   * caller must be signed in, active, and hold Operations permission at "edit" or above (checked server-side via push_can_send)
 //   * recipients must be active accounts with the courier role
 //   * every recipient gets an inbox row; devices with notifications on also get a Web Push (VAPID)
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { corsPreflight, jsonReply } from "../_shared/http.ts";
+import { createAdminClient, createUserClient, getActiveCaller, UUID_RE } from "../_shared/auth.ts";
 import { PushSub, recordPushOutcome, sendPush, vapidKey } from "../_shared/webpush.ts";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
-const ORIGINS = ["https://oceanrise3pl.com", "https://www.oceanrise3pl.com", "https://bazomah.github.io"];
-
-const corsFor = (req: Request) => {
-  const o = req.headers.get("Origin") || "";
-  return {
-    "Access-Control-Allow-Origin": ORIGINS.includes(o) ? o : ORIGINS[0],
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
-  };
-};
-
-const reply = (req: Request) => (b: unknown, s = 200) =>
-  new Response(JSON.stringify(b), {
-    status: s,
-    headers: { ...corsFor(req), "Content-Type": "application/json", "Cache-Control": "no-store" },
-  });
-
-const admin = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
-
-async function caller(req: Request) {
-  const tok = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!tok) return null;
-  const { data, error } = await admin.auth.getUser(tok);
-  if (error || !data.user) return null;
-  const { data: p } = await admin.from("profiles").select("*").eq("id", data.user.id).maybeSingle();
-  return p && p.status === "active" ? { user: data.user, profile: p, token: tok } : null;
-}
-
+const admin = createAdminClient();
 const COURIER_ROLES = ["courier"];
 const KINDS = ["circular", "admin", "general", "task_new", "task_update", "schedule"];
 const MAX_PER_HOUR = 30;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clean = (s: unknown, max: number) =>
   typeof s === "string" ? s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max) : "";
 
 Deno.serve(async (req) => {
-  const send = reply(req);
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsFor(req) });
+  const send = jsonReply(req);
+  if (req.method === "OPTIONS") return corsPreflight(req);
   if (req.method !== "POST") return send({ error: "method" }, 405);
   try {
-    const me = await caller(req);
+    const me = await getActiveCaller(admin, req);
     if (!me) return send({ error: "auth" }, 401);
 
-    const asUser = createClient(SUPABASE_URL, ANON, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: `Bearer ${me.token}` } },
-    });
+    const asUser = createUserClient(me.token);
     const { data: allowed, error: permErr } = await asUser.rpc("push_can_send");
     if (permErr || allowed !== true) return send({ error: "forbidden" }, 403);
 
