@@ -22,7 +22,7 @@ function applyShell() {
   const meta = $('meta[name="theme-color"]'); if (meta) meta.content = THEME === 'dark' ? '#030b16' : '#e8f1f8';
   const s = stats();
   const mkNav = list => list.filter(canView).map(p => {
-    const n = p === 'approvals' ? s.pending : p === 'alerts' ? s.alerts + s.notices : p === 'fleet' && canEdit('fleet') ? s.maintReq : p === 'finance' ? finBadge() : p === 'corr' ? coCount() : 0;
+    const n = p === 'approvals' ? s.pending : p === 'alerts' ? s.alerts + s.notices : p === 'fleet' && canEdit('fleet') ? s.maintReq : p === 'finance' ? finBadge() : p === 'corr' ? (typeof coCount === 'function' ? coCount() : 0) : 0;
     return `<button class="${UI.page === p ? 'on' : ''}" data-act="go" data-p="${p}" title="${esc(t('page.' + p))}">${ic(PAGE_ICON[p])}<span class="lbl">${esc(t('page.' + p))}</span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
   }).join('');
   const nav = $('#nav'); $$('button', nav).forEach(b => b.remove()); nav.insertAdjacentHTML('beforeend', mkNav(MAIN_NAV) + (canTrack() ? trackBtn() : ''));

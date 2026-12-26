@@ -40,7 +40,6 @@ const lazyView = key => () => {
 
 /* Pre-load stubs (overwritten cleanly once each lazy module executes) */
 var canCorr = function () { if (SRV.on && SRV.me && !SRV.me.must) scheduleLazy('corr'); return false; };
-var coCount = function () { return 0; };
 var zohoResult = function () {
   if (new URLSearchParams(location.search).has('zm')) loadMod('corr').then(() => { if (typeof zohoResult === 'function') zohoResult(); });
 };
