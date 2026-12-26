@@ -152,6 +152,29 @@ if (testPngs.length) {
   ok.push('Verified 0 committed PNG screenshots under tests/');
 }
 
+// 7. Browser global lexical collision check across all eager + lazy dashboard scripts
+const dashScripts = dashRefs.map(m => m[1]).filter(sub => sub.endsWith('.js'));
+const seenDecls = new Map();
+let colCount = 0;
+for (const sub of dashScripts) {
+  const code = fs.readFileSync(path.join(ROOT, 'app/dashboard', sub), 'utf8');
+  for (const line of code.split(/\r?\n/)) {
+    const m = line.match(/^(const|let|var|async\s+function|function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/);
+    if (!m) continue;
+    const kind = m[1].replace(/\s+/, ' '), name = m[2];
+    if (seenDecls.has(name)) {
+      const prev = seenDecls.get(name);
+      if (kind === 'const' || kind === 'let' || prev.kind === 'const' || prev.kind === 'let') {
+        colCount++;
+        errors.push(`Global lexical collision for '${name}': ${prev.kind} in app/dashboard/${prev.sub} vs ${kind} in app/dashboard/${sub}`);
+      }
+    } else {
+      seenDecls.set(name, { kind, sub });
+    }
+  }
+}
+if (!colCount) ok.push(`Verified 0 global lexical collisions across ${dashScripts.length} dashboard scripts`);
+
 for (const msg of ok) console.log('PASS:', msg);
 if (errors.length) {
   console.error('\nCI CHECK FAILED:');
