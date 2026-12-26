@@ -1,6 +1,7 @@
 # dependencies and build leftovers (the site has no build step; GitHub Pages serves these files as they are)
 node_modules/
 package-lock.json
+!android-app/package-lock.json
 npm-debug.log*
 yarn-error.log*
 
