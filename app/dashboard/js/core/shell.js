@@ -4,7 +4,7 @@ const SYS_NAV = ['users', 'settings'];
 /* live tracking board (separate page in this folder, same sign-in): ops or fleet viewers only; the database checks again */
 const canTrack = () => SRV.on && (canView('ops') || canView('fleet'));
 const trackBtn = () => { const l = LANG === 'ar' ? 'التتبع المباشر' : 'Live tracking'; return `<button data-act="openTracking" title="${esc(l)}">${ic('radar')}<span class="lbl">${esc(l)}</span></button>`; };
-A_.openTracking = () => { if (canTrack()) location.href = '/app/dashbord/tracking/'; };
+A_.openTracking = () => { if (canTrack()) location.href = '/app/dashboard/tracking/'; };
 
 function applyShell() {
   const root = document.documentElement;
@@ -158,9 +158,9 @@ A_.appUpdate = () => dashReload();
    Every publish changes index.html (the ?v= tags of boot.js and app.js, or the styles). The page compares the
    index.html on the server with the one it was opened from, and offers the update when they differ. */
 const UPD = { mine: null, base: null, shown: false, at: 0, busy: false, going: false };
-const updTags = html => (String(html).match(/\/app\/dashbord\/(?:(?:css|js\/core|js\/pages)\/)?[a-z0-9-]+\.(?:js|css)\?v=[0-9a-z]+/g) || []).sort().join('|');
+const updTags = html => (String(html).match(/\/app\/dashboard\/(?:(?:css|js\/core|js\/pages)\/)?[a-z0-9-]+\.(?:js|css)\?v=[0-9a-z]+/g) || []).sort().join('|');
 const updHash = str => { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return h; };
-const updMine = () => (UPD.mine ??= updTags([...document.querySelectorAll('script[src],link[rel="stylesheet"][href]')].map(x => x.getAttribute('src') || x.getAttribute('href')).join(' ')));
+const updMine = () => (UPD.mine ??= updTags([...document.querySelectorAll('script[src],link[rel="stylesheet"][href],meta[name="or-lazy"]')].map(x => x.getAttribute('src') || x.getAttribute('href') || x.getAttribute('content') || '').join(' ')));
 async function updCheck(force) {
   if (document.readyState === 'loading') return;
   const mine = updMine();
@@ -205,7 +205,7 @@ try { const u = new URL(location.href); if (u.searchParams.has('u')) { u.searchP
 /* ---------- device notifications for office staff (v40) ----------
    Off until the employee turns them on himself in "بوابتي". Then notices addressed to him (for example: the system checked
    you out automatically) also reach this computer or phone, even with the dashboard closed. */
-const DP_BASE = '/app/dashbord/';
+const DP_BASE = '/app/dashboard/';
 const DVN = { ready: false, busy: false, supported: false, perm: 'default', reg: null, sub: null };
 function dpLangSave() { try { if (window.caches) caches.open('or-dash-prefs').then(c => c.put('/__lang', new Response(LANG))).catch(() => {}); } catch (e) {} }
 async function dpRefresh() {

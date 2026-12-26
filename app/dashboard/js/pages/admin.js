@@ -30,7 +30,7 @@ function noticeList() {
 }
 A_.goNotice = d => {
   if (d.k === 'fault') { UI.tab.fleet = 'maint'; go('fleet'); return; }
-  if (d.k === 'shphoto') { location.href = '/app/dashbord/tracking/#s=' + encodeURIComponent(d.id); return; }
+  if (d.k === 'shphoto') { location.href = '/app/dashboard/tracking/#s=' + encodeURIComponent(d.id); return; }
   if (d.k === 'cash') { UI.tab.ops = 'today'; go(canView('ops') ? 'ops' : 'alerts'); return; }
   if (String(d.id).startsWith('M-')) { A_.maintDetail({ id: d.id }); return; }
   A_.reqDetail({ id: d.id });

@@ -6,8 +6,8 @@ import { openViewer, closeViewer } from './viewer.js?v=1';
 
 const CFG = {
   url: 'https://cvldaddhjgaaqkacdfpe.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN2bGRhZGRoamdhYXFrYWNkZnBlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1NTAwNzMsImV4cCI6MjExMTEyNjA3M30.fVPbGFXh0dMEAbhqP_OC3VHj_oJPVP8y35ZBCFKge3w',
-  dashboard: '/app/dashbord/',
+  anonKey: 'sb_publishable_0zb_UzC0JYKDWDP0fPgLWQ_4h4PHctW',
+  dashboard: '/app/dashboard/',
   bucket: 'shift-photos',
   refreshMs: 30000,
   freshMin: 3,          // a point newer than this is "live" (green)

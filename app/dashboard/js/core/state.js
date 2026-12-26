@@ -6,7 +6,7 @@ window.OR_CONFIG = {
   url: 'https://cvldaddhjgaaqkacdfpe.supabase.co',
   /* public half of the Web Push key (safe to publish); the private half is kept only in Supabase */
   vapidPublicKey: 'BM9N50e4-J7UnClGkuSBDTvQT2qTNBymTlm3KKLEAtqeQWlbCWzdSYh-nauV-xHf5atvw7b2CPyNAJBWSsU7r6w',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN2bGRhZGRoamdhYXFrYWNkZnBlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1NTAwNzMsImV4cCI6MjExMTEyNjA3M30.fVPbGFXh0dMEAbhqP_OC3VHj_oJPVP8y35ZBCFKge3w'
+  anonKey: 'sb_publishable_0zb_UzC0JYKDWDP0fPgLWQ_4h4PHctW'
 };
 var OR_CONFIG = window.OR_CONFIG;
 /* the same icon in the browser tab, set once */

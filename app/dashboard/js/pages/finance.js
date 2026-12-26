@@ -250,7 +250,7 @@ function voucherHTML(v) {
     <p style="font-size:11px;opacity:.7;margin-top:14px">${esc(t(issued ? 'fin.esignNote' : 'fin.draftNote'))}</p>`;
   return docHTML({ title: t('fin.voucher'), ref: v.no, sub: t(pay ? 'fin.vt.pay' : 'fin.vt.collect'), body });
 }
-A_.printVoucher = d => { const x = allVouchers().find(z => z.v.no === d.no); if (x) printHTML(withLang(textLang(x.v.purpose, x.v.from, x.v.to, x.v.note, x.v.notes), () => voucherHTML(x.v))); };
+A_.printVoucher = d => { const x = allVouchers().find(z => z.v.no === d.no); if (x) loadMod('print').then(() => printHTML(withLang(textLang(x.v.purpose, x.v.from, x.v.to, x.v.note, x.v.notes), () => voucherHTML(x.v)))); };
 
 /* ----- finance page ----- */
 const finReqs = () => DB.requests.filter(r => isFinReq(r) && r.status === 'approved');
@@ -528,7 +528,7 @@ function noticeFormHTML(r) {
 /* the English copy prints the English reason; a notice saved before that field existed asks for it once (HR only) */
 A_.printNotice = d => {
   const r = DB.requests.find(x => x.id === d.id); if (!r) return;
-  const go = () => printHTML(withLang(d.l, () => noticeFormHTML(r)));
+  const go = () => loadMod('print').then(() => printHTML(withLang(d.l, () => noticeFormHTML(r))));
   if (d.l !== 'en' || r.detailsEn || !canEdit('people')) return go();
   openModal({
     title: t('notice.reasonEnAdd'), desc: `${r.id} · ${r.details || ''}`, size: 'sm', submit: t('nf.printEn'),
