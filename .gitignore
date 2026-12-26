@@ -39,3 +39,7 @@ desktop.ini
 *.swp
 *~
 __pycache__/
+
+# test screenshots (generated locally by Playwright tests; keep fixture JPGs like tests/tracking/car.jpg)
+tests/**/shots/
+tests/**/*.png
