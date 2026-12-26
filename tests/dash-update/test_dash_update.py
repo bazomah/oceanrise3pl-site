@@ -37,7 +37,7 @@ with sync_playwright() as p:
     pg.evaluate("() => updCheck(true)"); pg.wait_for_timeout(500)
     check('after updating: no bar for the same release', pg.locator('#updbar').count() == 0)
     # a release that changes only the page styles (same script tags) is caught too
-    pg.route(re.compile(r'.*/app/dashbord/\?_=.*'), lambda r: r.fulfill(status=200, content_type='text/html', body=HTML.replace('</style>', '.x{}</style>', 1)))
+    pg.route(re.compile(r'.*/app/dashbord/\?_=.*'), lambda r: r.fulfill(status=200, content_type='text/html', body=re.sub(r'css/components\.css\?v=[0-9a-f]+', 'css/components.css?v=0123456789', HTML)))
     pg.evaluate("() => updCheck(true)"); pg.wait_for_timeout(600)
     check('a styles-only release shows the bar too', pg.locator('#updbar').count() == 1)
     check('no page errors', not errs, ' | '.join(errs[:3]))

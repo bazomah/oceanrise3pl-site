@@ -1,0 +1,68 @@
+/* oceanrise · "Deep Current" design system */
+@property --ang{syntax:'<angle>';initial-value:0deg;inherits:false}
+:root{
+  --f-head:"Sora","Segoe UI",system-ui,sans-serif;
+  --f-body:"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif;
+  --f-ar:"Readex Pro","IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;
+  --bg0:#030b16;--bg1:#071526;
+  --ink:#e8f3ff;--ink2:#b7cde2;--mut:#7f9bb7;
+  --glass:rgba(14,32,54,.55);--glass2:rgba(255,255,255,.04);--gb:rgba(150,200,255,.12);--gb2:rgba(150,200,255,.22);
+  --row:rgba(255,255,255,.035);--rowh:rgba(255,255,255,.07);
+  --cy:#2ee6d6;--bl:#4d8dff;--vi:#9b7bff;--co:#ff7a6b;--sa:#ffc65c;--gr:#3be8a0;
+  --grad:linear-gradient(120deg,#2ee6d6 0%,#4d8dff 55%,#9b7bff 100%);
+  --grad-btn:linear-gradient(120deg,#19cdc0,#3b7bf0);
+  --spot:rgba(46,230,214,.13);
+  --sh:0 18px 50px -12px rgba(0,0,0,.55);
+  --ok:#3be8a0;--okb:rgba(59,232,160,.12);
+  --warn:#ffc65c;--warnb:rgba(255,198,92,.13);
+  --bad:#ff7a6b;--badb:rgba(255,122,107,.14);
+  --info:#6aa8ff;--infob:rgba(106,168,255,.14);
+  --neu:#9db4cb;--neub:rgba(157,180,203,.12);
+  --field:rgba(255,255,255,.045);--fieldb:rgba(150,200,255,.18);
+  --ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1);
+  --railw:268px;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg0:#e8f1f8;--bg1:#f6fafd;
+  --ink:#0a2038;--ink2:#2c4864;--mut:#5f7b95;
+  --glass:rgba(255,255,255,.72);--glass2:rgba(10,50,90,.04);--gb:rgba(10,60,110,.1);--gb2:rgba(10,60,110,.2);
+  --row:rgba(255,255,255,.7);--rowh:#fff;
+  --cy:#00a99d;--bl:#2a68ee;--vi:#6c4cf0;--co:#ef5543;--sa:#d98e0b;--gr:#0aa66e;
+  --grad:linear-gradient(120deg,#00b8aa 0%,#2a68ee 55%,#6c4cf0 100%);
+  --grad-btn:linear-gradient(120deg,#00a99d,#2a68ee);
+  --spot:rgba(0,169,157,.12);
+  --sh:0 18px 40px -16px rgba(15,60,100,.25);
+  --ok:#0a8a5c;--okb:rgba(10,166,110,.12);
+  --warn:#a86a00;--warnb:rgba(217,142,11,.15);
+  --bad:#d23c2a;--badb:rgba(239,85,67,.12);
+  --info:#2a62d6;--infob:rgba(42,104,238,.1);
+  --neu:#53708b;--neub:rgba(83,112,139,.12);
+  --field:rgba(255,255,255,.8);--fieldb:rgba(10,60,110,.18);
+  color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;background:var(--bg0);color:var(--ink);font-family:var(--f-body);font-size:14.5px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html[lang="ar"] body,html[lang="ar"] .head,html[lang="ar"] h1,html[lang="ar"] h2,html[lang="ar"] h3,html[lang="ar"] .num,html[lang="ar"] .wordmark b{font-family:var(--f-ar)}
+h1,h2,h3,h4,.head,.num{font-family:var(--f-head);letter-spacing:-.02em;margin:0}
+html[lang="ar"] h1,html[lang="ar"] h2,html[lang="ar"] h3{letter-spacing:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px;border-radius:10px}
+::selection{background:var(--cy);color:#02101c}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--gb2);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+
+/* ===== atmosphere ===== */
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:radial-gradient(1200px 700px at 80% -10%,var(--bg1),var(--bg0))}
+.bg i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55;will-change:transform}
+.bg .b1{width:560px;height:560px;background:#0e7c86;top:-160px;inset-inline-start:12%;animation:drift1 26s ease-in-out infinite alternate}
+.bg .b2{width:520px;height:520px;background:#2b4fd8;bottom:-200px;inset-inline-end:8%;animation:drift2 32s ease-in-out infinite alternate;opacity:.4}
+.bg .b3{width:380px;height:380px;background:#7a4df0;top:38%;inset-inline-start:46%;animation:drift3 38s ease-in-out infinite alternate;opacity:.28}
+:root[data-theme="light"] .bg i{opacity:.35}
+:root[data-theme="light"] .bg .b1{background:#7de3da}:root[data-theme="light"] .bg .b2{background:#8fb2ff}:root[data-theme="light"] .bg .b3{background:#c3b0ff;opacity:.3}
+.bg .tex{position:absolute;inset:0;background-image:linear-gradient(var(--gb) 1px,transparent 1px),linear-gradient(90deg,var(--gb) 1px,transparent 1px);background-size:56px 56px;opacity:.28;-webkit-mask:radial-gradient(ellipse at 50% 30%,#000 0,transparent 72%);mask:radial-gradient(ellipse at 50% 30%,#000 0,transparent 72%)}
+@keyframes drift1{to{transform:translate(120px,90px) scale(1.15)}}
+@keyframes drift2{to{transform:translate(-140px,-80px) scale(1.1)}}
+@keyframes drift3{to{transform:translate(-90px,70px) scale(1.25)}}

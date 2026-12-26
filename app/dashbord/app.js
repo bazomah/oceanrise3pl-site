@@ -3827,9 +3827,9 @@ A_.appUpdate = () => dashReload();
    Every publish changes index.html (the ?v= tags of boot.js and app.js, or the styles). The page compares the
    index.html on the server with the one it was opened from, and offers the update when they differ. */
 const UPD = { mine: null, base: null, shown: false, at: 0, busy: false, going: false };
-const updTags = html => (String(html).match(/\/app\/dashbord\/[a-z0-9-]+\.js\?v=[0-9a-z]+/g) || []).sort().join('|');
+const updTags = html => (String(html).match(/\/app\/dashbord\/(?:css\/)?[a-z0-9-]+\.(?:js|css)\?v=[0-9a-z]+/g) || []).sort().join('|');
 const updHash = str => { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return h; };
-const updMine = () => (UPD.mine ??= updTags([...document.querySelectorAll('script[src]')].map(x => x.getAttribute('src')).join(' ')));
+const updMine = () => (UPD.mine ??= updTags([...document.querySelectorAll('script[src],link[rel="stylesheet"][href]')].map(x => x.getAttribute('src') || x.getAttribute('href')).join(' ')));
 async function updCheck(force) {
   if (document.readyState === 'loading') return;
   const mine = updMine();
