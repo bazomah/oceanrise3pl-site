@@ -1,0 +1,43 @@
+// shift-retention: deletes shift photos older than 7 days (and location history older than 30 days).
+//   * called every hour by pg_cron (job "shift-retention") with a random token kept in Supabase Vault
+//   * the token is checked inside the database (shift_retention_due / shift_retention_done), so it never
+//     appears in this code, in GitHub or in the browser; any other caller gets 403
+//   * files are removed through the Storage API (direct SQL deletes are blocked and would leave the files behind)
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+const BUCKET = "shift-photos";
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "method" }, 405);
+  const token = req.headers.get("x-retention-token") || "";
+  if (!/^[0-9a-f]{64}$/.test(token)) return json({ error: "forbidden" }, 403);
+  try {
+    // the first database call also checks the token
+    const first = await admin.rpc("shift_retention_due", { p_token: token, p_limit: 500 });
+    if (first.error) return json({ error: first.error.code === "42501" ? "forbidden" : "server" }, first.error.code === "42501" ? 403 : 500);
+
+    let due: string[] = first.data || [], removed = 0, rounds = 0;
+    const all: string[] = [];
+    while (due.length && rounds < 10) {
+      rounds++;
+      const r = await admin.storage.from(BUCKET).remove(due);
+      if (r.error) throw r.error;
+      removed += (r.data || []).length;
+      all.push(...due);
+      if (due.length < 500) break;
+      const next = await admin.rpc("shift_retention_due", { p_token: token, p_limit: 500 });
+      if (next.error) throw next.error;
+      due = next.data || [];
+    }
+    const done = await admin.rpc("shift_retention_done", { p_token: token, p_paths: all });
+    if (done.error) throw done.error;
+    return json({ removed_files: removed, ...done.data });
+  } catch (e) {
+    console.error("shift-retention", e);
+    return json({ error: "server" }, 500);
+  }
+});

@@ -1375,7 +1375,7 @@ function drvState(e) {
   return 'ok';
 }
 function driversTab() {
-  const all = drvList(), f = UI.flt.drvdocs || 'all', ed = canEdit('people') || canEdit('fleet');
+  const all = drvList(), f = UI.flt.drvdocs || 'all', ed = canEdit('people');
   const cnt = k => all.filter(e => k === 'all' || drvState(e) === k).length;
   const rank = { expired: 0, missing: 1, soon: 2, ok: 3 };
   const list = all.filter(e => (f === 'all' || drvState(e) === f) && matchQ('fleet', e.name, e.id, e.phone || '', e.driverNo || '', (drvVeh(e) || {}).plate || ''))
@@ -3649,7 +3649,8 @@ function snapshot() {
 }
 async function fetchAll() {
   const rd = async tbl => { const r = await sb.from(tbl).select('*').order('created_at', { ascending: true }).order('id', { ascending: true }).range(0, 9999); if (r.error) throw r.error; return r.data; };
-  const [emps, vehs, lics, reqs, mnts, sets, profs] = await Promise.all(['employees', 'vehicles', 'licenses', 'requests', 'maint', 'settings', 'profiles'].map(tb => tb === 'settings' || tb === 'profiles' ? sb.from(tb).select('*').then(r => { if (r.error) throw r.error; return r.data; }) : rd(tb)));
+  const rdEmp = async () => { const r = await sb.rpc('employees_directory').range(0, 9999); return !r.error && Array.isArray(r.data) ? r.data : rd('employees'); };
+  const [emps, vehs, lics, reqs, mnts, sets, profs] = await Promise.all(['employees', 'vehicles', 'licenses', 'requests', 'maint', 'settings', 'profiles'].map(tb => tb === 'employees' ? rdEmp() : tb === 'settings' || tb === 'profiles' ? sb.from(tb).select('*').then(r => { if (r.error) throw r.error; return r.data; }) : rd(tb)));
   const dd = rows => rows.map(r => ({ ...r.data, id: r.id }));
   const set = Object.fromEntries(sets.map(s => [s.key, s.value]));
   const db = defaults();
@@ -3710,6 +3711,11 @@ async function pushNow() {
       }
       const del = [...snap.keys()].filter(id => !cur.has(id));
       for (const row of up) {
+        if (k === 'employees' && !canEdit('people')) {
+          const r = await sb.rpc('fleet_set_emp_vehicle', { p_emp: row.id, p_vehicle: (row.data && row.data.vehicleId) || '' });
+          if (r.error) throw r.error;
+          continue;
+        }
         const patch = { data: row.data, updated_at: new Date().toISOString(), ...(COLS[k].emp ? { emp_id: row.emp_id } : {}) };
         const r = await sb.from(k).update(patch).eq('id', row.id).select('id'); if (r.error) throw r.error; if (!r.data || !r.data.length) throw { code: '42501' };
       }
@@ -6862,7 +6868,7 @@ A_.ibOpen = async d => {
   const kv = (k, v) => (v ? `<div><span class="mut">${esc(k)}</span><b>${v}</b></div>` : '');
   IB.view = THEME === 'dark' ? 'dark' : 'light';
   const doc = ibDoc(x, IB.view === 'dark');
-  const atts = (x.atts || []).length ? `<div class="ltlist">${x.atts.map((a, i) => `<div class="ltli">${ic('paperclip')}<span class="grow">${esc(a.name)} <small class="mut">${esc(fmtSize(a.size))}</small></span>${a.path ? `<a data-act="ibFile" data-p="${esc(a.path)}">${ic('download')}</a>` : `<small class="mut">${esc(t('ib.tooBig'))}</small>`}</div>`).join('')}</div>` : '';
+  const atts = (x.atts || []).length ? `<div class="ltlist">${x.atts.map((a, i) => `<div class="ltli">${ic('paperclip')}<span class="grow">${esc(a.name)} <small class="mut">${esc(fmtSize(a.size))}</small></span>${a.path ? `<a data-act="ibFile" data-p="${esc(a.path)}" data-n="${esc(a.name || '')}">${ic('download')}</a>` : `<small class="mut">${esc(t('ib.tooBig'))}</small>`}</div>`).join('')}</div>` : '';
   const routeSel = x.can_route ? `<div class="ibroute"><label class="fld"><span>${esc(t(x.dept ? 'ib.reroute' : 'ib.routeTo'))}</span><select class="in" id="ibDept">${CO_DEPTS.map(dd => `<option value="${dd.code}" ${dd.code === x.dept ? 'selected' : ''}>${esc(coDept(dd.code))}</option>`).join('')}</select></label>${btn('ibRoute', t('ib.route'), { cls: 'sm pri', icon: 'forward', data: { id: x.id } })}</div>` : '';
   const myDept = x.dept && coMyDepts().includes(x.dept);
   openModal({ title: x.subject || t('ib.noSubject'), desc: `${ibWho(x)} · ${x.from_email}`, size: 'lg', noSubmit: true, cancel: t('act.close'),
@@ -6872,9 +6878,17 @@ A_.ibOpen = async d => {
   IB.open = x;
 };
 A_.ibFile = async d => {
-  const w = window.open('', '_blank');
-  try { const r = await sb.storage.from('corr-inbox').createSignedUrl(d.p, 300); if (r.error) throw r.error; if (w) w.location.href = r.data.signedUrl; else window.location.href = r.data.signedUrl; }
-  catch (e) { if (w) w.close(); toast(t('err.noaccess'), 'bad'); }
+  try {
+    const r = await sb.storage.from('corr-inbox').createSignedUrl(d.p, 300, { download: d.n || true });
+    if (r.error) throw r.error;
+    const a = document.createElement('a');
+    a.href = r.data.signedUrl;
+    a.rel = 'noopener noreferrer';
+    a.download = d.n || '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (e) { toast(t('err.noaccess'), 'bad'); }
 };
 A_.ibRoute = async d => {
   const dept = ($('#ibDept') || {}).value; if (!dept) return;

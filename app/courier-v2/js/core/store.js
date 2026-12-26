@@ -65,7 +65,7 @@ export const myMaint = () => S.maint.filter(m => m.byUser === S.me.uid || (S.emp
 export const inboxUnread = () => S.inbox.items.filter(i => !i.read_at).length;
 
 /* money paid to this courier that he still has to confirm (same rule as the dashboard) */
-const FIN_TYPES = ['custody', 'advance', 'parts', 'custody_maint', 'expense'];
+const FIN_TYPES = ['custody', 'advance', 'parts', 'custody_maint', 'expense', 'supplies', 'doc_renew'];
 export const payToConfirm = () => S.requests.filter(r => FIN_TYPES.includes(r.type) && r.status === 'approved' && r.pay && r.pay.status === 'sent' && S.emp && r.empId === S.emp.id);
 const mySettle = m => m.settle && ((S.emp && m.settle.empId === S.emp.id) || m.settle.userId === S.me.uid);
 export const settleToConfirm = () => S.maint.filter(m => mySettle(m) && m.settle.status === 'sent');
