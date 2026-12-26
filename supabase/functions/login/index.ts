@@ -22,12 +22,16 @@ const pub = () => createClient(URL, ANON, { auth: { persistSession: false, autoR
 const loginEmail = (u: string) => `u.${u.toLowerCase()}@oceanrise3pl.com`;
 const UNAME = /^[a-z0-9._-]{2,40}$/;
 // H-9: do not trust client-supplied cf-connecting-ip when Supabase Edge is reached directly.
-// Use the edge-assigned x-real-ip, or the rightmost forwarded hop added by the trusted edge proxy.
+// Use the edge-assigned x-real-ip; only if absent, pick the first public (non-private) hop from x-forwarded-for
+// so an internal proxy IP never collapses all users into one shared rate-limit bucket.
+const isPrivateIp = (ip: string) =>
+  /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|fc|fd|fe80:)/i.test(ip);
 const clientIp = (req: Request) => {
   const real = (req.headers.get("x-real-ip") || "").trim();
   if (real) return real.slice(0, 64);
   const xff = (req.headers.get("x-forwarded-for") || "").split(",").map((s) => s.trim()).filter(Boolean);
-  return (xff.length ? xff[xff.length - 1] : "unknown").slice(0, 64);
+  const pubIp = xff.find((ip) => !isPrivateIp(ip));
+  return (pubIp || xff[0] || "unknown").slice(0, 64);
 };
 const pause = (min: number, max: number) => new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
 // accept a temporary password typed with or without its dash

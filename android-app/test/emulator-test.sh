@@ -4,6 +4,7 @@ set -u
 PKG=com.oceanrise3pl.courier
 OUT=$GITHUB_WORKSPACE/android-test-out; mkdir -p $OUT; LOG=$OUT/log.jsonl; : > $LOG; rm -f $LOG.ended
 python3 $GITHUB_WORKSPACE/android-app/test/logserver.py 8080 $GITHUB_WORKSPACE $LOG & SRV=$!
+for i in $(seq 1 15); do curl -sf http://127.0.0.1:8080/android-app/test/harness.html >/dev/null && break; sleep 1; done
 mark() { curl -s "http://127.0.0.1:8080/mark?p=$1" >/dev/null; echo "== $1 $(date +%T)"; }
 lat=21.5400; lon=39.1700
 move() { lat=$(python3 -c "print(round($lat+0.0004,6))"); lon=$(python3 -c "print(round($lon+0.0003,6))"); adb emu geo fix $lon $lat >/dev/null; }
@@ -16,6 +17,15 @@ adb shell dumpsys deviceidle whitelist +$PKG
 adb shell settings put secure location_mode 3
 adb emu geo fix $lon $lat
 adb shell am start -W -n $PKG/.MainActivity
+# Wait for WebView cold boot to reach 10.0.2.2:8080; retry launch once if emulator networking wasn't ready yet
+for i in $(seq 1 10); do grep -q '"boot"' $LOG && break; sleep 2; done
+if ! grep -q '"boot"' $LOG; then
+  echo "Retrying test-app launch after emulator cold boot..."
+  adb shell am force-stop $PKG
+  sleep 3
+  adb shell am start -W -n $PKG/.MainActivity
+  for i in $(seq 1 10); do grep -q '"boot"' $LOG && break; sleep 2; done
+fi
 mark foreground
 for i in $(seq 1 9); do sleep 10; move; done
 adb shell dumpsys notification --noredact > $OUT/notifications-fg.txt
