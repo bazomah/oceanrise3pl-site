@@ -33,6 +33,16 @@ const corsFor = (req: Request) => {
 const reply = (req: Request) => (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...corsFor(req), 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+// Server-side HTML sanitizer for outgoing correspondence emails (defense-in-depth alongside dashboard ltrClean)
+function sanitizeEmailHtml(raw: string): string {
+  return String(raw || '')
+    .slice(0, 600000)
+    .replace(/<(script|iframe|object|embed|form|input|button|textarea|select|svg|math|meta|link|base)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|iframe|object|embed|form|input|button|textarea|select|svg|math|meta|link|base)\b[^>]*\/?>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\b(href|src|action|formaction)\s*=\s*(["'])\s*(?:javascript:|vbscript:|data\s*:\s*text\/html)[^"']*\2/gi, '$1=$2#$2')
+    .replace(/\b(href|src|action|formaction)\s*=\s*(?:javascript:|vbscript:)[^\s>]+/gi, '$1="#"');
+}
 
 /* ---------- database (service role) and the caller's own rights (their token) ---------- */
 async function db(path: string, init: RequestInit = {}) {
@@ -150,7 +160,7 @@ async function sendLetter(json: (b: unknown, s?: number) => Response, auth: stri
   }
   const ar = (chk.lang || 'ar') === 'ar';
   const msg = esc(String(body.message || '').slice(0, 4000)).replace(/\n/g, '<br>');
-  const html = mode === 'html' ? String(body.html || '').slice(0, 600000) : '';
+  const html = mode === 'html' ? sanitizeEmailHtml(String(body.html || '')) : '';
   const content = `<div dir="${ar ? 'rtl' : 'ltr'}" style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;color:#111">${msg ? `<p>${msg}</p>` : ''}${html}</div>`;
   const subject = String(body.subject || `${chk.number || ''} ${chk.subject || ''}`).trim().slice(0, 250);
   const payload: any = { fromAddress: b.email, toAddress: to.join(','), subject, content, mailFormat: 'html', askReceipt: 'no' };
@@ -158,7 +168,10 @@ async function sendLetter(json: (b: unknown, s?: number) => Response, auth: stri
   if (att.length) payload.attachments = att;
   const r = await fetch(`${MAIL}/api/accounts/${b.account_id}/messages`, { method: 'POST', headers: { Authorization: `Zoho-oauthtoken ${at}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) return json({ error: 'zoho', status: r.status, detail: j.data || j.status || null }, 502);
+  if (!r.ok) {
+    console.error('zoho-mail sendLetter', r.status, JSON.stringify(j.data || j.status || '').slice(0, 300));
+    return json({ error: 'zoho', status: r.status }, 502);
+  }
   await rpcSvc('corr_mail_record', { p_id: id, p_user: uid, p_from: b.email, p_to: to.join(', '), p_cc: cc.join(', '), p_subject: subject, p_mode: mode, p_files: files, p_zoho: String((j.data && j.data.messageId) || '') });
   return json({ ok: true, from: b.email, to, mode, files });
 }
