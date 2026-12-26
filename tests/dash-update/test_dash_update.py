@@ -17,7 +17,7 @@ with sync_playwright() as p:
     pg.evaluate("() => { sessionStorage.setItem('test-session', 'kept'); LANG = 'ar'; }")
     pg.evaluate("() => updCheck(true)"); pg.wait_for_timeout(500)
     check('same release: no update bar', pg.locator('#updbar').count() == 0)
-    newer = re.sub(r'app\.js\?v=[0-9a-f]+', 'app.js?v=0123456789', HTML)
+    newer = re.sub(r'js/core/shell\.js\?v=[0-9a-f]+', 'js/core/shell.js?v=0123456789', HTML)
     pg.route(re.compile(r'.*/app/dashbord/\?_=.*'), lambda r: r.fulfill(status=200, content_type='text/html', body=newer))
     pg.evaluate("() => updCheck(true)"); pg.wait_for_timeout(600)
     check('new release published: the update bar shows', pg.locator('#updbar').count() == 1 and 'يتوفر تحديث جديد للوحة التحكم' in pg.inner_text('#updbar') and 'تبقى مسجّل الدخول' in pg.inner_text('#updbar'), pg.inner_text('body')[:200])

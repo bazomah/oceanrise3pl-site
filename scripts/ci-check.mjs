@@ -56,9 +56,9 @@ const dashHtml = fs.readFileSync(dashHtmlPath, 'utf8');
 if (/<style[\s>]/i.test(dashHtml)) {
   errors.push('app/dashbord/index.html contains an inline <style> block; place styles in app/dashbord/css/*.css');
 }
-const dashRefs = [...dashHtml.matchAll(/\/app\/dashbord\/((?:css\/)?[a-z0-9-]+\.(?:js|css))\?v=([0-9a-f]+)/g)];
-if (dashRefs.length < 8) {
-  errors.push(`Expected at least 8 versioned assets in app/dashbord/index.html, found ${dashRefs.length}`);
+const dashRefs = [...dashHtml.matchAll(/\/app\/dashbord\/((?:(?:css|js\/core|js\/pages)\/)?[a-z0-9-]+\.(?:js|css))\?v=([0-9a-f]+)/g)];
+if (dashRefs.length < 20) {
+  errors.push(`Expected at least 20 versioned assets in app/dashbord/index.html, found ${dashRefs.length}`);
 }
 for (const [, sub, v] of dashRefs) {
   const target = path.join(ROOT, 'app/dashbord', sub);

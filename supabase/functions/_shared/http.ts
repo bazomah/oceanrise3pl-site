@@ -13,6 +13,7 @@ export function corsFor(req: Request, methods = "POST, OPTIONS"): Record<string,
     "Access-Control-Allow-Origin": ORIGINS.includes(origin) ? origin : ORIGINS[0],
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": methods,
+    "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
 }
