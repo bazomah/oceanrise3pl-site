@@ -77,9 +77,18 @@ export async function performance(d1, d2) {
 }
 
 /* ---------- writes ---------- */
-/* new record numbers are picked in the browser like the dashboard does; a courier sees only
-   his own numbers, so on a clash we probe further ahead until a free number is found */
+/* ask the server for a guaranteed-free atomic record id (v45 next_record_id); fall back to probing only if unavailable */
 async function insertNumbered(table, prefix, width, taken, build) {
+  const kind = table === 'requests' ? 'req' : table === 'maint' ? 'mnt' : null;
+  if (kind) {
+    for (let t = 0; t < 3; t++) {
+      const nid = await sb.rpc('next_record_id', { p_kind: kind });
+      if (nid.error || typeof nid.data !== 'string' || !nid.data) break;
+      const r = await sb.from(table).insert(build(nid.data)).select('id,data');
+      if (!r.error) return { ...r.data[0].data, id: r.data[0].id };
+      if (r.error.code !== '23505') throw r.error;
+    }
+  }
   let n = taken.reduce((m, id) => Math.max(m, parseInt(String(id).replace(/\D/g, ''), 10) || 0), 0) + 1;
   let step = 1;
   for (let i = 0; i < 14; i++) {

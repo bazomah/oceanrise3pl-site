@@ -1,7 +1,7 @@
 // android-signing: gives the courier Android app signing key to this repo's own build workflow only.
 // The caller proves who it is with GitHub's signed OIDC token (no shared secret anywhere):
 // issuer GitHub Actions, audience "oceanrise-android", repo bazomah/oceanrise3pl-site,
-// workflow courier-android.yml, branch courier-v2 or main, started by a push or by hand (never a pull request).
+// workflow courier-android.yml, protected branch main only, started by a push or manual dispatch (never a pull request).
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 
 const ISS = "https://token.actions.githubusercontent.com";
@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
   try { p = (await jwtVerify(tok, JWKS, { issuer: ISS, audience: "oceanrise-android" })).payload as Record<string, unknown>; }
   catch (_) { return json({ error: "bad token" }, 401); }
   const ok = p.repository === REPO
-    && ["refs/heads/courier-v2", "refs/heads/main"].includes(String(p.ref))
+    && String(p.ref) === "refs/heads/main"
     && ["push", "workflow_dispatch"].includes(String(p.event_name))
     && String(p.workflow_ref || "").startsWith(REPO + "/.github/workflows/courier-android.yml@");
   if (!ok) return json({ error: "not allowed" }, 403);

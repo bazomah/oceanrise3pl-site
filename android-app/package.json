@@ -1,0 +1,13 @@
+{
+  "name": "oceanrise-courier-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Android shell for the Ocean Rise courier app: loads the live app and keeps location running during a shift.",
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11"
+  }
+}
