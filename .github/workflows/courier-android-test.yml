@@ -32,7 +32,7 @@ jobs:
           c['server'] = {'url': 'http://10.0.2.2:8080/android-app/test/harness.html', 'cleartext': True, 'androidScheme': 'http', 'allowNavigation': ['10.0.2.2']}
           json.dump(c, open('capacitor.config.json', 'w'), indent=2)
           PY
-          npm install --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
           npx cap add android
           python3 scripts/patch_android.py
           sed -i 's#<application#<application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml
