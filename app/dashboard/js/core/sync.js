@@ -22,9 +22,15 @@ const userObj = p => ({ id: p.id, name: p.name, email: p.email, role: p.role, st
 const userRow = u => ({ name: u.name || '', email: u.email || '', role: u.role, status: u.status, emp_id: u.empId || '' });
 const rowOf = (k, o) => ({ id: o.id, data: o, ...(COLS[k].emp ? { emp_id: o.empId || '' } : {}) });
 let SNAP = {}, SNAP_AT = {};
-function snapshot(atMap) {
-  SNAP = { settings: { perms: sig(DB.perms), ops: sig(DB.ops), target: sig(DB.target), rates: sig(DB.rates), limits: sig(DB.limits) }, users: new Map(DB.users.map(u => [u.id, sig(userRow(u))])) };
-  for (const k in COLS) SNAP[k] = new Map(DB[k].map(o => [o.id, sig(o)]));
+function snapshot(atMap, changed) {
+  if (!changed || !SNAP.settings) {
+    SNAP = { settings: { perms: sig(DB.perms), ops: sig(DB.ops), target: sig(DB.target), rates: sig(DB.rates), limits: sig(DB.limits) }, users: new Map(DB.users.map(u => [u.id, sig(userRow(u))])) };
+    for (const k in COLS) SNAP[k] = new Map(DB[k].map(o => [o.id, sig(o)]));
+  } else {
+    if (changed.has('settings')) SNAP.settings = { perms: sig(DB.perms), ops: sig(DB.ops), target: sig(DB.target), rates: sig(DB.rates), limits: sig(DB.limits) };
+    if (changed.has('profiles')) SNAP.users = new Map(DB.users.map(u => [u.id, sig(userRow(u))]));
+    for (const k in COLS) if (changed.has(k)) SNAP[k] = new Map(DB[k].map(o => [o.id, sig(o)]));
+  }
   if (atMap) SNAP_AT = atMap;
 }
 function buildDbFromBootstrap(raw) {
@@ -108,8 +114,16 @@ async function fetchAll(changed) {
   db._at = atMap;
   return db;
 }
-const norm = db => sig([...Object.keys(COLS).map(k => [...db[k]].sort((a, b) => (a.id < b.id ? -1 : 1))), db.perms, db.ops, db.target, db.rates, db.limits, db.grants, [...db.users].sort((a, b) => (a.id < b.id ? -1 : 1)).map(u => ({ ...u, username: u.username, mustChange: undefined }))]);
-function adopt(db) { const atMap = db._at; delete db._at; DB = db; SRV.dirty = false; snapshot(atMap); }
+const norm = (db, changed) => {
+  if (!changed) return sig([...Object.keys(COLS).map(k => [...db[k]].sort((a, b) => (a.id < b.id ? -1 : 1))), db.perms, db.ops, db.target, db.rates, db.limits, db.grants, [...db.users].sort((a, b) => (a.id < b.id ? -1 : 1)).map(u => ({ ...u, username: u.username, mustChange: undefined }))]);
+  const parts = [];
+  for (const k in COLS) if (changed.has(k)) parts.push([...db[k]].sort((a, b) => (a.id < b.id ? -1 : 1)));
+  if (changed.has('settings')) parts.push(db.perms, db.ops, db.target, db.rates, db.limits);
+  if (changed.has('grants')) parts.push(db.grants);
+  if (changed.has('profiles')) parts.push([...db.users].sort((a, b) => (a.id < b.id ? -1 : 1)).map(u => ({ ...u, username: u.username, mustChange: undefined })));
+  return sig(parts);
+};
+function adopt(db, changed) { const atMap = db._at; delete db._at; DB = db; SRV.dirty = false; if (typeof clearLookupCache === 'function') clearLookupCache(); snapshot(atMap, changed); }
 
 /* new record numbers: use server-side atomic next_record_id (v45) on clash and update structured foreign references only */
 const ID_FMT = { employees: ['emp', 'E-', 3], vehicles: ['veh', 'V-', 3], licenses: ['lic', 'L-', 3], requests: ['req', 'REQ-', 4], maint: ['mnt', 'M-', 3] };
@@ -129,6 +143,7 @@ function applyIdMap(k, map) {
   } else if (k === 'maint') {
     for (const r of DB.requests || []) if (map[r.maintId]) r.maintId = map[r.maintId];
   }
+  if (typeof clearLookupCache === 'function') clearLookupCache();
   return mv;
 }
 async function reId(k, rows) {
@@ -164,8 +179,18 @@ async function pushNow() {
   SRV.dirty = false; SRV.inflight = true; let failed = null;
   try {
     for (const k in COLS) {
-      const snap = SNAP[k]; let cur, ins, up;
-      const diff = () => { cur = new Map(DB[k].map(o => [o.id, o])); ins = []; up = []; for (const [id, o] of cur) { const prev = snap.get(id); if (prev === undefined) ins.push(rowOf(k, o)); else if (prev !== sig(o)) up.push(rowOf(k, o)); } };
+      const snap = SNAP[k]; let cur, sigs, ins, up;
+      const diff = () => {
+        cur = new Map(); sigs = new Map(); ins = []; up = [];
+        for (const o of DB[k]) {
+          const s = sig(o);
+          cur.set(o.id, o);
+          sigs.set(o.id, s);
+          const prev = snap.get(o.id);
+          if (prev === undefined) ins.push(rowOf(k, o));
+          else if (prev !== s) up.push(rowOf(k, o));
+        }
+      };
       diff();
       if (ins.length) {
         let r = await sb.from(k).insert(ins).select('id,data,updated_at');
@@ -173,14 +198,25 @@ async function pushNow() {
         if (r.error && r.error.code === '23505' && await reId(k, ins)) { diff(); SRV.dirty = true; r = await sb.from(k).insert(ins).select('id,data,updated_at'); }
         if (r.error) throw r.error;
         /* keep the server's copy (it builds approval routes) and record updated_at for optimistic locking */
+        const idxById = new Map();
+        for (let i = 0; i < DB[k].length; i++) idxById.set(DB[k][i].id, i);
         for (const row of r.data || []) {
-          const i = DB[k].findIndex(o => o.id === row.id);
-          if (i >= 0) { DB[k][i] = { ...row.data, id: row.id }; snap.set(row.id, sig(DB[k][i])); }
+          const i = idxById.get(row.id);
+          if (i !== undefined) {
+            const fresh = { ...row.data, id: row.id };
+            DB[k][i] = fresh;
+            const fs = sig(fresh);
+            cur.set(row.id, fresh);
+            sigs.set(row.id, fs);
+            snap.set(row.id, fs);
+          }
           if (SNAP_AT[k]) SNAP_AT[k].set(row.id, row.updated_at || null);
         }
-        diff();
+        if (typeof clearLookupCache === 'function') clearLookupCache();
+        up = up.filter(row => { const s = sigs.get(row.id); return s !== undefined && snap.get(row.id) !== s; });
       }
-      const del = [...snap.keys()].filter(id => !cur.has(id));
+      const del = [];
+      for (const id of snap.keys()) if (!cur.has(id)) del.push(id);
       for (const row of up) {
         if (k === 'employees' && !canEdit('people')) {
           const r = await sb.rpc('fleet_set_emp_vehicle', { p_emp: row.id, p_vehicle: (row.data && row.data.vehicleId) || '' });
@@ -209,13 +245,14 @@ async function pushNow() {
         if ((r.data || []).length !== del.length) throw { code: '42501' };
         if (SNAP_AT[k]) del.forEach(id => SNAP_AT[k].delete(id));
       }
-      SNAP[k] = new Map([...cur].map(([id, o]) => [id, sig(o)]));
+      SNAP[k] = sigs;
     }
     for (const key of ['perms', 'ops', 'target', 'rates', 'limits']) {
-      if (sig(DB[key]) === SNAP.settings[key]) continue;
-      if (key === 'ops' && isField(user())) { SNAP.settings[key] = sig(DB[key]); continue; }
+      const s = sig(DB[key]);
+      if (s === SNAP.settings[key]) continue;
+      if (key === 'ops' && isField(user())) { SNAP.settings[key] = s; continue; }
       const r = await sb.from('settings').upsert({ key, value: DB[key], updated_at: new Date().toISOString() }); if (r.error) throw r.error;
-      SNAP.settings[key] = sig(DB[key]);
+      SNAP.settings[key] = s;
     }
     for (const u of DB.users) {
       const s = sig(userRow(u)), prev = SNAP.users.get(u.id); if (prev === undefined || prev === s) continue;
@@ -229,6 +266,7 @@ async function pushNow() {
 async function flush() { clearTimeout(SRV.t); while (SRV.dirty || SRV.inflight) { if (SRV.dirty && !SRV.inflight) await pushNow(); else await new Promise(r => setTimeout(r, 60)); } }
 async function pull(force) {
   if (!sb) return;
+  if (!force && typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     const { data } = await sb.auth.getSession(); if (!data.session) { showLogin(); return; }
     if (!force && (SRV.dirty || SRV.inflight)) return;
@@ -248,8 +286,18 @@ async function pull(force) {
     const db = await fetchAll(changed);
     if (!force && (SRV.dirty || SRV.inflight)) return;
     if (tst) SRV.tst = tst; else SRV.stamp = stamp;
-    if (!force && norm(db) === norm(DB)) { if (HS.key) render(); return; }
-    adopt(db); render();
+    if (!force && norm(db, changed) === norm(DB, changed)) { if (HS.key) render(); return; }
+    adopt(db, changed); render();
   } catch (e) {}
 }
-setInterval(() => { if (SRV.on && sb && SRV.me && !SRV.me.must && !SRV.booting && !MODAL && !document.hidden && !SRV.dirty && !SRV.inflight) pull(false); }, 15000);
+setInterval(() => { if (SRV.on && sb && SRV.me && !SRV.me.must && !SRV.booting && !MODAL && !document.hidden && !SRV.dirty && !SRV.inflight && (typeof navigator === 'undefined' || navigator.onLine !== false)) pull(false); }, 15000);
+let _onlineT = null;
+window.addEventListener('online', () => {
+  clearTimeout(_onlineT);
+  _onlineT = setTimeout(() => {
+    _onlineT = null;
+    if (SRV.on && sb && SRV.me && !SRV.me.must && !SRV.booting) {
+      if (SRV.dirty) pushNow(); else pull(false);
+    }
+  }, 300);
+});

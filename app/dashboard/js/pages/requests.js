@@ -8,7 +8,7 @@ const TYPE_TONE = { doc_renew: ['id', 't-cy'], supplies: ['package', 't-vi'], pa
 const STEP_ROLES = { hrm: ['hr_manager', 'ceo'], hrx: ['hr_manager'], hr: ['hr_manager', 'hr_officer', 'ceo'], ceo: ['ceo'], fim: ['finance_manager', 'ceo'], flm: ['fleet_manager', 'ceo'], opm: ['ops_manager', 'ceo'], ops: ['ops_manager', 'ceo'], fleet: ['fleet_manager', 'ceo'], direct: ['ops_manager', 'fleet_manager', 'ceo'] };
 const overLimit = r => { const a = Number(r.amount) || 0, ro = user().role; if (a <= 0 || ro === 'ceo') return false; const l = (DB.limits || {})[ro]; return l === undefined || l === null || a > Number(l); };
 const SAR = n => `${typeof n === 'string' ? n : nf(n)} ${t('sar')}`;
-const maintOf = id => DB.maint.find(m => m.id === id);
+const maintOf = id => _byId('maint', id);
 const linkedReqs = m => DB.requests.filter(r => r.maintId === m.id);
 const maintLabel = m => { if (!m) return ''; const v = veh(m.vehicleId) || {}; return `${m.id} · ${v.type || ''} ${v.plate || m.plate || ''}`.replace(/\s+/g, ' ').trim(); };
 const staffUsers = () => DB.users.filter(u => u.status === 'active' && !isField(u));
@@ -19,8 +19,8 @@ const DOC_NO = { iqama: 'iqamaNo', ajeer: 'ajeerNo', driver: 'driverNo' };
 const opts = (list, prefix) => list.map(k => [k, t(prefix + k)]);
 const empOpts = () => DB.employees.map(e => [e.id, `${e.name} (${e.id})`]);
 const vehOpts = () => DB.vehicles.map(v => [v.id, `${v.type || ''} · ${v.plate || v.id}`]);
-const veh = id => DB.vehicles.find(v => v.id === id);
-const emp = id => DB.employees.find(e => e.id === id);
+const veh = id => _byId('vehicles', id);
+const emp = id => _byId('employees', id);
 
 /* ---------- requests ---------- */
 function addRequest(o) {

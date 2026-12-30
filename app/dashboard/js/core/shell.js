@@ -10,7 +10,8 @@ function applyShell() {
   const root = document.documentElement;
   root.lang = LANG; root.dir = LANG === 'ar' ? 'rtl' : 'ltr'; root.setAttribute('data-theme', THEME);
   document.title = `oceanrise · ${t('app.title')}`;
-  $('#brandLogo').innerHTML = `<img alt="oceanrise" src="${LOGO_SRC}">`;
+  const logo = $('#brandLogo');
+  if (logo && !logo.querySelector('img')) logo.innerHTML = `<img alt="oceanrise" src="${LOGO_SRC}">`;
   $('#navLabelMain').textContent = t('nav.main'); $('#navLabelSys').textContent = t('nav.system');
   $('#cmdText').textContent = t('cmd.search'); $('#crumbSmall').textContent = t('crumb.small');
   $('#crumbTitle').textContent = t('page.' + UI.page);
@@ -45,16 +46,19 @@ function movePill() {
 const GATE = { hsFollowClose: () => ['ops_manager', 'ceo'].includes(user().role), editRates: () => user().role === 'ceo', pickOps: () => canEdit('ops'), editTarget: () => canEdit('ops'), hsClearDay: () => canFull('ops'), hsLink: () => canEdit('people'), resetEmpPw: () => canFull('people'), addEmp: () => canFull('people'), delEmp: () => canFull('people'), adjBalance: () => canFull('people'), delVeh: () => canFull('fleet'), delLic: () => canFull('licenses'), maintAccept: () => canApprove('fleet'), maintDecline: () => canApprove('fleet') };
 function gateActs(root) { for (const a in GATE) if (!GATE[a]()) $$(`[data-act="${a}"]`, root).forEach(b => b.remove()); }
 for (const a in GATE) { const f = A_[a]; if (f) A_[a] = d => (GATE[a]() ? f(d) : toast(t('err.noaccess'), 'warn')); }
+let _searchT = null;
 function render(animate) {
+  clearTimeout(_searchT); _searchT = null;
+  if (typeof clearLookupCache === 'function') clearLookupCache();
   if (!canView(UI.page)) UI.page = firstPage();
-  const act = document.activeElement; const keep = act && act.dataset && act.dataset.search ? { id: act.id, s: act.selectionStart } : null;
+  const act = document.activeElement; const keep = act && act.dataset && act.dataset.search ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
   applyShell();
   const v = $('#view');
   v.innerHTML = VIEWS[UI.page]();
   gateActs(v);
   if (animate) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); clearTimeout(render.t); render.t = setTimeout(() => v.classList.remove('enter'), 1500); }
   countUp();
-  if (keep) { const el = $('#' + keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch (e) {} } }
+  if (keep) { const el = $('#' + keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.e ?? keep.s); } catch (e) {} } }
 }
 function go(p) {
   if (!canView(p)) { toast(t('err.noaccess'), 'warn'); return; }
@@ -86,7 +90,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const el = e.target;
-  if (el.dataset && el.dataset.search) { UI.q[el.dataset.search] = el.value; render(); return; }
+  if (el.dataset && el.dataset.search) { UI.q[el.dataset.search] = el.value; clearTimeout(_searchT); _searchT = setTimeout(() => { _searchT = null; render(); }, 120); return; }
   if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.dataset.count) {
     const c = $('#c-' + el.id.replace('f-', '')); if (c) { const m = Number(el.dataset.count); c.textContent = `${el.value.length} / ${m}`; c.classList.toggle('hot', el.value.length > m * .85); }
   }
