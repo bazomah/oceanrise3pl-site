@@ -78,7 +78,7 @@ window.addEventListener('cv2:appready', () => { if (S.page === 'home') softRende
 
 /* ---------- sign-in ---------- */
 function showLogin(msg = '', keepUser = '') {
-  authed = false; stopTimers(); document.body.classList.remove('flow');
+  authed = false; stopTimers(); syncInFlight = null; lastSyncAt = 0; document.body.classList.remove('flow');
   if (mounted) { PAGES[mounted].unmount?.(); mounted = null; }
   root().innerHTML = Login.renderLogin(msg, keepUser);
   Login.bindLogin(root(), enter);
@@ -168,12 +168,50 @@ function phoneNotify() {
   });
 }
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
-document.addEventListener('visibilitychange', async () => {
+
+/* ---------- reconnect sync: coalesce rapid online + visibilitychange + push bursts ---------- */
+const RECONNECT_COOLDOWN_MS = 1500;
+let syncInFlight = null, lastSyncAt = 0;
+
+function reconnectSync(reason) {
+  if (!authed || !online()) return Promise.resolve(false);
+  if (syncInFlight) return syncInFlight;
+  const now = Date.now();
+  if (now - lastSyncAt < RECONNECT_COOLDOWN_MS) return Promise.resolve(false);
+  lastSyncAt = now;
+  syncInFlight = (async () => {
+    try {
+      if (isTech()) {
+        const [a, q, ib] = await Promise.all([
+          loadAll().catch(() => false),
+          Tech.loadQueue().catch(() => false),
+          Inbox.load().catch(() => false)
+        ]);
+        if (a || q || ib) softRender();
+        return !!(a || q || ib);
+      }
+      const [a, , ib] = await Promise.all([
+        loadAll().catch(() => false),
+        loadShift().catch(() => {}),
+        Inbox.load().catch(() => false)
+      ]);
+      loc.sync();
+      if (reason === 'visibility') loc.wake();
+      if (a || ib || reason === 'visibility' || reason === 'push') softRender();
+      if (S.shift.current) Hot.loadHot(false).then(c => c && softRender());
+      return !!(a || ib);
+    } finally {
+      syncInFlight = null;
+      lastSyncAt = Date.now();
+    }
+  })();
+  return syncInFlight;
+}
+
+document.addEventListener('visibilitychange', () => {
   if (document.hidden || !authed) return;
-  if (isTech()) { if (await Tech.loadQueue()) softRender(); if (await Inbox.load()) softRender(); return; }
-  await loadShift(); loc.sync(); loc.wake(); softRender();
-  if (S.shift.current) Hot.loadHot(false).then(c => c && softRender());
-  if (await Inbox.load()) softRender();
+  if (!isTech() && S.shift.current) loc.wake();
+  reconnectSync('visibility');
 });
 
 /* ---------- connection bar ---------- */
@@ -184,7 +222,12 @@ function netBar() {
   b.dataset.s = 'off'; b.className = 'netbar off'; b.textContent = t('net.off');
 }
 window.addEventListener('offline', netBar);
-window.addEventListener('online', () => { netBar(); if (authed) { loadAll().then(c => c && softRender()).catch(() => {}); Inbox.load().then(c => c && softRender()); } });
+window.addEventListener('online', () => {
+  netBar();
+  if (!authed) return;
+  loc.flushPending?.();
+  reconnectSync('online');
+});
 
 /* ---------- global actions ---------- */
 function openNotification(nid) {
@@ -224,7 +267,7 @@ document.addEventListener('click', e => {
   /* the Android app loads the live pages itself: no service worker there (it could keep old pages and hide the app bridge) */
   if (N.isApp) { try { (await navigator.serviceWorker?.getRegistrations?.() || []).forEach(r => r.unregister()); } catch (e) {} }
   else push.registerSW(m => {
-    if (m.type === 'push') { Inbox.load().then(c => c && softRender()); if (S.me) { loadAll().then(c => c && softRender()).catch(() => {}); loadShift().then(() => { loc.sync(); softRender(); }).catch(() => {}); } }
+    if (m.type === 'push') reconnectSync('push');
     if (m.type === 'open' && m.nid) openNotification(m.nid);
     if (m.type === 'resubscribe') push.sync();
   });

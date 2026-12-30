@@ -1,14 +1,16 @@
 /* Ocean Rise courier app (v2) · service worker (scope /app/courier-v2/)
-   App files: network first (a new release shows up at once), cached copy only when offline.
+   HTML navigation: network first with 2.5s timeout (new releases show up promptly without stalling on flaky cellular).
+   Static shell assets: stale-while-revalidate from SHELL (instant cache hits; pre-cached fresh on each new version).
    Supabase (sessions, records, files) is never cached. */
-const VERSION = 'v2-23';
+const VERSION = 'v2-24';
 const SHELL = 'or-cv2-shell-' + VERSION;
 const STATIC = 'or-cv2-static-v1';
 const BASE = '/app/courier-v2/';
+const NAV_TIMEOUT_MS = 2500;
 const SHELL_FILES = [
   BASE, BASE + 'manifest.webmanifest',
-  BASE + 'css/base.css?v=23', BASE + 'css/components.css?v=23', BASE + 'css/pages.css?v=23',
-  BASE + 'js/app.js?v=23', BASE + 'js/config.js',
+  BASE + 'css/base.css?v=24', BASE + 'css/components.css?v=24', BASE + 'css/pages.css?v=24',
+  BASE + 'js/app.js?v=24', BASE + 'js/config.js',
   BASE + 'js/core/api.js', BASE + 'js/core/i18n.js', BASE + 'js/core/i18n-fleet.js', BASE + 'js/core/photo.js', BASE + 'js/core/location.js', BASE + 'js/core/native.js', BASE + 'js/core/print.js', BASE + 'js/core/push.js', BASE + 'js/core/store.js', BASE + 'js/core/ui.js', BASE + 'js/core/util.js',
   BASE + 'js/pages/alerts.js', BASE + 'js/pages/home.js', BASE + 'js/pages/inbox.js', BASE + 'js/pages/login.js', BASE + 'js/pages/requests.js', BASE + 'js/pages/shift.js', BASE + 'js/pages/top3.js', BASE + 'js/pages/hot.js', BASE + 'js/pages/ready.js', BASE + 'js/pages/fault.js', BASE + 'js/pages/tech.js', BASE + 'js/pages/accident.js', BASE + 'js/pages/hours.js',
   BASE + 'icons/icon-192.png', BASE + 'icons/maskable-192.png', BASE + 'icons/badge-96.png', BASE + 'icons/favicon-32.png', BASE + 'icons/apple-touch-icon.png'
@@ -35,29 +37,39 @@ self.addEventListener('fetch', e => {
   if (NO_CACHE_HOST.test(url.hostname)) return;
   if (url.origin === location.origin) {
     if (!url.pathname.startsWith(BASE)) return;          /* other apps on the site are not this worker's business */
-    e.respondWith(networkFirst(req, req.mode === 'navigate'));
+    e.respondWith(req.mode === 'navigate' ? networkFirst(req, true) : staleWhileRevalidate(req, SHELL, e));
     return;
   }
-  if (STATIC_HOSTS.includes(url.hostname)) e.respondWith(staleWhileRevalidate(req));
+  if (STATIC_HOSTS.includes(url.hostname)) e.respondWith(staleWhileRevalidate(req, STATIC, e));
 });
 async function networkFirst(req, isPage) {
   const c = await caches.open(SHELL);
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), NAV_TIMEOUT_MS);
   try {
-    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 5000);
-    const res = await fetch(req, { signal: ctl.signal }); clearTimeout(tm);
+    const res = await fetch(req, { signal: ctl.signal });
+    clearTimeout(tm);
     if (res.ok && res.type === 'basic') c.put(isPage ? BASE : req, res.clone());
     return res;
   } catch (err) {
+    clearTimeout(tm);
     const hit = await c.match(isPage ? BASE : req);
     if (hit) return hit;
     if (isPage) return new Response('<h1 dir="rtl" style="font-family:sans-serif;text-align:center;margin-top:30vh">لا يوجد اتصال بالإنترنت</h1>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     throw err;
   }
 }
-async function staleWhileRevalidate(req) {
-  const c = await caches.open(STATIC);
+async function staleWhileRevalidate(req, cacheName = STATIC, evt = null) {
+  const c = await caches.open(cacheName);
   const hit = await c.match(req);
-  const net = fetch(req).then(res => { if (res.ok && (res.type === 'cors' || res.type === 'basic')) c.put(req, res.clone()); return res; }).catch(() => hit);
+  const net = fetch(req).then(res => {
+    if (res.ok && (res.type === 'cors' || res.type === 'basic')) c.put(req, res.clone());
+    return res;
+  }).catch(err => {
+    if (hit) return hit;
+    throw err;
+  });
+  if (hit && evt) evt.waitUntil(net);
   return hit || net;
 }
 
