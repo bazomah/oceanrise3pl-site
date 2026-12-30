@@ -11,9 +11,10 @@ import { S } from './store.js';
 import * as api from './api.js';
 import * as N from './native.js';
 import { t } from './i18n.js';
+import { online } from './util.js';
 
 const supported = () => 'geolocation' in navigator;
-let watchId = null, tick = null, reported = '', sending = false;
+let watchId = null, tick = null, reported = '', sending = false, pendingFix = null;
 const OPTS = { enableHighAccuracy: true, maximumAge: 15000, timeout: 45000 };
 
 export async function permission() {
@@ -42,20 +43,48 @@ function setState(st) {
 }
 const changed = () => window.dispatchEvent(new Event('cv2:loc'));
 
-async function send(force) {
-  const p = S.loc.last;
-  if (!p || sending || !S.shift.current) return;
-  if (!force && Date.now() - (S.loc.sentAt || 0) < CONFIG.locationEveryMs - 5000) return;
+async function send(force, posOverride) {
+  const p = posOverride || S.loc.last;
+  if (!p || sending || !S.shift.current) return false;
+  if (!force && !pendingFix && Date.now() - (S.loc.sentAt || 0) < CONFIG.locationEveryMs - 5000) return false;
+  if (!online()) {
+    pendingFix = { lat: p.lat, lng: p.lng, acc: p.acc, at: p.at };
+    S.loc.failed = true;
+    changed();
+    return false;
+  }
   sending = true;
   try {
     const r = await api.locationPing(p);
-    if (r.ready) { S.loc.sentAt = Date.now(); S.loc.failed = false; changed(); }
-  } catch (e) { S.loc.failed = true; changed(); }
-  finally { sending = false; }
+    if (r.ready) {
+      if (pendingFix && pendingFix.at <= p.at) pendingFix = null;
+      S.loc.sentAt = Date.now();
+      S.loc.failed = false;
+      changed();
+      return true;
+    }
+    return false;
+  } catch (e) {
+    pendingFix = { lat: p.lat, lng: p.lng, acc: p.acc, at: p.at };
+    S.loc.failed = true;
+    changed();
+    return false;
+  } finally {
+    sending = false;
+  }
 }
+
+/* flush the latest unsent GPS fix as soon as signal returns (bounded to 1 latest fix) */
+export async function flushPending() {
+  if (N.isApp || !pendingFix || !S.shift.current || !online() || sending) return false;
+  const fix = S.loc.last && S.loc.last.at >= pendingFix.at ? S.loc.last : pendingFix;
+  return send(true, fix);
+}
+export const hasPending = () => !!pendingFix;
 
 function onFix(p) {
   S.loc.last = toPos(p);
+  if (pendingFix || !online()) pendingFix = { ...S.loc.last };
   setState('on');
 }
 function onErr(e) {
@@ -64,13 +93,13 @@ function onErr(e) {
 }
 
 /* every minute: send the newest point; if the phone has not given one lately, ask for a fresh one first */
-async function minute() {
-  if (!S.shift.current) return;
-  if (document.hidden) return;
+async function minute(force = false) {
+  if (!S.shift.current) return false;
+  if (document.hidden) return false;
   if (!S.loc.last || Date.now() - S.loc.last.at > 75000) {
     try { S.loc.last = await position(30000, 20000); setState('on'); } catch (e) { onErr({ code: e.code === 'denied' ? 1 : 2 }); }
   }
-  send(false);
+  return send(force);
 }
 
 /* ---------- the Android app: the phone's tracking service ---------- */
@@ -108,20 +137,27 @@ export function start() {
   if (watchId !== null) return;
   if (S.loc.state === 'idle' || S.loc.state === 'off') setState('searching');
   watchId = navigator.geolocation.watchPosition(p => { const first = !S.loc.sentAt; onFix(p); if (first) send(true); }, onErr, OPTS);
-  tick = setInterval(minute, CONFIG.locationEveryMs);
+  tick = setInterval(() => minute(false), CONFIG.locationEveryMs);
 }
 export function stop() {
   if (appTick) { clearInterval(appTick); appTick = null; }
   N.trackStop();
   if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
   if (tick) { clearInterval(tick); tick = null; }
-  reported = '';
+  reported = ''; pendingFix = null;
   S.loc.state = 'idle'; S.loc.sentAt = 0; S.loc.failed = false;
 }
 /* follow the shift: on while it runs, off otherwise */
 export function sync() { if (S.shift.current) start(); else stop(); }
 /* the app came back to the screen: send straight away (nothing was sent while it was closed) */
-export function wake() { if (N.isApp) { if (S.shift.current && appTick) appPoll(); return; } if (S.shift.current && watchId !== null) minute().then(() => send(true)); }
+export function wake() {
+  if (N.isApp) { if (S.shift.current && appTick) appPoll(); return; }
+  if (!S.shift.current || watchId === null) return;
+  if (sending || (S.loc.sentAt && Date.now() - S.loc.sentAt < 5000)) return;
+  minute(true);
+}
+
+window.addEventListener('online', () => { flushPending(); });
 
 /* the courier switched location back on (or off) in the phone settings */
 (async () => {
