@@ -97,7 +97,8 @@ const iso = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFul
 
 /* ---------- state ---------- */
 const S = { hot: null, hb: 'now', ht: false, tab: 'live', live: [], events: [], history: [], hf: null, at: null, err: false, sel: null, photos: [] };
-let sb = null, map = null, layer = null, fitted = false, timer = null, dmap = null, ready = false;   // ready: signed in and allowed
+let sb = null, map = null, layer = null, fitted = false, timer = null, dmap = null, ready = false, liveBusy = false;   // ready: signed in and allowed
+const markers = new Map();   // shiftId -> { marker, iconKey, tip, lat, lng }
 
 /* ---------- data (read only; row level security decides what comes back) ---------- */
 async function q(p) { const r = await p; if (r.error) throw r.error; return r.data; }
@@ -105,11 +106,17 @@ const nameOf = s => s.emp_name || s.emp_id || '—';
 const iso8 = v => '\u2068' + v + '\u2069';   // keeps an Arabic name in one piece inside an English sentence (and the reverse)
 
 async function loadLive() {
-  const shifts = await q(sb.from('shifts').select('*').eq('status', 'active').order('started_at', { ascending: true }).limit(500));
-  const ids = shifts.map(s => s.user_id);
-  const locs = ids.length ? await q(sb.from('courier_locations').select('*').in('user_id', ids)) : [];
   const since = new Date(); since.setHours(0, 0, 0, 0);
-  const ev = await q(sb.from('shift_events').select('*').gte('at', since.toISOString()).order('at', { ascending: false }).limit(200));
+  const shiftsAndLocsP = q(sb.from('shifts').select('*').eq('status', 'active').order('started_at', { ascending: true }).limit(500))
+    .then(async shifts => {
+      const ids = [...new Set(shifts.map(s => s.user_id))];
+      const locs = ids.length ? await q(sb.from('courier_locations').select('*').in('user_id', ids)) : [];
+      return [shifts, locs];
+    });
+  const evP = q(sb.from('shift_events').select('*').gte('at', since.toISOString()).order('at', { ascending: false }).limit(200));
+  /* shifts that closed automatically and still wait for photos (v43; none before the migration) */
+  const dueP = sb.from('shifts').select('*').eq('photos_state', 'due').order('ended_at', { ascending: false }).limit(100);
+  const [[shifts, locs], ev, due] = await Promise.all([shiftsAndLocsP, evP, dueP]);
   const byUser = Object.fromEntries(locs.map(l => [l.user_id, l]));
   S.live = shifts.map(s => {
     const l = byUser[s.user_id] || null;
@@ -118,8 +125,6 @@ async function loadLive() {
   });
   const names = Object.fromEntries(shifts.map(s => [s.id, nameOf(s)]));
   S.events = ev.map(e => ({ ...e, name: names[e.shift_id] || e.emp_id }));
-  /* shifts that closed automatically and still wait for photos (v43; none before the migration) */
-  const due = await sb.from('shifts').select('*').eq('photos_state', 'due').order('ended_at', { ascending: false }).limit(100);
   S.due = due.error ? [] : due.data || [];
   S.at = new Date(); S.err = false;
 }
@@ -224,6 +229,7 @@ function tiles(m) {
   window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
 }
 function initMap() {
+  markers.clear();
   if (!window.L) { $('#map').innerHTML = `<p class="mut empty">${esc(t('loadErr'))}</p>`; return; }
   map = window.L.map('map', { zoomControl: true, attributionControl: true }).setView(CFG.center, CFG.zoom);
   tiles(map);
@@ -238,16 +244,34 @@ function pin(r) {
 }
 function paintMap() {
   if (!map || !layer) return;
-  layer.clearLayers();
-  const pts = [];
+  const pts = [], activeIds = new Set();
   S.live.forEach(r => {
     if (!r.loc || r.loc.lat == null) return;
-    const ll = [r.loc.lat, r.loc.lng]; pts.push(ll);
-    const m = window.L.marker(ll, { icon: pin(r), title: nameOf(r) }).addTo(layer);
-    m.bindTooltip(`<b>${esc(nameOf(r))}</b><br>${esc(r.vehicle_label || r.vehicle_id)}<br>${esc(stLabel(r))} · ${esc(ago(r.loc.updated_at))}`, { direction: 'top', offset: [0, -16] });
-    m.on('click', () => openShift(r.id));
-    r._m = m;
+    const id = r.id, lat = r.loc.lat, lng = r.loc.lng, ll = [lat, lng];
+    pts.push(ll); activeIds.add(id);
+    const nm = nameOf(r);
+    const iconKey = `${r.st}|${nm}`;
+    const tip = `<b>${esc(nm)}</b><br>${esc(r.vehicle_label || r.vehicle_id)}<br>${esc(stLabel(r))} · ${esc(ago(r.loc.updated_at))}`;
+    const entry = markers.get(id);
+    if (entry) {
+      if (entry.lat !== lat || entry.lng !== lng) { entry.marker.setLatLng(ll); entry.lat = lat; entry.lng = lng; }
+      if (entry.iconKey !== iconKey) { entry.marker.setIcon(pin(r)); entry.iconKey = iconKey; }
+      if (entry.tip !== tip) { entry.marker.setTooltipContent(tip); entry.tip = tip; }
+      r._m = entry.marker;
+    } else {
+      const m = window.L.marker(ll, { icon: pin(r), title: nm }).addTo(layer);
+      m.bindTooltip(tip, { direction: 'top', offset: [0, -16] });
+      m.on('click', () => openShift(id));
+      markers.set(id, { marker: m, iconKey, tip, lat, lng });
+      r._m = m;
+    }
   });
+  for (const [id, entry] of markers) {
+    if (!activeIds.has(id)) {
+      layer.removeLayer(entry.marker);
+      markers.delete(id);
+    }
+  }
   if (!fitted && pts.length) { fitAll(pts); fitted = true; }
 }
 function fitAll(pts) {
@@ -412,12 +436,19 @@ async function refreshHot() {
 
 /* ---------- flow ---------- */
 async function refresh() {
-  if (!ready || S.tab !== 'live' || document.hidden || !$('#kpis')) return;
+  if (!ready || S.tab !== 'live' || document.hidden || !$('#kpis') || liveBusy) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (S.at && !$('#kpis').children.length) paintLive();
+    return;
+  }
+  liveBusy = true;
   try { await loadLive(); } catch (e) { console.warn('tracking: live', e); S.err = true; }
-  paintLive();
+  finally { liveBusy = false; }
+  if (S.tab === 'live' && $('#kpis')) paintLive();
 }
 async function setTab(tab) {
   S.tab = tab; $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  markers.clear();
   if (map) { map.remove(); map = null; layer = null; }
   if (tab === 'live') { liveView(); await refresh(); }
   else if (tab === 'hot') { hotView(); await refreshHot(); }
@@ -464,6 +495,7 @@ document.addEventListener('submit', async e => {
   historyView(); stamp();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+window.addEventListener('online', () => { if (!ready) return; if (S.tab === 'live') refresh(); else if (S.tab === 'hot') refreshHot(); });
 
 function block(msg) {
   $('#app').innerHTML = `<div class="gate card"><h1>${esc(t('title'))}</h1><p>${esc(msg)}</p><a class="btn pri" href="${CFG.dashboard}">${esc(t('back'))}</a></div>`;
