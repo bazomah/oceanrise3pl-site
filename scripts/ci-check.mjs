@@ -56,9 +56,15 @@ const dashHtml = fs.readFileSync(dashHtmlPath, 'utf8');
 if (/<style[\s>]/i.test(dashHtml)) {
   errors.push('app/dashboard/index.html contains an inline <style> block; place styles in app/dashboard/css/*.css');
 }
+const dashScriptTags = [...dashHtml.matchAll(/<script\s+src="([^"]+)"/g)];
+for (const [, src] of dashScriptTags) {
+  if (!/^\/app\/dashboard\/(?:js\/(?:core|pages)\/)?[a-z0-9-]+\.js\?v=[0-9a-f]{10}$/.test(src)) {
+    errors.push(`Invalid <script src> in app/dashboard/index.html: ${src}`);
+  }
+}
 const dashRefs = [...dashHtml.matchAll(/\/app\/dashboard\/((?:(?:css|js\/core|js\/pages)\/)?[a-z0-9-]+\.(?:js|css))\?v=([0-9a-f]+)/g)];
-if (dashRefs.length < 22) {
-  errors.push(`Expected at least 22 versioned assets in app/dashboard/index.html, found ${dashRefs.length}`);
+if (dashRefs.length < 27) {
+  errors.push(`Expected at least 27 versioned assets in app/dashboard/index.html, found ${dashRefs.length}`);
 }
 for (const [, sub, v] of dashRefs) {
   const target = path.join(ROOT, 'app/dashboard', sub);
